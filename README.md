@@ -103,6 +103,8 @@ Your screen should look like this (`example_view.jpg` in this folder):
 
 ![The game set up for the macro: camera straight down over the rock field, character in the middle](example_view.jpg)
 
+**Turn Dungeon Guides off** (*Settings > Gameplay*). The orange arrow with a distance ("64m") on the left of this picture is the Dungeon Guide: with it off, you won't see it.
+
 ## 3. Check what it sees (no keys pressed)
 
 ```powershell
