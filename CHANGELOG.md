@@ -8,6 +8,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## Coming next (dev, being tested)
 
 **Instructions**
+- **New example picture** (`example_view.jpg`): the character in the middle of the rock field, with the camera turned the way the macro expects.
+- **Hide all armour pieces** is added to the in-game settings.
 - **`Update dev.bat`** gets the newest dev version, the same as `python update.py dev`. `Update.bat` still gets main.
 - The README explains installing Python and fixing PATH step by step. It also lists the in-game settings to use (Golems: Hide All, Show My Race Look: Off, Field of View: max, Dungeon Guides: Off, potato graphics, yin-yang pickaxe, a dark avatar), with screenshots.
 
