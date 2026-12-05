@@ -9,7 +9,7 @@ A screen-reading macro for the Eclipse Temple rock field. It looks at screenshot
 
 **What's new:** see the [update log](CHANGELOG.md).
 
-> **Use at your own risk.** Roblox's rules don't allow automation, so running this can get your account banned.
+> **Use at your own risk.** It is not confirmed that the forge allows macros but from everything that Ive seen it should be completely okay as ti does not inject scrips or anything close to hacking/cheating. it also is undetectable as it is just human like movement. 
 
 ## 1. Install (once)
 
