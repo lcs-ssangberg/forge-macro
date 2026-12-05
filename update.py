@@ -47,6 +47,7 @@ def main():
         sys.exit(f"Couldn't download it ({ex}). Check your internet connection and try again.")
     backup = os.path.join(HERE, "backups", time.strftime("%Y-%m-%d_%H-%M-%S"))
     changed, new_files, kept = [], [], []
+    whats_new = []
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         for info in z.infolist():
             if info.is_dir():
@@ -70,6 +71,10 @@ def main():
                             f.write("\n")
                         print(f"  config.json: kept your settings, added {len(added)} new: " + ", ".join(added))
                 continue
+            if rel == "CHANGELOG.md":
+                old_log = open(dest, encoding="utf-8").read() if os.path.exists(dest) else ""
+                whats_new = [ln for ln in content.decode("utf-8").splitlines()
+                             if ln.startswith("- ") and ln not in old_log]
             if os.path.exists(dest):
                 with open(dest, "rb") as f:
                     if f.read() == content:
@@ -92,6 +97,10 @@ def main():
         print(f"The old versions of the updated files are in {backup}")
     if not changed and not new_files:
         print("You already had the newest version.")
+    if whats_new:
+        print("\nWhat's new (full list in CHANGELOG.md):")
+        for ln in whats_new[:25]:
+            print("  " + ln)
 
 
 if __name__ == "__main__":
