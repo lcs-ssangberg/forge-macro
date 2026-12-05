@@ -26,6 +26,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 **Selling**
 - **Sell-anywhere gamepass** (`"method": "stash"` in `config.json`, *not tested in the game yet*): sells from the inventory where it stands, using T, the Stash tab, SELL, Select matching, Sell, YES and T again. If that fails, it walks to Greedy Cey.
 
+## 2026-12-05, later (main)
+
+- **Better instructions:** the README explains installing Python and fixing PATH step by step, with fixes for the usual errors. It lists the in-game settings to use (Golems: Hide All, Show My Race Look: Off, Field of View: max, Dungeon Guides: Off, potato graphics, yin-yang pickaxe, a dark avatar), with screenshots.
+
 ## 2026-12-05 (main)
 
 - **Double-click files:** `Start.bat`, `Test what it sees.bat`, `Test selling.bat` and `Update.bat`.

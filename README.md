@@ -13,18 +13,88 @@ A screen-reading macro for the Eclipse Temple rock field. It looks at screenshot
 
 ## 1. Install (once)
 
-1. Install Python 3.10 or newer from [python.org](https://www.python.org/downloads/). Tick **"Add Python to PATH"** during setup.
-2. Open PowerShell in this folder (Shift + right-click the folder > *Open in Terminal*), then run:
+### Get the files
+
+1. On GitHub, click the green **Code** button, then **Download ZIP**.
+2. Right-click the ZIP and choose **Extract All**.
+3. Open the extracted folder. Windows often puts a second folder with the same name inside it. The right folder is the one that holds `forge_topdown.py`, `requirements.txt` and the `.bat` files. Every command below runs in that folder.
+
+### Install Python
+
+1. Download Python from [python.org/downloads](https://www.python.org/downloads/windows/). **Python 3.12 or 3.13** is safest. The very newest version can be too new for some of the packages the macro needs.
+2. Run the installer:
+   - **Classic installer:** on the first screen, tick **"Add python.exe to PATH"** at the bottom, then click *Install Now*.
+   - **"Python install manager"** (Python 3.14 and newer): once it's done, open PowerShell and run `py install --configure`. Answer **yes** when it asks about adding Python to PATH.
+3. Close every PowerShell window, open a new one and check:
 
 ```powershell
-pip install -r requirements.txt
+python --version
 ```
+
+It should print `Python 3.x.x`. If it does, go on to *Install the packages*.
+
+**What PATH is:** PATH is the list of folders Windows searches when you type a command. If Python's folder isn't on it, Windows says `'python' is not recognized`, even though Python is installed. Each PowerShell window reads the list when it opens, so after changing it, always open a **new** window.
+
+**If it didn't work:**
+
+| You see | Fix |
+|---|---|
+| `'python' is not recognized` | Try `py --version`. If that works, write `py` everywhere this guide says `python`. Otherwise, add Python to PATH by hand (below). |
+| The Microsoft Store opens | Windows' fake shortcut is in the way. Go to *Settings > Apps > Advanced app settings > App execution aliases* and turn off **python.exe** and **python3.exe** where they say **App Installer**. Leave any that say *Python install manager* on. |
+| `>>>` at the start of the line, or `NameError` | You're inside Python, not PowerShell. Type `exit()` and press Enter. Commands go in PowerShell, where the line starts with `PS C:\...>`. Never open `python.exe` from Python's own folder. |
+| `pip` is not recognized | Use `python -m pip` instead of `pip`. It only needs `python` to work. |
+
+**Adding Python to PATH by hand:**
+1. Find Python's folder. If `py` works, `py -0p` lists it. Otherwise it's usually `C:\Users\<you>\AppData\Local\Python\pythoncore-3.xx-64` or `C:\Users\<you>\AppData\Local\Programs\Python\Python3xx`.
+2. Press the Windows key, type **environment variables** and open **"Edit environment variables for your account"**.
+3. In the top list, click **Path**, then **Edit**.
+4. Click **New** and paste Python's folder. Click **New** again and paste the same folder with `\Scripts` on the end.
+5. Click **OK** and **OK**, close every PowerShell window and check `python --version` in a new one.
+
+### Install the packages
+
+Open PowerShell in the macro folder: Shift + right-click inside the folder, then *Open in Terminal* or *Open PowerShell window here*. Then run:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+It should end with `Successfully installed ...`. If it fails with long red build errors, your Python is too new for one of the packages. Install Python 3.13 and run it again.
+
+**Smart App Control** (Windows 11) can block the double-click `.bat` files. You don't need them: each one only runs a command, and you can type the same command into PowerShell (they're listed under *Run* below). If you can't see the `.bat` files at all, File Explorer is probably hiding file extensions. Turn them on with *View > Show > File name extensions*.
 
 ## 2. Set up the game
 
+The macro finds things by their colour and shape, so the game has to look like it did when the macro was made.
+
+### In-game settings
+
+Open the game's **Settings** (the gear), then **Gameplay**:
+
+| Setting | Set to | Why |
+|---|---|---|
+| **Golems** | **Hide All** | Other players' golems get in the way and can look like rocks. |
+| **Show My Race Look** | **Off** | Wings, tails, horns and halos change your character's shape. |
+| **Body Type** | **Use My Avatar** | |
+| **Field of View** | **Max** (slider all the way right) | A different field of view changes how big everything looks. |
+| **Dungeon Guides** | **Off** | Its arrows and outlines draw over the ground. |
+
+The first screenshot shows where Field of View and Dungeon Guides are, but not the right values: set those as in the table.
+
+![Settings > Gameplay: Field of View, Dungeon Guides, Golems Hide All](docs/settings_gameplay_1.webp)
+
+![Settings > Gameplay: Body Type Use My Avatar, Show My Race Look Off](docs/settings_gameplay_2.webp)
+
+Also:
+- **Graphics: potato** (the lowest graphics quality). The macro was made with it, and less detail on the ground means fewer things that look like rocks.
+- **Pickaxe skin: yin-yang**, if you have it. The macro watches the rock while you mine, and a different pickaxe looks different while it swings.
+- **A black avatar if you can**, like the character in `example_view.jpg` below. The macro was made with a dark character, so a dark one is the least likely to be mistaken for a rock or an ore.
+
+### Where to stand and the camera
+
 - Stand **on the Eclipse Temple rock field**, near Greedy Cey's stall (the pink roof). The spot where you press F6 becomes "home", and the macro stays near it.
 - **Shift lock OFF.**
-- Camera **looking straight down** and zoomed out, so your character is small in the middle of the screen and you can see the rocks around you.
+- Camera **looking straight down** and zoomed out, so your character is small in the middle of the screen and you can see the rocks around you. Turn the camera so it matches the picture below: the long stone beam runs flat across the top right, the stall's roof is at an angle, and the boss arena is to the left.
 - **Pickaxe in hotbar slot 1** and equipped (another slot: change `mining.equip_key` in `config.json`).
 - Roblox **full screen** on your main monitor.
 
@@ -53,7 +123,14 @@ Double-click **`Start.bat`** in this folder, or run:
 python forge_topdown.py
 ```
 
-Other double-click files: `Test what it sees.bat`, `Test selling.bat` and `Update.bat`.
+Other double-click files, and the command each one runs:
+
+| Double-click | Or type |
+|---|---|
+| `Start.bat` | `python forge_topdown.py` |
+| `Test what it sees.bat` | `python forge_topdown.py --test` |
+| `Test selling.bat` | `python forge_topdown.py --test-sell` |
+| `Update.bat` | `python update.py` |
 
 - **F6** starts or pauses (you then have 2 s to click into Roblox).
 - **F8** quits.
@@ -79,6 +156,8 @@ Quit the macro (F8), then double-click **`Update.bat`** (or run `python update.p
 - Any file it replaces that you had changed (for example a picture you retook) is copied to `backups/<date time>/` first.
 
 To get the version that's still being worked on, run `python update.py dev`.
+
+**Which version do I have?** Run `(Get-FileHash forge_topdown.py).Hash` in the macro folder and compare it with someone who has the newest version. Don't compare the `code version` the macro prints when it starts: it includes your own `config.json`, so it's different for everyone.
 
 ## Other screen sizes
 
@@ -140,6 +219,7 @@ Most settings don't need changing. Useful ones:
 | `templates/` | The pictures it looks for. |
 | `capture_template.py` | Takes a new picture for `templates/`. |
 | `example_view.jpg` | What your game screen should look like. |
+| `docs/` | Pictures for this README (the in-game settings). |
 | `*.bat` | Double-click files to start, test and update. |
 | `update.py` | Downloads the newest version (`Update.bat`). |
 | `backups/` | Files the updater replaced (made when you update). |
