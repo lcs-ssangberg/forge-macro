@@ -1,0 +1,2110 @@
+"""
+Forge mining macro - TOP-DOWN mode.
+
+Set the camera zoomed out and looking straight down, shift lock OFF. Your character stays in
+the middle of the screen and W/A/S/D move it up/left/down/right on screen, so no camera
+turning is needed.
+
+Loop: find the nearest rock (an "island" in the plain ground) -> walk to it with WASD while
+swinging -> stop when touching its edge -> keep swinging while leaning into it until it's
+gone -> next rock. No sound needed (from this high up the game's sounds are too quiet).
+
+    python forge_topdown.py          run (F6 start/pause, F8 quit); saves debug screenshots to
+                                     %LOCALAPPDATA%\\ForgeMacro\\td_frames
+    python forge_topdown.py --test   show what it detects (writes topdown_debug.png), no inputs
+    python forge_topdown.py --learn-break   learn the 'rock broke' sound (mine one rock by hand)
+
+Settings: config.json, "topdown" section.
+"""
+import json
+import math
+import os
+import sys
+import threading
+import time
+
+import cv2
+import keyboard
+import numpy as np
+
+import forge_macro as fm
+from forge_macro import (CFG, Ctl, Paused, key_down, key_up, log, mouse_down, mouse_up,
+                         release_all, wait)
+
+T = CFG["topdown"]
+REF_W = 2000  # detection runs on the screen scaled to this width (settings are tuned for it)
+BREAK_PROFILE = os.path.join(fm.HERE, "break_profile.npz")
+BREAK_LISTENER = None  # hears the single 'rock broke' sound, if learned with --learn-break
+
+
+# --------------------------------------------------------------------------- break sound
+def learn_break():
+    """Record while YOU mine a rock until it breaks (camera at your top-down zoom). From up here
+    the normal hits are too quiet, but the break sound comes through: it should be the loudest
+    sound in the recording. Learn a level just under it."""
+    lis = fm.HitListener()
+    lis.start()
+    lis.ready.wait(5)
+    if lis.error:
+        print(f"[sound] can't listen to game audio: {lis.error}")
+        return
+    done = threading.Event()
+    fm.bind_key("f7", done.set)
+    lis.raw = []
+    print("[sound] Recording. In Roblox, mine a rock by hand until it BREAKS (one or two rocks is "
+          "fine), then press F7.")
+    done.wait()
+    raw = np.concatenate(lis.raw) if lis.raw else np.zeros(1, np.float32)
+    lis.stop_flag = True
+    fm.save_wav(os.path.join(fm.HERE, "learn_break.wav"), [raw])
+    make_break_profile(raw)
+
+
+def make_break_profile(raw):
+    levels = fm.clink_levels(raw)
+    if len(levels) < 50:
+        print("[sound] recording too short - try again")
+        return
+    step = fm.HOP / fm.SR
+    peak_i = int(np.argmax(levels))
+    peak = float(levels[peak_i])
+    rest = levels.copy()
+    rest[max(0, peak_i - int(0.4 / step)):peak_i + int(0.4 / step)] = -99  # everything but the break
+    # if more than one rock broke, the other breaks are also loud: ignore the top few peaks
+    background = float(np.percentile(rest[rest > -99], 99))
+    # a third of the way up from the other sounds: breaks vary in loudness in-game, so stay
+    # well under the learned one while still clearly above everything else
+    threshold = background + T["break_threshold_frac"] * (peak - background)
+    np.savez(BREAK_PROFILE, threshold=np.float64(threshold))
+    print(f"[sound] saved break_profile.npz: break sound {peak:.2f}, other sounds up to "
+          f"{background:.2f}, threshold {threshold:.2f} (also saved learn_break.wav)")
+    if peak - background < 0.4:
+        print("[sound] WARNING: the break is barely louder than everything else - turn Roblox "
+              "music off / game volume up and try again")
+
+
+def start_break_listener():
+    if not os.path.exists(BREAK_PROFILE):
+        print("[sound] no break_profile.npz - noticing broken rocks by sight only "
+              "(teach it the break sound with: python forge_topdown.py --learn-break)")
+        return None
+    prof = dict(np.load(BREAK_PROFILE))
+    lis = fm.HitListener(prof)
+    lis.start()
+    lis.ready.wait(5)
+    if lis.error:
+        print(f"[sound] can't listen to game audio ({lis.error}) - noticing broken rocks by sight only")
+        return None
+    print("[sound] listening for the rock-break sound")
+    return lis
+
+
+# --------------------------------------------------------------------------- detection
+def _odd(n):
+    n = max(1, int(round(n)))
+    return n if n % 2 else n + 1
+
+
+FIELD = {"on": True}  # are we standing on the rock field? (set by find_rocks)
+SELF_SIZES = []  # recent measurements of the character's radius (2000-wide px)
+SELF_RAW = []    # every raw measurement (used to match the zoom after selling)
+
+
+def update_self_size(strong, px, py):
+    """Measure our character's radius on screen from the strong-contrast blob where it stands
+    (zoom changes it; the soft glow around it isn't strong-contrast, so it's left out). Uses the
+    median of recent measurements, so a rock we're touching (which merges with the blob)
+    doesn't blow it up."""
+    n, lab = cv2.connectedComponents(strong)
+    under = lab[max(0, py - 4):py + 5, max(0, px - 4):px + 5]
+    ids, counts = np.unique(under[under > 0], return_counts=True)
+    if len(ids):
+        ys, xs = np.nonzero(lab == ids[np.argmax(counts)])
+        if len(xs) < 40000:
+            r = float(np.percentile(np.hypot(xs - px, ys - py), 95))
+            SELF_RAW.append(r)
+            del SELF_RAW[:-20]
+            r = min(max(r, T["self_min_px"]), T["self_max_px"])
+            # a sudden jump means a rock is touching us and merged into our blob: ignore it
+            if not SELF_SIZES or r <= 1.4 * float(np.median(SELF_SIZES)):
+                SELF_SIZES.append(r)
+                del SELF_SIZES[:-9]
+    if not SELF_SIZES:
+        return T["self_px"]
+    return float(np.median(SELF_SIZES)) + 4
+
+
+def find_rocks(bgr):
+    """Rocks seen from above: islands of 'not ground' surrounded by the plain ground.
+    Returns [(x, y, area, gap)] in screen pixels, nearest first. gap = how far the rock's
+    nearest pixel is from the edge of the area ignored around the character (~0 = touching)."""
+    H0, W0 = bgr.shape[:2]
+    s = REF_W / W0
+    f = cv2.resize(bgr, (REF_W, int(round(H0 * s))), interpolation=cv2.INTER_AREA)
+    H, W = f.shape[:2]
+    g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY).astype(np.float32)
+    k = 9
+    # colour strength, smoothed like the brightness: per pixel it's noisy, and in some lighting
+    # a third of the plain floor failed the colour test, so the floor fell apart into holes and
+    # the rocks merged with it
+    hsv = cv2.cvtColor(f, cv2.COLOR_BGR2HSV)
+    sat = cv2.blur(hsv[..., 1].astype(np.float32), (k, k))
+    mean = cv2.blur(g, (k, k))
+    std = np.sqrt(np.maximum(cv2.blur(g * g, (k, k)) - mean * mean, 0))
+
+    # ground colour = what's around the character (it always stands on ground)
+    px, py = int(T["player_xy"][0] * W), int(T["player_xy"][1] * H)
+    ring = np.zeros((H, W), np.uint8)
+    cv2.circle(ring, (px, py), int(0.13 * W), 1, int(0.02 * W))
+    ring = ring.astype(bool)
+    g_ground, s_ground = np.median(mean[ring]), np.median(sat[ring])
+    # the rock field's ground is a dull grey-brown (colour strength ~35-41); anywhere else (e.g.
+    # the orange buildings far to the right) is off the field: nothing to mine there
+    FIELD["on"] = bool(s_ground <= T["field_max_sat"])
+    if not FIELD["on"]:
+        return []
+
+    # near the character there's a light glow on the ground: there, judge ground by its smooth
+    # texture only (not brightness), or a rock we're touching merges into the glow
+    glow = np.zeros((H, W), np.uint8)
+    cv2.circle(glow, (px, py), T["glow_zone_px"], 1, -1)
+    bright_ok = (np.abs(mean - g_ground) < T["ground_tol"]) | (glow > 0)
+    sat_ok = (np.abs(sat - s_ground) < T["sat_tol"]) | (glow > 0)  # the glow is orange-tinted
+    ground = (bright_ok & (std < T["ground_std"]) & sat_ok).astype(np.uint8)
+    ground = cv2.morphologyEx(ground, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    # the yellow arrow (points to the boss) floats beside the character: treat it as ground
+    yellow = ((hsv[..., 0] >= 15) & (hsv[..., 0] <= 35) & (hsv[..., 1] > 110) & (hsv[..., 2] > 160))
+    near_me = np.zeros((H, W), np.uint8)
+    if T["arrow_at_feet"]:  # only needed if the game shows the yellow arrow at your feet
+        cv2.circle(near_me, (px, py), T["arrow_zone_px"], 1, -1)
+    # only SMALL yellow shapes near us are the arrow; an Eclipse rock's ball is much bigger and
+    # must stay part of the rock (or the rock seems to 'shrink' as we walk up to it)
+    yellow = (yellow & (near_me > 0)).astype(np.uint8)
+    yn, ylab, ystats, _ = cv2.connectedComponentsWithStats(yellow)
+    for i in range(1, yn):
+        if ystats[i][4] > T["arrow_max_px"]:
+            yellow[ylab == i] = 0
+    yellow = cv2.dilate(yellow, np.ones((7, 7), np.uint8))
+    ground[yellow > 0] = 1
+    notg = cv2.morphologyEx(1 - ground, cv2.MORPH_CLOSE, np.ones((11, 11), np.uint8))
+    # how big is our character on screen right now (depends on zoom)?
+    strong = (((std > 22) | (np.abs(g - g_ground) > 45)) & (yellow == 0)).astype(np.uint8)
+    strong = cv2.morphologyEx(strong, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    self_r = update_self_size(strong, px, py)
+    # blank out our own character, so a rock we're standing against stays a separate island
+    # (self_r includes the pickaxe, which reaches past the body: blank a bit less than that, and
+    # measure 'touching' from the body, or we stop a body-width short of the rock)
+    body_r = T["body_frac"] * self_r
+    cv2.circle(notg, (px, py), int(T["blank_frac"] * self_r), 0, -1)
+    er = T["erode_px"]
+    notg = cv2.erode(notg, np.ones((er, er), np.uint8))  # cut thin bridges to walls/pillars
+
+    n, lab, stats, cent = cv2.connectedComponentsWithStats(notg)
+    top, bottom = T["hud_top"] * H, T["hud_bottom"] * H
+    # bright yellow/orange (the Eclipse rocks' ball), anywhere except right at our character
+    ball = ((hsv[..., 0] >= 8) & (hsv[..., 0] <= 35) & (hsv[..., 1] > T["ball_min_sat"])
+            & (hsv[..., 2] > 140) & (near_me == 0)).astype(np.uint8)
+    # nothing yellow right at our own body counts: mining sparks, hit numbers, yellow ore drops
+    cv2.circle(ball, (px, py), int(T["body_yellow_frac"] * self_r), 0, -1)
+    # a real Eclipse ball is a small patch (~900 px here); big orange areas are walls/buildings
+    # the seller's stall has orange lanterns: no 'balls' right at its pink roof
+    hh = hsv[..., 0]
+    pink = ((((hh >= 160) | (hh <= 6)) & (hsv[..., 1] > 50) & (hsv[..., 2] > 90))).astype(np.uint8)
+    roof = cv2.morphologyEx(pink, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
+    roof = cv2.dilate(roof, np.ones((T["roof_keepout_px"], T["roof_keepout_px"]), np.uint8))
+    ball[roof > 0] = 0
+    bn0, blab0, bst0, _ = cv2.connectedComponentsWithStats(ball)
+    gray8 = g.astype(np.uint8)
+    for i in range(1, bn0):
+        x, y, w, h, a = bst0[i]
+        # (each shape is worked on inside its own box: same result, far less work than whole-screen masks)
+        if a > T["ball_max_px"]:
+            ball[y:y + h, x:x + w][blab0[y:y + h, x:x + w] == i] = 0
+            continue
+        # ...and it sits on the rock's near-black crystals; orange walls have no such dark base
+        R = max(w, h)
+        win = gray8[max(0, y - R):y + h + R, max(0, x - R):x + w + R]
+        if (win < 55).sum() < T["ball_dark_ratio"] * a:
+            ball[y:y + h, x:x + w][blab0[y:y + h, x:x + w] == i] = 0
+
+    def judge(x, y, w, h, a, cx, cy, mask):
+        """A rock, as (x, y, area, gap, eclipse) in screen px - or None. mask = the shape's pixels
+        inside its own box (x, y, w, h)."""
+        if x <= 2 or y <= top or x + w >= W - 2 or y + h >= bottom:
+            return None  # touches the screen edge / HUD: a wall, sand, a building...
+        if cx < T["hud_side"] * W or cx > (1 - T["hud_side"]) * W:
+            return None  # the left/right edge strip: where the waypoint marker (boss) sits
+        if (not (T["min_area"] <= a <= T["max_area"]) or max(w, h) > T["max_side"]
+                or min(w, h) < T["min_side"]):
+            return None
+        if std[y:y + h, x:x + w][mask].mean() < T["min_contrast"]:
+            return None  # plain ground speckle, rocks are high-contrast
+        ys, xs = np.nonzero(mask)
+        xs, ys = xs + x, ys + y
+        nearest = float(np.sqrt(((xs - px) ** 2 + (ys - py) ** 2).min()))
+        if math.hypot(cx - px, cy - py) < self_r + 8 and a < T["min_area"] * 2:
+            return None  # small leftover bits of our own character just outside the ignored area
+        gap_px = max(0.0, nearest - body_r - er / 2) / s  # the erosion shrank it a bit
+        # yellow Eclipse rock? (its glowing yellow/orange ball sits on top of it)
+        x0, y0 = max(0, x - 12), max(0, y - 12)
+        yellow_here = int(ball[y0:y + h + 12, x0:x + w + 12].sum())
+        eclipse = yellow_here >= T["eclipse_yellow_px"]
+        return (cx / s, cy / s, a / s / s, gap_px, eclipse)
+
+    out = []
+    rejected = np.zeros(n, bool)
+    for i in range(1, n):
+        x, y, w, h, a = stats[i]
+        r = judge(x, y, w, h, a, cent[i][0], cent[i][1], lab[y:y + h, x:x + w] == i)
+        if r:
+            out.append(r)
+        else:
+            rejected[i] = a > T["min_area"]
+    # a rock right against a pillar/wall can be joined to it by a thin strip and get thrown out
+    # with it: cut thin strips off those shapes (only) and look again for rock-sized pieces
+    k = T.get("split_neck_px", 15)
+    rej = np.nonzero(rejected)[0]
+    if len(rej):
+        # only the part of the screen those shapes cover (plus a margin, so the result is the same)
+        bx0 = max(0, int(stats[rej, 0].min()) - k)
+        by0 = max(0, int(stats[rej, 1].min()) - k)
+        bx1 = min(W, int((stats[rej, 0] + stats[rej, 2]).max()) + k)
+        by1 = min(H, int((stats[rej, 1] + stats[rej, 3]).max()) + k)
+        big = rejected[lab[by0:by1, bx0:bx1]].astype(np.uint8)
+        opened = cv2.morphologyEx(big, cv2.MORPH_OPEN,
+                                  cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        n2, lab2, st2, ce2 = cv2.connectedComponentsWithStats(opened)
+        for i in range(1, n2):
+            lx, ly, w, h, a = st2[i]
+            m2 = lab2[ly:ly + h, lx:lx + w] == i
+            x, y = lx + bx0, ly + by0  # back to whole-screen pixels
+            if sat[y:y + h, x:x + w][m2].mean() > T.get("split_max_sat", 110):
+                continue  # too colourful for a grey rock: the brown pillar's base, a wall...
+            r = judge(x, y, w, h, a, ce2[i][0] + bx0, ce2[i][1] + by0, m2)
+            if r and not any(math.hypot(r[0] - q[0], r[1] - q[1]) < T["ball_merge_px"] / s
+                             for q in out):
+                out.append(r)
+    # Eclipse rocks also by their big yellow-orange ball alone: next to walls the ground is
+    # patchy and the rock can merge into the wall's shape and be thrown out with it
+    bn, blab, bstats, bcent = cv2.connectedComponentsWithStats(ball)
+    for i in range(1, bn):
+        x, y, w, h, a = bstats[i]
+        if a < T["ball_min_px"] or y <= top or y + h >= bottom:
+            continue
+        bx, by = bcent[i]
+        if bx < T["hud_side"] * W or bx > (1 - T["hud_side"]) * W:
+            continue  # the orange waypoint marker at the screen edge
+        if any(math.hypot(bx - r[0] * s, by - r[1] * s) < T["ball_merge_px"] for r in out):
+            continue  # already found as a rock
+        ys, xs = np.nonzero(blab[y:y + h, x:x + w] == i)
+        xs, ys = xs + x, ys + y
+        nearest = float(np.sqrt(((xs - px) ** 2 + (ys - py) ** 2).min()))
+        gap_px = max(0.0, nearest - body_r) / s
+        out.append((bx / s, by / s, 3.0 * a / s / s, gap_px, True))
+    # the potion stands (and their E pop-ups) stand right against the seller's pink roof: nothing
+    # that close to the roof on screen is a rock. Judged from the roof as seen in THIS frame, so
+    # it works even when our idea of where we are has drifted, and also while mining.
+    # Not roof: our own character (red gear / red glow is the same pink-red) and the HUD bands
+    # (the red area title at the top, the health bar at the bottom) - otherwise every rock we
+    # walk up to vanishes the moment we get close to it
+    roof_src = None
+    if out:
+        roof_src = pink.copy()
+        roof_src[:int(top)] = 0
+        roof_src[int(bottom):] = 0
+        cv2.circle(roof_src, (px, py), int(T.get("stand_ignore_self", 3.5) * self_r), 0, -1)
+    roof_raw = cv2.morphologyEx(roof_src, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8)) if out else None
+    rn, rlab, rst, _ = cv2.connectedComponentsWithStats(roof_raw) if out else (0, None, None, None)
+    big_roof = [i for i in range(1, rn) if rst[i][4] >= T.get("stand_roof_min_px", 2500)]
+    if big_roof:
+        keep = T.get("stand_keepout_px", 110)
+        R = int(keep * 1.2) + 2  # roof farther than this (in x or y) is always past 'keep'
+
+        def roof_dist(r):
+            """Distance from the rock's centre to the nearest big pink roof (same measure as a
+            whole-screen distance map, worked out only in a window around the rock)."""
+            cx, cy = min(W - 1, int(r[0] * s)), min(H - 1, int(r[1] * s))
+            x0, y0 = max(0, cx - R), max(0, cy - R)
+            win = np.isin(rlab[y0:cy + R + 1, x0:cx + R + 1], big_roof)
+            if not win.any():
+                return float("inf")
+            d = cv2.distanceTransform((~win).astype(np.uint8), cv2.DIST_L2, 3)
+            return float(d[cy - y0, cx - x0])
+        out = [r for r in out if roof_dist(r) >= keep]
+    out.sort(key=lambda r: r[3])
+    return out
+
+
+MINED = []  # spots of rocks we just mined, [x, y, expires]: their leftover base is ignored
+_prev = {"rocks": None, "shift": (0.0, 0.0)}
+WORLD = {"x": 0.0, "y": 0.0}  # where we are relative to home (where F6 was pressed), screen px
+# How far zoomed in we are compared with the normal mining zoom (character size now / before).
+# WORLD and SHED are always kept in NORMAL-zoom screen px: anything seen on screen while zoomed
+# in is divided by this, and distances like 'stay this far from the arena' are multiplied by it.
+ZOOM = {"z": 1.0}
+
+
+def set_zoom(z, shape=None):
+    """The camera zoom just changed: z = how many times bigger things look than at normal zoom.
+    Remembered mined spots (screen px) are scaled around the character to match, and the
+    frame-to-frame tracking starts afresh (the view jumped - that's not walking)."""
+    old = ZOOM["z"]
+    ZOOM["z"] = float(z)
+    if shape is not None and old > 0:
+        px, py = player_px(shape)
+        f = ZOOM["z"] / old
+        for m in MINED:
+            m[0] = px + (m[0] - px) * f
+            m[1] = py + (m[1] - py) * f
+    SELF_SIZES.clear()  # the character's size changed: measure it again
+    _prev.update(rocks=None, small=None, shift=(0.0, 0.0), last_shift=(0.0, 0.0))
+
+
+def reset_home():
+    WORLD["x"] = WORLD["y"] = 0.0
+    SHED["x"] = SHED["y"] = None  # the stall's place is measured afresh from this home
+    MINED.clear()
+    _prev.update(rocks=None, shift=(0.0, 0.0), last_shift=(0.0, 0.0), small=None,
+                 last_move=time.time())
+    _prev.pop("home_blocked", None)
+    _prev.pop("home_unsure", None)
+    log("[home] home set here")
+
+
+def from_home(r, P):
+    """How far rock r (on screen, with the character at P) is from home."""
+    hx, hy = home_point()
+    return math.hypot(WORLD["x"] + r[0] - P[0] - hx, WORLD["y"] + r[1] - P[1] - hy)
+
+
+def allowed_rock(r, P):
+    """May we go for this rock? Within the leash of home, not near the boss arena, not past the
+    left-of-home limit. (One rule, used both for picking and for 'is there anything to mine'.)"""
+    # home not trusted (just moved away from the arena): any rock in view that's safely away
+    # from the arena will do - mining it is what sets the new home
+    rb = stall_box("rock_box")
+    if rb is not None:
+        # the stall is known: the rock field is a fixed box next to it - only rocks inside it
+        # (nothing past the stall, nothing out by the boss arena)
+        wx = WORLD["x"] + (r[0] - P[0]) / ZOOM["z"]
+        wy = WORLD["y"] + (r[1] - P[1]) / ZOOM["z"]
+        return (rb[0] <= wx <= rb[2] and rb[1] <= wy <= rb[3]
+                and danger_at(r[0], r[1]) > T["arena_keep_px"] * ZOOM["z"]
+                and not near_stall(r, P))
+    unsure = _prev.get("home_unsure")
+    return ((unsure or from_home(r, P) <= T["leash_px"])
+            and danger_at(r[0], r[1]) > T["arena_keep_px"] * ZOOM["z"]
+            and (unsure or inside_bounds(WORLD["x"] + (r[0] - P[0]) / ZOOM["z"],
+                                         WORLD["y"] + (r[1] - P[1]) / ZOOM["z"]))
+            and not near_stall(r, P))
+
+
+def stall_seen(door, P):
+    """The stall's door is at screen point `door` (we're at P). The stall never moves, so it's
+    a landmark: the first sighting after F6 notes where it is compared with home; every later
+    sighting corrects OUR position from it - so small tracking errors can't add up into
+    'home' drifting somewhere random."""
+    # the roof is high up: seen from the camera above us it looks pushed outward from the screen
+    # centre (~15% at normal zoom), so its door estimate is too far out - pull it back in
+    par = 1.0 + T.get("roof_parallax", 0.15)
+    ox, oy = (door[0] - P[0]) / par / ZOOM["z"], (door[1] - P[1]) / par / ZOOM["z"]
+    if SHED["x"] is None:
+        SHED["x"], SHED["y"] = WORLD["x"] + ox, WORLD["y"] + oy
+        log(f"[home] seller's stall noted as a landmark ({SHED['x']:.0f}, {SHED['y']:.0f} from home)")
+        return
+    fx, fy = SHED["x"] - ox, SHED["y"] - oy  # where we must be, judging by the stall
+    off = math.hypot(fx - WORLD["x"], fy - WORLD["y"])
+    if off > T.get("landmark_max_fix_px", 450):
+        # far too different. One such sighting is more likely something else pink read as the
+        # stall (a 2200px 'correction' once sent us toward the boss arena) - but if several
+        # sightings in a row agree, it's real drift: re-sync to them (else drift past the
+        # limit could never be fixed again, and we wander off)
+        now = time.time()
+        # the error itself (not our position - we keep walking between sightings)
+        big = ([b for b in _prev.get("big_fix", []) if now - b[2] < 20]
+               + [(fx - WORLD["x"], fy - WORLD["y"], now)])
+        _prev["big_fix"] = big[-6:]
+        need = T.get("landmark_agree", 4)
+        last = big[-need:]
+        if len(last) >= need:
+            mx = sum(b[0] for b in last) / need
+            my = sum(b[1] for b in last) / need
+            if all(math.hypot(b[0] - mx, b[1] - my) < 150 for b in last):
+                log(f"[home] {need} stall sightings agree we're {off:.0f}px off - re-syncing position")
+                WORLD["x"] += mx
+                WORLD["y"] += my
+                _prev["big_fix"] = []
+        return
+    _prev["big_fix"] = []
+    k = T.get("landmark_blend", 0.5)  # smooth it a bit (the door spot jitters a little)
+    WORLD["x"] += (fx - WORLD["x"]) * k
+    WORLD["y"] += (fy - WORLD["y"]) * k
+    if off > 150 and time.time() - _prev.get("fix_log", 0) > 10:
+        _prev["fix_log"] = time.time()
+        log(f"[home] position corrected by {off:.0f}px using the stall")
+
+
+def near_stall(r, P):
+    """Is this 'rock' really one of the potion stands (or their E pop-ups) in front of the
+    seller's stall? Nothing near the stall's front is ever mined."""
+    if SHED["x"] is None:
+        return False
+    wx = WORLD["x"] + (r[0] - P[0]) / ZOOM["z"]
+    wy = WORLD["y"] + (r[1] - P[1]) / ZOOM["z"]
+    return math.hypot(wx - SHED["x"], wy - SHED["y"]) < T.get("stall_keepout_px", 350)
+
+
+def scan(bgr):
+    """find_rocks + forget leftover bases of rocks we've mined. Also measures how far everything
+    shifted on screen since the last frame (= how far we walked), kept in _prev['shift']; the
+    remembered mined spots move along with it."""
+    rocks = find_rocks(bgr)
+    prev = _prev["rocks"]
+    _prev["shift"] = (0.0, 0.0)
+    _prev["n"] = _prev.get("n", 0) + 1
+    if _prev["n"] % 10 == 0:  # now and then: look for the seller's stall (our landmark)
+        door = find_shed(bgr)
+        if door:
+            stall_seen(door, player_px(bgr.shape))
+    # 1st choice: how the whole picture (mostly the ground's texture) slid since last frame -
+    # works even with no rocks in view
+    H0, W0 = bgr.shape[:2]
+    k = 0.25
+    small = cv2.cvtColor(cv2.resize(bgr[int(0.12 * H0):int(0.85 * H0), int(0.08 * W0):int(0.92 * W0)],
+                                    None, fx=k, fy=k, interpolation=cv2.INTER_AREA),
+                         cv2.COLOR_BGR2GRAY).astype(np.float32)
+    prev_small = _prev.get("small")
+    _prev["small"] = small
+    if prev_small is not None and prev_small.shape == small.shape:
+        win = _prev.get("hann")
+        if win is None or win.shape != small.shape:
+            win = _prev["hann"] = cv2.createHanningWindow(small.shape[::-1], cv2.CV_32F)
+        (dx, dy), resp = cv2.phaseCorrelate(prev_small, small, win)
+        # ignore sub-pixel jitter: when standing still it would otherwise add up to a drift
+        dx = 0.0 if abs(dx) < T["odo_deadband"] else dx
+        dy = 0.0 if abs(dy) < T["odo_deadband"] else dy
+        if resp > T["odo_min_response"]:
+            sx, sy = dx / k, dy / k
+            _prev["shift"] = _prev["last_shift"] = (sx, sy)
+            WORLD["x"] -= sx / ZOOM["z"]
+            WORLD["y"] -= sy / ZOOM["z"]
+            for m in MINED:
+                m[0] += sx
+                m[1] += sy
+            _prev["rocks"] = rocks
+            now = time.time()
+            MINED[:] = [m for m in MINED if m[2] > now]
+            return [r for r in rocks if not hidden(r)]
+    # 2nd choice: match rocks between frames
+    if prev:
+        # guess the shift from the previous one first (we keep walking the same way), then
+        # match each rock to the previous rock nearest that guess
+        gx, gy = _prev.get("last_shift", (0.0, 0.0))
+        shifts = []
+        for r in rocks:
+            q = min(prev, key=lambda p: math.hypot(p[0] + gx - r[0], p[1] + gy - r[1]))
+            if math.hypot(q[0] + gx - r[0], q[1] + gy - r[1]) < T["odo_match_px"]:
+                shifts.append((r[0] - q[0], r[1] - q[1]))
+        if len(shifts) >= 2:
+            sx = float(np.median([s[0] for s in shifts]))
+            sy = float(np.median([s[1] for s in shifts]))
+            _prev["shift"] = _prev["last_shift"] = (sx, sy)
+            # the scene slid by (sx, sy) because WE moved the other way: keep a running total of
+            # where we are compared with home (where F6 was pressed), in screen pixels
+            WORLD["x"] -= sx / ZOOM["z"]
+            WORLD["y"] -= sy / ZOOM["z"]
+            for m in MINED:
+                m[0] += sx
+                m[1] += sy
+    _prev["rocks"] = rocks
+    now = time.time()
+    MINED[:] = [m for m in MINED if m[2] > now]
+    return [r for r in rocks if not hidden(r)]
+
+
+def remember_mined(rock, secs=None, size=None, hide_all=False):
+    """Remember a spot. Mined: hide only things there that are much SMALLER than the rock was
+    (its leftover base, drops) - a rock that respawns in the same spot is full size again and
+    gets mined. Blocked (hide_all): skip anything there for a while."""
+    MINED.append([rock[0], rock[1], time.time() + (secs or T["mined_memory_s"]),
+                  None if hide_all else (size or rock[2])])
+
+
+def hidden(r):
+    for m in MINED:
+        if math.hypot(r[0] - m[0], r[1] - m[1]) < T["mined_radius_px"]:
+            if m[3] is None or r[2] < T["base_area_frac"] * m[3]:
+                return True
+    return False
+
+
+def player_px(shape):
+    H, W = shape[:2]
+    return T["player_xy"][0] * W, T["player_xy"][1] * H
+
+
+def grab(scr):
+    if not fm.roblox_in_front():
+        raise Paused  # never act on (or look at) another window; resumes when Roblox is back
+    gray = scr.grab()
+    bgr = np.ascontiguousarray(fm.LAST_FRAME[..., :3])
+    check_danger(bgr)
+    return gray, bgr
+
+
+# --------------------------------------------------------------------------- boss-area safety
+# Walking onto the boss arena (teal-and-white tiled floor, to the left of the rock field) ends
+# the mining run for good. Every frame we look for that floor; every movement goes through
+# set_keys, which refuses to move toward it (and backs away if we're close).
+DANGER = {"dist": float("inf"), "dir": (0.0, 0.0), "dt": None, "s": 1.0}
+
+
+BRICK = {"dist": float("inf"), "dir": (0.0, 0.0)}
+
+
+def check_brick(f, s):
+    """The previous area (orange brick floor, to the right past the stall) - a hard stop. Never
+    seen on the rock field (largest orange patch there ~4600 px at this size; the brick floor
+    is ~140000), so a big patch means we're heading out of the field."""
+    H = f.shape[0]
+    hsv = cv2.cvtColor(cv2.blur(f, (5, 5)), cv2.COLOR_BGR2HSV)
+    m = ((hsv[..., 0] >= 6) & (hsv[..., 0] <= 14) & (hsv[..., 1] >= 95) & (hsv[..., 1] <= 205)
+         & (hsv[..., 2] >= 120)).astype(np.uint8)
+    m[:int(0.05 * H)] = 0
+    m[int(T["hud_bottom"] * H):] = 0
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    big = [i for i in range(1, n) if st[i][4] >= T.get("brick_min_px", 12000)]
+    if not big:
+        BRICK.update(dist=float("inf"), dir=(0.0, 0.0))
+        return
+    ys, xs = np.nonzero(np.isin(lab, big))
+    px, py = T["player_xy"][0] * f.shape[1], T["player_xy"][1] * H
+    d = np.hypot(xs - px, ys - py)
+    i = int(np.argmin(d))
+    near = d < d[i] + 40
+    vx, vy = xs[near].mean() - px, ys[near].mean() - py
+    nv = math.hypot(vx, vy) or 1.0
+    if BRICK["dist"] == float("inf") and time.time() - _prev.get("brick_seen_log", 0) > 10:
+        _prev["brick_seen_log"] = time.time()
+        log(f"[safety] the previous area's brick floor is in view ({d[i] / s:.0f}px away) - not going that way")
+    BRICK.update(dist=float(d[i] / s), dir=(vx / nv, vy / nv))
+
+
+def check_danger(bgr):
+    H0, W0 = bgr.shape[:2]
+    s = 1000 / W0  # a quarter-ish resolution is plenty for a big floor
+    f = cv2.resize(bgr, (1000, int(round(H0 * s))), interpolation=cv2.INTER_AREA)
+    check_brick(f, s)
+    H, W = f.shape[:2]
+    hsv = cv2.cvtColor(f, cv2.COLOR_BGR2HSV)
+    teal = ((hsv[..., 0] >= 78) & (hsv[..., 0] <= 105) & (hsv[..., 1] > 35)
+            & (hsv[..., 2] > 110)).astype(np.uint8)
+    teal[int(T["hud_bottom"] * H):] = 0  # the item bar has teal icons
+    teal[: int(0.05 * H)] = 0
+    raw = teal
+    teal = cv2.dilate(teal, np.ones((9, 9), np.uint8))
+    n, lab, stats, _ = cv2.connectedComponentsWithStats(teal)
+    arena = np.zeros_like(teal)
+    # how much REAL teal is in each area (the enlarging above makes rock glints look bigger)
+    real = np.bincount(lab.ravel(), weights=raw.ravel(), minlength=n)
+    for i in range(1, n):
+        # only big teal areas; glints on rocks' edges don't count
+        if stats[i][4] >= T["arena_min_px"] and real[i] >= T.get("arena_min_raw_px", 500):
+            arena[lab == i] = 1
+    DANGER["s"] = s
+    if not arena.any():
+        DANGER.update(dist=float("inf"), dir=(0.0, 0.0), dt=None)
+        return
+    px, py = T["player_xy"][0] * W, T["player_xy"][1] * H
+    ys, xs = np.nonzero(arena)
+    d = np.hypot(xs - px, ys - py)
+    i = int(np.argmin(d))
+    near = d < d[i] + 40  # the closest stretch of arena floor
+    vx, vy = xs[near].mean() - px, ys[near].mean() - py
+    nv = math.hypot(vx, vy) or 1.0
+    DANGER.update(dist=float(d[i] / s), dir=(vx / nv, vy / nv),
+                  dt=cv2.distanceTransform((1 - arena).astype(np.uint8), cv2.DIST_L2, 3))
+
+
+def danger_at(x, y):
+    """How far (screen px) a screen point is from the boss arena floor (inf if none in view)."""
+    dt = DANGER["dt"]
+    if dt is None:
+        return float("inf")
+    s = DANGER["s"]
+    yi = min(dt.shape[0] - 1, max(0, int(y * s)))
+    xi = min(dt.shape[1] - 1, max(0, int(x * s)))
+    return float(dt[yi, xi] / s)
+
+
+KEY_DIR = {"w": (0, -1), "s": (0, 1), "a": (-1, 0), "d": (1, 0)}
+
+
+def safe_keys(wanted):
+    """Drop any key that would move us toward the boss arena; if it's close, back away. Also a
+    backstop by position: never further left of home than left_limit_px."""
+    wanted = set(wanted)
+    d, (ax, ay) = DANGER["dist"], DANGER["dir"]
+    if d < T["arena_panic_px"] * ZOOM["z"]:
+        away = SECTOR_KEYS[sector_toward(-ax, -ay)]
+        if wanted != away and time.time() - _prev.get("arena_log", 0) > 2:
+            _prev["arena_log"] = time.time()
+            log(f"[safety] boss arena only {d:.0f}px away - backing off")
+        return set(away)
+    if d < T["arena_keep_px"] * ZOOM["z"]:
+        wanted = {k for k in wanted if KEY_DIR[k][0] * ax + KEY_DIR[k][1] * ay <= 0.3}
+    # the previous area's brick floor (right, past the stall): never toward it; close = go left
+    if BRICK["dist"] < float("inf"):
+        bx, by = BRICK["dir"]
+        if BRICK["dist"] < T.get("brick_turn_px", 700) * ZOOM["z"]:
+            if wanted != {"a"} and time.time() - _prev.get("brick_log", 0) > 5:
+                _prev["brick_log"] = time.time()
+                log(f"[safety] previous area only {BRICK['dist']:.0f}px away - turning back left")
+            return {"a"}
+        wanted = {k for k in wanted if KEY_DIR[k][0] * bx + KEY_DIR[k][1] * by <= 0.3}
+    # stay inside the box: at an edge, refuse to go further out; well past it, step back in.
+    # Once the stall is known that's the walk box around the rock field (measured from the
+    # stall); before that, the old box around home.
+    x, y = WORLD["x"], WORLD["y"]
+    if _prev.get("selling"):
+        return wanted  # the sell walk steers by the stall itself
+    wb = stall_box("walk_box")
+    if wb:
+        left, up, right, down = -wb[0], -wb[1], wb[2], wb[3]
+    else:
+        left, right, up, down = bounds()
+    for over, out_key, in_key in ((-left - x, "a", "d"), (x - right, "d", "a"),
+                                  (-up - y, "w", "s"), (y - down, "s", "w")):
+        if over > 0:
+            wanted.discard(out_key)
+            if over > 200:
+                wanted.add(in_key)
+    return wanted
+
+
+def stall_box(name):
+    """A box from config measured from the stall's door (x0, y0, x1, y1, world px), or None
+    until the stall has been seen. 'rock_box' = where rocks spawn, 'walk_box' = where we may go."""
+    if SHED["x"] is None or name not in T:
+        return None
+    x0, y0, x1, y1 = T[name]
+    return SHED["x"] + x0, SHED["y"] + y0, SHED["x"] + x1, SHED["y"] + y1
+
+
+def home_point():
+    """Where 'home' is (world px): the middle of the rock field once the stall is known (the
+    map never changes), else where F6 was pressed."""
+    b = stall_box("rock_box")
+    if b is None:
+        return 0.0, 0.0
+    return (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+
+
+def bounds():
+    """How far from home we may go: (left, right, up, down) in world px. Only used until the
+    seller's stall has been seen - after that the rock_box / walk_box measured from it take over."""
+    return T["left_limit_px"], T["right_limit_px"], T["up_limit_px"], T["down_limit_px"]
+
+
+def inside_bounds(wx, wy):
+    left, right, up, down = bounds()
+    return -left < wx < right and -up < wy < down
+
+
+# --------------------------------------------------------------------------- movement
+MOVE_KEYS = ("w", "a", "s", "d")
+
+
+def set_keys(wanted):
+    wanted = safe_keys(wanted)  # every movement goes through the boss-area check
+    if wanted:
+        _prev["last_move"] = time.time()
+    for k in MOVE_KEYS:
+        if k in wanted:
+            key_down(k)
+        else:
+            key_up(k)
+
+
+def keys_toward(dx, dy):
+    """W/A/S/D (one or two keys) that move the character toward screen offset (dx, dy)."""
+    n = math.hypot(dx, dy) or 1
+    keys = set()
+    if abs(dx) > 0.38 * n:
+        keys.add("d" if dx > 0 else "a")
+    if abs(dy) > 0.38 * n:
+        keys.add("s" if dy > 0 else "w")
+    return keys
+
+
+# 8 walking directions, 45 degrees apart (screen y points down, so +y = S)
+SECTOR_KEYS = [{"d"}, {"d", "s"}, {"s"}, {"a", "s"}, {"a"}, {"a", "w"}, {"w"}, {"d", "w"}]
+
+
+def sector_toward(dx, dy, current=None):
+    """Which of the 8 directions to walk in, sticking with the current one until the target is
+    clearly in another direction (stops W/A/S/D flickering when it's near a diagonal)."""
+    ang = math.degrees(math.atan2(dy, dx)) % 360
+    if current is not None:
+        diff = abs((ang - current * 45 + 180) % 360 - 180)
+        if diff < T["dir_keep_deg"]:
+            return current
+    return int(round(ang / 45)) % 8
+
+
+def step_toward(dx, dy, secs):
+    set_keys(keys_toward(dx, dy))
+    wait(secs)
+    set_keys(set())
+
+
+def rock_radius(rock):
+    return math.sqrt(rock[2] / math.pi)
+
+
+def gap(rock, P):
+    """Distance from the character to the rock's EDGE (screen px)."""
+    return rock[3]  # measured from the rock's nearest pixel (see find_rocks)
+
+
+# --- debug snapshots: the last 40 marked-up screenshots go to td_frames/ (one per second).
+# They're big and rewritten every second, so they go on this PC only, outside OneDrive or any
+# other synced folder (which would try to upload them nonstop and fall behind on everything else).
+FRAMES_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or fm.HERE, "ForgeMacro", "td_frames")
+_snap = {"t": 0.0, "i": 0}
+
+
+def snapshot(bgr, rocks, target, note):
+    now = time.time()
+    if now - _snap["t"] < 1.0:
+        return
+    _snap["t"] = now
+    out = FRAMES_DIR
+    os.makedirs(out, exist_ok=True)
+    dbg = bgr.copy()
+    P = player_px(bgr.shape)
+    cv2.circle(dbg, (int(P[0]), int(P[1])), int(T["touch_px"]), (255, 255, 0), 3)
+    for r in rocks:
+        cv2.circle(dbg, (int(r[0]), int(r[1])), int(rock_radius(r)), (0, 255, 0), 4)
+    if target:
+        cv2.circle(dbg, (int(target[0]), int(target[1])), int(rock_radius(target)) + 8, (0, 0, 255), 6)
+    cv2.putText(dbg, f"{time.strftime('%H:%M:%S')} {note}", (40, 120), cv2.FONT_HERSHEY_SIMPLEX,
+                2, (0, 255, 255), 5)
+    name = f"{_snap['i'] % 40:02d}"
+    cv2.imwrite(os.path.join(out, name + ".jpg"), cv2.resize(dbg, None, fx=0.5, fy=0.5),
+                [cv2.IMWRITE_JPEG_QUALITY, 80])
+    # the same frame without markings, full size, for tuning the detection later
+    cv2.imwrite(os.path.join(out, name + "_clean.png"), bgr)
+    _snap["i"] += 1
+
+
+# --------------------------------------------------------------------------- behaviours
+def approach(scr):
+    """Walk (sprinting while far) to the nearest yellow Eclipse rock, or else the nearest grey
+    one. No swinging on the way. Arrived = touching the rock's edge (or bumped into it).
+    Returns ('arrived', rock) / ('none', None) / ('lost', None) / ('stuck', None) / ('full', None)."""
+    start = time.time()
+    target = None
+    sector = None
+    sidesteps = 0
+    misses = 0
+    best, last_better = float("inf"), time.time()
+    try:
+        while True:
+            if time.time() - start > T["approach_timeout_s"]:
+                return "stuck", None
+            gray, bgr = grab(scr)
+            if fm.stash_full(gray):
+                return "full", None
+            rocks = scan(bgr)
+            P = player_px(bgr.shape)
+            if target is None:
+                # only rocks within the leash of home, so we don't wander off the rock field
+                inside = [r for r in rocks if allowed_rock(r, P)]
+                if not inside:
+                    snapshot(bgr, rocks, None, "no rocks near home")
+                    return "none", None
+                # yellow rocks first; among them (or the grey ones) simply the closest - the
+                # field boxes already keep us on the rock field
+                eclipse = [r for r in inside if r[4]]
+                pool = eclipse or inside
+                target = min(pool, key=lambda r: r[3])
+                log(f"[walk] going to {'YELLOW ' if target[4] else ''}rock at "
+                    f"({target[0]:.0f},{target[1]:.0f}), edge {gap(target, P):.0f}px away, "
+                    f"{from_home(target, P):.0f}px from home")
+            else:
+                # keep following the same rock: it moved on screen by as much as everything else
+                # did (we measure that shift in scan), so look for it there
+                sx, sy = _prev["shift"]
+                target = (target[0] + sx, target[1] + sy) + tuple(target[2:])
+                near = [r for r in rocks if math.hypot(r[0] - target[0], r[1] - target[1]) < T["track_px"]]
+                if not near and target[4]:
+                    # a yellow rock: there are few, so the nearest yellow one on screen is it
+                    near = [r for r in rocks if r[4]]
+                if not near:
+                    misses += 1
+                    if misses > T["track_misses"]:
+                        snapshot(bgr, rocks, target, "lost it")
+                        set_keys(set())
+                        log("[walk] lost track of the rock")
+                        return "lost", None
+                    # keep heading for where it should be; it's probably just a missed frame
+                    snapshot(bgr, rocks, target, f"target not seen ({misses})")
+                    dx, dy = target[0] - P[0], target[1] - P[1]
+                    set_keys(SECTOR_KEYS[sector_toward(dx, dy, sector)])
+                    wait(0.03)
+                    continue
+                misses = 0
+                target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+                if not target[4]:
+                    # heading for a grey rock but a yellow one has come into view: yellow first
+                    eclipse = [r for r in rocks if r[4] and allowed_rock(r, P)]
+                    if eclipse:
+                        target = min(eclipse, key=lambda r: r[3])
+                        log(f"[walk] a YELLOW rock came into view - going for it instead "
+                            f"(edge {gap(target, P):.0f}px away)")
+                        best, last_better, sidesteps = float("inf"), time.time(), 0
+            dx, dy = target[0] - P[0], target[1] - P[1]
+            g = gap(target, P)
+            snapshot(bgr, rocks, target, f"walk gap {g:.0f}px")
+            if g <= T["touch_px"]:
+                set_keys(set())
+                log(f"[walk] touching the rock (gap {g:.0f}px)")
+                return "arrived", target
+            if g < best - 3:
+                best, last_better = g, time.time()
+            elif g <= T["bump_px"] and time.time() - last_better > T["contact_s"]:
+                # walking straight at it but it stopped getting closer: we've bumped into it
+                set_keys(set())
+                log(f"[walk] bumped into the rock (gap {g:.0f}px) - mining")
+                return "arrived", target
+            elif time.time() - last_better > T["stuck_s"]:
+                set_keys(set())
+                if sidesteps < 2:
+                    # something (a pillar, a wall) is in the way: step sideways, then try again
+                    sidesteps += 1
+                    side = 1 if sidesteps == 1 else -1  # first one way, then the other
+                    log(f"[walk] blocked (gap {g:.0f}px) - stepping around ({sidesteps}/2)")
+                    step_toward(-dy * side, dx * side, T["sidestep_s"] * 1.5)
+                    best, last_better = float("inf"), time.time()
+                    continue
+                log(f"[walk] can't get to this rock (gap {g:.0f}px) - skipping it for a while")
+                remember_mined(target, T["skip_s"], hide_all=True)
+                return "stuck", None
+            # optional sprint while far away (buffer zone between on and off, so Shift doesn't
+            # flicker); off by default - with fast gear walking is plenty
+            if T["sprint"] and g > T["sprint_on_px"]:
+                key_down("shift")
+            elif not T["sprint"] or g < T["sprint_off_px"]:
+                key_up("shift")
+            sector = sector_toward(dx, dy, sector)
+            if g < T["slow_zone_px"]:
+                # nearly there: short taps instead of holding, so a fast character can't slide
+                # past the rock before we see that we've arrived
+                set_keys(SECTOR_KEYS[sector])
+                wait(T["tap_s"])
+                set_keys(set())
+                wait(0.03)
+            else:
+                set_keys(SECTOR_KEYS[sector])
+                wait(0.03)
+    finally:
+        set_keys(set())
+        key_up("shift")
+
+
+def press_into(scr, target):
+    """Walk into the rock in short taps until it stops getting closer: then we're really against
+    it and facing it. (Stopping at 'touching' isn't enough - a fast character can slide past the
+    rock, and pickaxe swings make the character look bigger, so a rock a step away looks touched.)
+    Returns the rock and the direction we walked."""
+    best, still, facing, moved = float("inf"), 0, None, 0.0
+    first = None
+    end = time.time() + T.get("press_max_s", 1.5)
+    while time.time() < end:
+        _, bgr = grab(scr)
+        rocks = scan(bgr)
+        P = player_px(bgr.shape)
+        near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"]]
+        if not near:
+            break
+        target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+        d = math.hypot(target[0] - P[0], target[1] - P[1])
+        first = d if first is None else first
+        if d < best - 3:
+            best, still = d, 0
+        else:
+            still += 1
+            if still >= 2:
+                break  # pressed against it
+        step_toward(target[0] - P[0], target[1] - P[1], T["nudge_s"])
+        facing = sector_toward(target[0] - P[0], target[1] - P[1])
+        wait(0.05)
+    if first is not None and first - best > 10:
+        log(f"[mine] walked into the rock ({first - best:.0f}px closer)")
+    return target, facing
+
+
+def mine(scr, target):
+    """Hold left click and keep walking into the rock (so we face it and stay in reach) until
+    it's gone from around the character. Returns mined / full / gave_up."""
+    M = CFG["mining"]
+    target, pressed_facing = press_into(scr, target)
+    start = time.time()
+    gone, gone_since = 0, None
+    next_nudge = start  # first: a tiny step toward the rock so the character turns to face it
+    first_step = True
+    sizes, baseline, shrunk = [], None, 0  # the rock's size once we're next to it
+    blocked, last_gap = 0, float("inf")
+    heard_at, heard_seen = None, start + 0.5  # a break sound waiting for the screen to confirm it
+    facing = pressed_facing  # direction (0-7) of our last step = the way the character faces
+    next_reface = 0.0
+    wait(T["settle_s"])  # let a fast character come to rest before deciding where the rock is
+    mouse_down("left")
+    log("[mine] mining")
+    try:
+        while time.time() - start < M["max_mine_s"]:
+            now = time.time()
+            if BREAK_LISTENER is not None and BREAK_LISTENER.last_hit > heard_seen:
+                heard_seen = BREAK_LISTENER.last_hit
+                heard_at = now  # sounds like a break - only believe it if the screen agrees
+            if heard_at and now - heard_at > T["break_confirm_s"]:
+                log("[mine] loud sound but the rock is still whole - it was just a hit, mining on")
+                heard_at = None
+            gray, bgr = grab(scr)
+            if fm.stash_full(gray):
+                return "full"
+            rocks = scan(bgr)
+            P = player_px(bgr.shape)
+            near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"]]
+            if near:
+                gone, gone_since = 0, None
+                # the rock we're mining = the nearby one closest to where it was
+                target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+                # its normal size = median while standing next to it during the first moments
+                if baseline is None:
+                    if not first_step and gap(target, P) <= T["touch_px"]:
+                        sizes.append(target[2])
+                        if len(sizes) >= 4:
+                            baseline = float(np.median(sizes))
+                else:
+                    # broken but its base is left behind: the 'rock' got much smaller
+                    shrunk = shrunk + 1 if target[2] < T["base_area_frac"] * baseline else 0
+                    if shrunk >= (2 if heard_at else 3):
+                        how = "heard it break and it shrank to its base" if heard_at else "rock shrank to its base"
+                        log(f"[mine] {how} - broken after {now - start:.1f}s")
+                        remember_mined(target, size=baseline)
+                        return "mined"
+                snapshot(bgr, rocks, target, f"mining gap {gap(target, P):.0f}px")
+                if T["push_while_mining"]:
+                    set_keys(keys_toward(target[0] - P[0], target[1] - P[1]))
+                elif time.time() >= next_nudge and (first_step or gap(target, P) > T["touch_px"]):
+                    # first a tiny step toward the rock so the character faces it; after that only
+                    # step if the rock is clearly not touching (adjusting while hitting it can
+                    # turn the character off the rock and make it miss) - then step more firmly
+                    # and more often, so stopping a bit short doesn't leave us swinging at air
+                    short = not first_step
+                    g_now = gap(target, P)
+                    if short:
+                        blocked = blocked + 1 if g_now >= last_gap - 3 else 0
+                        last_gap = g_now
+                    if short and blocked >= 3:
+                        # stepping straight at it isn't working (something - e.g. a leftover
+                        # base - is in the way): sidestep, then try again
+                        log("[mine] blocked on the way to the rock - stepping around")
+                        step_toward(-(target[1] - P[1]), target[0] - P[0], T["sidestep_s"])
+                        facing = sector_toward(-(target[1] - P[1]), target[0] - P[0])
+                        blocked = 0
+                    else:
+                        step_toward(target[0] - P[0], target[1] - P[1],
+                                    T["close_step_s"] if short else T["nudge_s"])
+                        facing = sector_toward(target[0] - P[0], target[1] - P[1])
+                        if short:
+                            log(f"[mine] not touching yet (gap {g_now:.0f}px) - stepping closer")
+                    next_nudge = time.time() + (T["close_every_s"] if short else 1.0)
+                    next_reface = time.time() + T["reface_every_s"]
+                    first_step = False
+                elif not first_step and time.time() >= next_reface:
+                    # touching, but is the rock still in FRONT of us? If it's ended up in another
+                    # direction (e.g. we slid past it), turn to face it. If it's in front, leave
+                    # the character alone - adjusting while hitting makes it miss.
+                    want = sector_toward(target[0] - P[0], target[1] - P[1])
+                    if facing is not None and min((want - facing) % 8, (facing - want) % 8) >= 2:
+                        log("[mine] the rock isn't in front of us - turning to face it")
+                        step_toward(target[0] - P[0], target[1] - P[1], T["nudge_s"])
+                        facing = want
+                    next_reface = time.time() + T["reface_every_s"]
+            else:
+                set_keys(set())
+                gone += 1
+                gone_since = gone_since or now
+                snapshot(bgr, rocks, None, f"rock not seen ({gone})")
+                # unseen for a few checks AND long enough (frames come quickly now: a moment of
+                # mining effects covering the rock mustn't count as it breaking)
+                if heard_at:
+                    done = gone >= 2
+                else:
+                    done = gone >= T["gone_checks"] and now - gone_since >= T.get("gone_min_s", 2.0)
+                if done:
+                    how = "heard it break and it's gone" if heard_at else "rock gone"
+                    log(f"[mine] {how} after {time.time() - start:.1f}s")
+                    remember_mined(target, size=max(baseline or 0, target[2]))
+                    return "mined"
+            wait(0.25)
+        log(f"[mine] still there after {M['max_mine_s']}s - giving up on it")
+        remember_mined(target, T["skip_s"], hide_all=True)
+        return "gave_up"
+    finally:
+        set_keys(set())
+        mouse_up("left")
+
+
+# --------------------------------------------------------------------------- selling
+TS = CFG["topdown_sell"]
+SHED = {"x": None, "y": None}  # where the seller's door spot is, relative to home
+_SELLER = None
+
+
+def find_shed(bgr, ignore_px=None):
+    """The seller's stall seen from above: its big pink roof. The camera never turns sideways,
+    so the stall always lies the same way, with its door at the LOWER end of the roof.
+    Returns the spot just in front of the door (screen px), or None."""
+    H0, W0 = bgr.shape[:2]
+    s = REF_W / W0
+    f = cv2.resize(bgr, (REF_W, int(round(H0 * s))), interpolation=cv2.INTER_AREA)
+    hsv = cv2.cvtColor(f, cv2.COLOR_BGR2HSV)
+    h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    pink = (((h >= 160) | (h <= 6)) & (sat > 50) & (v > 90)).astype(np.uint8)
+    H, W = f.shape[:2]
+    top, bottom = int(T["hud_top"] * H), int(T["hud_bottom"] * H)
+    # the top HUD (menu buttons, title, boosts banner) only covers the left 2/3: on the right,
+    # where the stall usually is while mining, the roof may reach right up to the top
+    hud_right = int(T.get("hud_top_right_frac", 0.65) * W)
+    pink[:top, :hud_right] = 0
+    pink[bottom:] = 0
+    # our own character can glow red: nothing around it counts as the roof (a smaller patch
+    # when we know we're right by the stall, or the patch would hide the roof itself)
+    r = ignore_px if ignore_px is not None else TS["roof_ignore_self_px"] * ZOOM["z"]
+    cv2.circle(pink, (int(T["player_xy"][0] * W), int(T["player_xy"][1] * H)), int(r), 0, -1)
+    pink = cv2.morphologyEx(pink, cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    n, lab, stats, cent = cv2.connectedComponentsWithStats(pink)
+    _shed_geo["partial"] = None
+    found = None
+    for i in sorted(range(1, n), key=lambda i: -stats[i][4]):
+        x, y, w, h, a = stats[i]
+        if a < TS["roof_partial_min_px"]:
+            break
+        top_here = top if x < hud_right else 0
+        if x <= 2 or y <= top_here + 2 or x + w >= W - 2 or y + h >= bottom - 2:
+            # cut off by the screen edge: its shape can't be trusted yet - just head toward it
+            if _shed_geo["partial"] is None:
+                _shed_geo["partial"] = (float(cent[i][0] / s), float(cent[i][1] / s))
+            continue
+        if a < TS["roof_min_px"]:
+            continue
+        ys, xs = np.nonzero(lab == i)
+        (rx, ry), (rw, rh), _ = cv2.minAreaRect(np.column_stack([xs, ys]).astype(np.float32))
+        fill = a / max(1.0, rw * rh)
+        aspect = max(rw, rh) / max(1.0, min(rw, rh))
+        if fill >= TS["roof_min_fill"] and 1.15 <= aspect <= 3.5:  # a filled, oblong roof
+            found = (xs, ys)
+            break
+    if found is None:
+        return None
+    xs, ys = found
+    (cx, cy), (w, h_), ang = cv2.minAreaRect(np.column_stack([xs, ys]).astype(np.float32))
+    box = cv2.boxPoints(((cx, cy), (w, h_), ang))
+    # the two short edges' midpoints = the roof's two ends; the door is at the lower one
+    edges = [(box[k], box[(k + 1) % 4]) for k in range(4)]
+    edges.sort(key=lambda e: np.hypot(*(e[0] - e[1])))
+    front_edge = max(edges[:2], key=lambda e: (e[0][1] + e[1][1]) / 2)
+    front = (front_edge[0] + front_edge[1]) / 2
+    out = front - np.array([cx, cy])
+    out /= (np.linalg.norm(out) or 1)
+    door = front + out * TS["door_offset_px"] * ZOOM["z"]
+    _shed_geo["last"] = {  # all in screen px
+        "front": front / s, "out": out, "perp": np.array([-out[1], out[0]]),
+        "width": float(np.hypot(*(front_edge[0] - front_edge[1]))) / s,  # stall size on screen
+        "box": box / s, "center": np.array([cx, cy]) / s,
+        "front_corners": [front_edge[0] / s, front_edge[1] / s],
+    }
+    return float(door[0] / s), float(door[1] / s)
+
+
+_shed_geo = {"last": None, "partial": None}
+
+
+def shed_geometry(bgr, ignore_px=None):
+    """find_shed, but returning the roof's shape: front (door end) point, outward direction,
+    corners - all in screen px. None if the stall isn't in view."""
+    _shed_geo["last"] = None
+    if ignore_px is None:
+        return _shed_geo["last"] if find_shed(bgr) else None
+    # right by the stall: our red glow can touch the roof and merge with it into a shape that
+    # doesn't look like a roof - try a few sizes of 'ignore around us' patch, smallest first
+    big = TS["roof_ignore_self_px"] * ZOOM["z"]
+    partial = None
+    for r in (ignore_px, ignore_px * 1.8, ignore_px * 2.7, big):
+        if find_shed(bgr, min(r, big)):
+            return _shed_geo["last"]
+        partial = partial or _shed_geo.get("partial")
+    _shed_geo["partial"] = partial
+    return None
+
+
+def near_ignore_px():
+    """The small 'ignore our glow' patch to use right by the stall (2000-wide px)."""
+    return TS.get("roof_ignore_near_px", 35) * ZOOM["z"]
+
+
+def stall_on_screen_dist(P):
+    """How far (screen px, at the current zoom) the remembered door spot is from us."""
+    if SHED["x"] is None:
+        return float("inf")
+    return math.hypot(SHED["x"] - WORLD["x"], SHED["y"] - WORLD["y"]) * ZOOM["z"]
+
+
+def crosses(box, a, b, margin):
+    """Does the straight walk from a to b pass through the stall (box grown by margin)?"""
+    c = box.mean(axis=0)
+    grown = np.array([c + (p - c) * (1 + margin / max(1.0, np.linalg.norm(p - c))) for p in box],
+                     np.float32)
+    for t in np.linspace(0.05, 0.95, 19):
+        p = a + (b - a) * t
+        if cv2.pointPolygonTest(grown, (float(p[0]), float(p[1])), False) >= 0:
+            return True
+    return False
+
+
+_EPROMPT = None
+
+
+def seller_visible(gray):
+    global _SELLER
+    if _SELLER is None:
+        _SELLER = fm.load_templates("templates/seller_name.png")
+    # only the middle of the screen (the stall is right in front of us by now), at half
+    # resolution: fast enough to check between quick zoom steps
+    return fm.match(gray, _SELLER, TS["name_region"], TS["name_threshold"],
+                    [0.6 + 0.08 * i for i in range(12)], None, TS["name_detect_scale"], 185)
+
+
+def name_tag(gray):
+    """'Greedy Cey' name tag anywhere around the middle of the screen, also when it's small
+    (only a little zoomed in). Its x is exactly where the seller stands."""
+    global _SELLER
+    if _SELLER is None:
+        _SELLER = fm.load_templates("templates/seller_name.png")
+    scales = [0.33 + 0.03 * i for i in range(10)] + [0.65 + 0.08 * i for i in range(10)]
+    return fm.match(gray, _SELLER, TS.get("tag_region", [0.3, 0.15, 0.7, 0.62]), TS["name_threshold"],
+                    scales, None, 1.0, 185)
+
+
+def e_prompt_count(gray, name):
+    """How many separate E prompt boxes are on screen (sized like the one under Cey's name).
+    More than one = a potion stand's prompt is up too, and E might open the wrong one."""
+    global _EPROMPT
+    if _EPROMPT is None:
+        _EPROMPT = fm.load_templates("templates/e_prompt.png")
+    k = name["w"] / 173
+    hits = fm.match(gray, _EPROMPT, [0.0, 0.05, 1.0, 0.86], TS["e_threshold"],
+                    [k * f for f in (0.8, 0.9, 1.0, 1.1, 1.2)], None, TS["name_detect_scale"],
+                    peaks=6, return_all=True) or []
+    spots = []
+    for h in sorted(hits, key=lambda h: -h["score"]):
+        if all(math.hypot(h["x"] - x, h["y"] - y) > h["w"] for x, y in spots):
+            spots.append((h["x"], h["y"]))
+    return len(spots)
+
+
+def seller_ready(gray):
+    """'Greedy Cey' with the E prompt box directly under it = pressing E talks to the seller
+    (not the potion shop). Returns the name match, or None."""
+    global _EPROMPT
+    name = seller_visible(gray)
+    if not name:
+        return None
+    if _EPROMPT is None:
+        _EPROMPT = fm.load_templates("templates/e_prompt.png")
+    H, W = gray.shape
+    k = name["w"] / 173  # how big the name is compared with the template (= how zoomed in)
+    # the E box is normally right under the name, but can sit a bit off to the side; the potion
+    # stands' prompts are much further away than this
+    dx, below = TS["e_side_names"] * name["w"], TS["e_below_names"] * name["w"]
+    region = [(name["x"] - dx) / W, (name["y"] - 0.2 * name["h"]) / H,
+              (name["x"] + dx) / W, (name["y"] + below) / H]
+    region = [max(0.0, region[0]), max(0.0, region[1]), min(1.0, region[2]), min(1.0, region[3])]
+    e = fm.match(gray, _EPROMPT, region, TS["e_threshold"],
+                 [k * f for f in (0.8, 0.9, 1.0, 1.1, 1.2)], None, TS["name_detect_scale"])
+    return name if e else None
+
+
+def go_to_door(scr, on_front=None):
+    """Get in front of the seller, the way you'd do it by hand:
+    1. walk to a spot well in FRONT of the door (around the front corner if the straight way
+       would cut through the stall);
+    2. creep straight in from the front, staying centred on the door, until almost touching
+       the stall (close enough, or it stops moving because we bumped into it)."""
+    end = time.time() + TS["walk_timeout_s"]
+    sector, phase, lost_n = None, "front", 0
+    blind = {"best": float("inf"), "t": time.time()}  # progress while walking in without the roof
+    best, last_better = float("inf"), time.time()
+
+    travel = {"best": float("inf"), "t": time.time(), "side": 1}
+
+    def move(vx, vy, tap, unstick=True, goal_kind=None):
+        nonlocal sector
+        if goal_kind != travel.get("kind"):  # heading somewhere new: start measuring afresh
+            travel.update(kind=goal_kind, best=float("inf"), t=time.time())
+        # something (a rock, a pillar) in the way? If we stop getting closer, step around it
+        d = math.hypot(vx, vy)
+        if not unstick or tap or d < TS.get("unstick_min_px", 250) * ZOOM["z"]:
+            # close to the goal we tap slowly - that isn't being stuck, and stepping sideways
+            # here just walks us into the stall's wall
+            travel["best"], travel["t"] = min(travel["best"], d), time.time()
+        elif d < travel["best"] - 8:
+            travel["best"], travel["t"] = d, time.time()
+        elif time.time() - travel["t"] > TS["unstick_s"]:
+            log(f"[sell] something's in the way ({d:.0f}px to go) - stepping around it")
+            s = travel["side"]
+            step_toward(-vy * s, vx * s, T["sidestep_s"] * 1.5)
+            travel["side"] = -s  # next time try the other side
+            travel["best"], travel["t"] = float("inf"), time.time()
+            return
+        sector = sector_toward(vx, vy, sector)
+        set_keys(SECTOR_KEYS[sector])
+        if tap == "slow":  # creeping up to the wall: tiny steps, and stop in between
+            wait(TS.get("creep_tap_s", 0.05)); set_keys(set()); wait(TS.get("creep_pause_s", 0.2))
+        elif tap:
+            wait(T["tap_s"]); set_keys(set()); wait(0.05)
+        else:
+            wait(0.03)
+
+    try:
+        while time.time() < end:
+            gray, bgr = grab(scr)
+            scan(bgr)  # keeps track of where we are
+            P = np.array(player_px(bgr.shape))
+            if phase == "up":
+                # moving to right below 'Greedy Cey' (only its name tag matters now: no E
+                # prompt checks yet - a potion stand's E could be mistaken for Cey's)
+                set_keys(set())
+                keys = {"w"}
+                tag = name_tag(gray)
+                if tag is None:
+                    # can't see 'Greedy Cey' this frame: wait a moment and look again. Lost for a
+                    # while after seeing it = we're right under it: go zoom in and interact.
+                    blind["miss"] = blind.get("miss", 0) + 1
+                    if blind["miss"] >= TS.get("lost_frames", 4):
+                        log("[sell] lost sight of 'Greedy Cey' - must be right below it: zooming in")
+                        return True
+                    wait(0.1)
+                    continue
+                blind["miss"] = 0
+                # 'Greedy Cey' is right above the seller: line up under it FIRST (sideways taps
+                # only), then go up until right below it. Past it? Step back down.
+                dx, dy = tag["x"] - P[0], P[1] - tag["y"]
+                w = tag["w"]
+                stand = TS.get("stand_below_names", 0.9) * w
+                left = dy - stand  # how far still to go up
+                if abs(dx) > TS.get("tag_x_tol_names", 0.25) * w:
+                    keys, far = {"d" if dx > 0 else "a"}, abs(dx) / w
+                elif dy < 0:
+                    keys, far = {"s"}, 0.0
+                elif left <= 0:
+                    log(f"[sell] right below 'Greedy Cey' ({dx:+.0f} sideways, {dy:.0f} below) - zooming in")
+                    return True
+                else:
+                    far = left / w
+                note = f"sell: to right below 'Greedy Cey' ({dx:+.0f} sideways, {left:.0f} to go)"
+                # still getting closer: keep going, however long the walk takes
+                if left < blind["best"] - 3:
+                    blind["best"] = left
+                    end = max(end, time.time() + 8)
+                if keys != {"w"}:
+                    blind["t"] = time.time()  # lining up sideways isn't being stuck
+                # moving at all? (how far the picture slid since the last frame)
+                if math.hypot(*_prev.get("shift", (0.0, 0.0))) > TS.get("up_moving_px", 3.0):
+                    blind["t"] = time.time()
+                elif time.time() - blind["t"] > TS.get("up_stuck_s", 1.5):
+                    log("[sell] not moving any more - up against the stall")
+                    return True
+                snapshot(bgr, [], None, note)
+                # longer steps while far, short taps with pauses when close
+                tap = min(TS.get("far_tap_s", 0.25), max(TS.get("creep_tap_s", 0.03),
+                                                         far * TS.get("tap_per_name_s", 0.04)))
+                set_keys(keys)
+                wait(tap)
+                set_keys(set())
+                wait(TS.get("creep_pause_s", 0.3) if far < 1.5 else 0.05)
+                continue
+            near = stall_on_screen_dist(P) < TS.get("near_stall_px", 700) * ZOOM["z"]
+            geo = shed_geometry(bgr, near_ignore_px() if near else None)
+            part = _shed_geo.get("partial")
+            if part is not None:
+                # only trust a cut-off piece where the stall should be: near where we last saw
+                # it, or (never seen yet) in the upper part of the screen - the stall is up there
+                if SHED["x"] is not None:
+                    z = ZOOM["z"]
+                    ex, ey = P[0] + (SHED["x"] - WORLD["x"]) * z, P[1] + (SHED["y"] - WORLD["y"]) * z
+                    if math.hypot(part[0] - ex, part[1] - ey) > TS["partial_near_px"] * z:
+                        part = None
+                elif part[1] > 0.5 * bgr.shape[0]:
+                    part = None
+            if geo is None and part:
+                # the roof is cut off at the screen edge: walk toward it until it's fully in view
+                px_, py_ = part
+                snapshot(bgr, [], None, "sell: stall at the screen edge - bringing it into view")
+                move(px_ - P[0], py_ - P[1], False, goal_kind="stall edge")
+                continue
+            if geo is None and near:
+                # right by where the stall should be, but can't see it (standing under its roof,
+                # or the camera clipped into it): don't charge on - step back out the front
+                snapshot(bgr, [], None, "sell: too close to the stall to see it - stepping back")
+                move(0, 1, True, unstick=False)
+                continue
+            if geo is None:
+                # stall not in view: head for where we last saw it (or home, then look)
+                if SHED["x"] is not None:
+                    vx, vy = SHED["x"] - WORLD["x"], SHED["y"] - WORLD["y"]
+                else:
+                    vx, vy = -WORLD["x"], -WORLD["y"]
+                snapshot(bgr, [], None, "sell: looking for the stall")
+                move(vx, vy, False, goal_kind="remembered stall")
+                continue
+            s = REF_W / bgr.shape[1]
+            door = geo["front"] + geo["out"] * TS["door_offset_px"] * ZOOM["z"] / s
+            stall_seen(door, P)
+            u = geo["width"]                   # distances are in stall widths: zoom-proof
+            if phase == "front":
+                # a spot straight BELOW the stall's front (the door), at normal zoom
+                D = geo["front"] + np.array([0.0, TS["door_offset_px"] * ZOOM["z"] / s])
+                F = D + np.array([0.0, TS.get("below_w", 1.0) * u])
+                off = P - F
+                if (abs(off[0]) <= TS.get("below_x_tol_w", 0.2) * u
+                        and abs(off[1]) <= TS.get("below_y_tol_w", 0.35) * u):
+                    set_keys(set())
+                    log("[sell] below the stall - zooming in until 'Greedy Cey' is visible")
+                    if _shed_geo.get("ref_angle") is None and ZOOM["z"] == 1.0:
+                        # remember which way the roof points with your camera as you set it (the
+                        # first trip of the run): after selling, the camera is turned back to match
+                        _shed_geo["ref_angle"] = roof_angle(scr, 5)
+                        if _shed_geo["ref_angle"] is not None:
+                            log(f"[sell] camera reference: stall roof at {_shed_geo['ref_angle']:.1f} degrees")
+                    if on_front is not None:
+                        # zoom in one step at a time until 'Greedy Cey' is readable
+                        n, tag = 0, None
+                        while n < TS.get("tag_zoom_max", 10):
+                            g_, _ = grab(scr)
+                            tag = name_tag(g_)
+                            if tag is not None:
+                                break
+                            zoom_step(TS["zoom_in_key"])
+                            n += 1
+                            wait(TS.get("wall_zoom_settle_s", 0.25))
+                        log(f"[sell] zoomed in {n} steps - " + ("'Greedy Cey' visible" if tag
+                            else "still can't read 'Greedy Cey'"))
+                        # how much did that zoom? From the stall's size (reliable, unlike ours)
+                        wait(0.3)
+                        _, b2 = grab(scr)
+                        g2 = shed_geometry(b2, near_ignore_px())
+                        z = (g2["width"] / u) if g2 is not None else 0.0
+                        if not 1.05 <= z <= 2.5:  # couldn't measure sensibly: a typical value
+                            z = TS.get("pre_zoom_guess", 1.3)
+                        # then zoom in some more before walking up to the front: closer up, the
+                        # walk under 'Greedy Cey' is steered much more precisely
+                        more = 0
+                        if tag is not None:
+                            per_step = z ** (1.0 / n) if n else TS.get("zoom_per_step_guess", 1.1)
+                            for _ in range(TS.get("zoom_more_steps", 3)):
+                                zoom_step(TS["zoom_in_key"])
+                                wait(TS.get("wall_zoom_settle_s", 0.25))
+                                g_, _ = grab(scr)
+                                if name_tag(g_) is None:  # too far in: 'Greedy Cey' went out of view
+                                    zoom_step(TS["zoom_out_key"])
+                                    wait(TS.get("wall_zoom_settle_s", 0.25))
+                                    break
+                                more += 1
+                            if more:
+                                n += more
+                                _, b2 = grab(scr)
+                                g2 = shed_geometry(b2, near_ignore_px())
+                                z2 = (g2["width"] / u) if g2 is not None else 0.0
+                                # measured if the whole roof is still in view, else worked out from
+                                # how much each of the earlier steps zoomed
+                                z = z2 if z <= z2 <= 4.0 else z * per_step ** more
+                                log(f"[sell] zoomed in {more} more steps before walking up")
+                        on_front(n)  # (sell() counts the steps, to zoom back out by as many)
+                        on_front = None
+                        set_zoom(z, b2.shape)
+                        log(f"[sell] zoomed in {z:.2f}x")
+                    phase = "up"
+                    _shed_geo["in_dir"] = np.array([0.0, -1.0])  # 'toward Cey' = straight up
+                    blind.update(best=float("inf"), t=time.time(), go_t=time.time())
+                    end = max(end, time.time() + TS.get("up_timeout_s", 25))  # time for the slow walk
+                    continue
+                goal, kind = F, "front"
+                if abs(P[0] - F[0]) > TS.get("column_x_w", 0.3) * u:
+                    # not under the stall yet: first go to a spot further BELOW it, so we always
+                    # come up to the stall from below (never sideways along the potion stands)
+                    goal, kind = F + np.array([0.0, TS.get("approach_below_w", 1.2) * u]), "under"
+                if crosses(geo["box"], P, F, TS["stall_margin_px"] * ZOOM["z"]):
+                    # the straight way cuts through the stall: go round its nearest front corner
+                    c = min(geo["front_corners"], key=lambda q: np.linalg.norm(P - q))
+                    away = (c - geo["center"]) / (np.linalg.norm(c - geo["center"]) or 1)
+                    goal, kind = c + away * TS["corner_margin_px"] * ZOOM["z"], "corner"
+                v = goal - P
+                snapshot(bgr, [], None, f"sell: to below the stall ({np.linalg.norm(P - F):.0f}px)")
+                dist = np.linalg.norm(v)
+                tap = "slow" if kind == "front" and dist < 0.6 * u else dist < 150 * ZOOM["z"]
+                move(v[0], v[1], tap, goal_kind=kind)
+        if phase == "up":
+            log("[sell] slow walk took too long - zooming in on Cey from here")
+            return True
+        log("[sell] couldn't reach the seller")
+        return False
+    finally:
+        set_keys(set())
+
+
+def measure_self(scr, frames=4):
+    """Our character's size on screen right now (tells how far zoomed out we are)."""
+    vals = []
+    SELF_RAW.clear()  # only count what we see from now on (not from before a zoom change)
+    for _ in range(frames):
+        _, bgr = grab(scr)
+        find_rocks(bgr)
+        if SELF_RAW:
+            vals.append(SELF_RAW[-1])
+        wait(0.1)
+    return float(np.median(vals)) if vals else None
+
+
+def zoom_step(key, n=1):
+    for _ in range(n):
+        key_down(key); wait(TS["zoom_step_s"]); key_up(key)
+        wait(TS["zoom_pause_s"])
+
+
+def restore_camera(scr, zoom_steps, size_before):
+    """Back to straight down, then zoom out by as many steps as we zoomed in, then fine-tune
+    until the character is the same size on screen as before the trip (= the same zoom).
+    The camera is never turned sideways."""
+    log("[sell] putting the camera back (straight down, same zoom as before)")
+    if TS["tilt_method"] == "drag":
+        # hold right mouse and drag fully down: the camera's tilt stops at its limit (straight down)
+        right_drag(scr, 0, int(TS["tilt_drag_px"]))
+    else:
+        key_down(TS["tilt_key"]); wait(TS["tilt_hold_s"]); key_up(TS["tilt_key"])
+    zoom_step(TS["zoom_out_key"], zoom_steps)
+    wait(0.5)
+    if size_before and TS.get("zoom_fine_tune", False):
+        for _ in range(TS["max_zoom_fix_steps"]):
+            now = measure_self(scr)
+            if now is None:
+                break
+            ratio = now / size_before
+            if ratio > 1 + TS["zoom_match_tol"]:
+                zoom_step(TS["zoom_out_key"])  # character looks bigger: still too zoomed in
+            elif ratio < 1 - TS["zoom_match_tol"]:
+                zoom_step(TS["zoom_in_key"])   # smaller: zoomed out too far
+            else:
+                log(f"[sell] zoom matches the one before the trip (character size {ratio:.2f}x)")
+                break
+    _, bgr = grab(scr)
+    set_zoom(1.0, bgr.shape)  # back to the normal zoom (the view jumped: that's not walking)
+    fix_turn(scr)
+    _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
+
+
+def roof_angle(scr, frames=5):
+    """Which way the stall's roof points on screen (degrees), median of a few frames, or None."""
+    vals = []
+    for _ in range(frames):
+        _, bgr = grab(scr)
+        geo = shed_geometry(bgr, near_ignore_px())
+        if geo is not None:
+            vals.append(math.degrees(math.atan2(geo["out"][1], geo["out"][0])))
+        wait(0.08)
+    if not vals:
+        return None
+    ref = vals[0]  # median of angles near each other (no wrap-around trouble)
+    return float(np.median([ref + wrap180(v - ref) for v in vals]))
+
+
+def wrap180(a):
+    return (a + 180.0) % 360.0 - 180.0
+
+
+def right_drag(scr, dx, dy):
+    """Hold right mouse (turns the camera) and move the mouse by dx, dy in small steps."""
+    cx, cy = scr.to_abs(scr.w * 0.5, scr.h * 0.42)
+    fm.pydirectinput.moveTo(cx, cy)
+    time.sleep(0.05)
+    mouse_down("right")
+    time.sleep(0.05)
+    try:
+        n = max(1, int(max(abs(dx), abs(dy)) // 20))
+        for i in range(n):
+            fm.pydirectinput.moveRel(int(round(dx * (i + 1) / n)) - int(round(dx * i / n)),
+                                     int(round(dy * (i + 1) / n)) - int(round(dy * i / n)),
+                                     relative=True)
+            time.sleep(0.005)
+    finally:
+        time.sleep(0.05)
+        mouse_up("right")
+
+
+def fix_turn(scr):
+    """Undo the small sideways turn the camera picks up: right-drag sideways until the stall's
+    roof points the same way on screen as before the trip (rocks back in their rows). Learns how
+    far to drag from each try, so the exact amount doesn't need to be known."""
+    ref = _shed_geo.get("ref_angle")
+    if ref is None:
+        return
+    # The tilt leaves the camera turned a little COUNTERclockwise, so the fix is a clockwise turn
+    # (right-drag to the right). The roof's angle only says how far: the first reading's side
+    # means 'still needs clockwise'; if a reading lands on the other side, we went too far.
+    gain = abs(TS.get("yaw_px_per_deg", 6.0))  # mouse px per degree of turn (learned below)
+    cw = TS.get("yaw_cw_dx_sign", 1)            # +1: dragging right turns clockwise
+    first_side = None
+    for _ in range(TS.get("yaw_fix_tries", 6)):
+        ang = roof_angle(scr)
+        if ang is None:
+            log("[sell] can't see the stall to straighten the camera")
+            return
+        diff = wrap180(ang - ref)
+        if abs(diff) <= TS.get("yaw_tol_deg", 2.5):
+            log(f"[sell] camera turned back like before ({diff:+.1f} degrees off)")
+            return
+        side = 1 if diff > 0 else -1
+        if first_side is None:
+            first_side = side
+        clockwise = side == first_side
+        px = cw * min(800.0, abs(diff) * gain) * (1 if clockwise else -1)
+        log(f"[sell] turning the camera {'clockwise' if clockwise else 'back counterclockwise'} "
+            f"({abs(diff):.1f} degrees off)")
+        right_drag(scr, px, 0)
+        wait(0.3)
+        new = roof_angle(scr)
+        if new is None:
+            return
+        change = abs(wrap180(new - ang))
+        if change > 2.0:  # only learn from a clear change (the measurement wobbles ~2 deg)
+            g = abs(px) / change
+            if 0.5 <= g <= 100:
+                gain = g
+    log("[sell] camera turn still a little off after a few tries")
+
+
+def sell(scr):
+    """Walk to the seller, zoom in until 'Greedy Cey' shows (only then press E - so we never open
+    the potion shop), sell everything, put the camera back. Returns True if it sold."""
+    _prev["selling"] = True  # the walk box doesn't apply: the sell walk steers by the stall itself
+    try:
+        return _sell(scr)
+    finally:
+        _prev["selling"] = False
+
+
+def _sell(scr):
+    release_all()
+    log("[sell] stash full - going to sell")
+    size_before = measure_self(scr)  # to get back to exactly this zoom afterwards
+    zoomed = {"steps": 0}
+
+    def zoom_in_a_little(n):
+        # go_to_door zoomed in n steps below the stall (until 'Greedy Cey' was readable)
+        zoomed["steps"] = n
+
+    try:
+        reached = go_to_door(scr, on_front=zoom_in_a_little)
+    except BaseException:
+        set_zoom(1.0)  # paused/stopped mid-walk: don't leave the tracking scaled
+        raise
+    steps = zoomed["steps"]
+    if not reached:
+        restore_camera(scr, steps, size_before)
+        return False
+    # Close in on the seller bit by bit: a small step toward the door, then a zoom step, and so
+    # on, until 'Greedy Cey' shows with its E prompt under it (the potions' big E buttons can
+    # make us stop short, and zooming in too far loses the prompt).
+    found, pre = None, steps
+    in_dir = _shed_geo.get("in_dir")
+    every = max(1, TS["zooms_per_step"])
+    # we're right below 'Greedy Cey' now: only zoom from here (no more walking)
+    against, last_along = True, float("inf")
+    tries, per_try = 0, TS["max_zoom_steps"] + TS["max_zoom_steps"] // every + 2
+    unclips, roof_was_seen, miss_n, nudges = 0, True, 0, 0
+    k = -1
+    while True:
+        k += 1
+        gray, bgr = grab(scr)
+        found = seller_ready(gray)
+        if found:
+            # only Cey's own name right ABOVE us counts (not something off to the side)
+            Px, Py = player_px(gray.shape)
+            if (abs(found["x"] - Px) <= TS.get("ready_x_names", 1.0) * found["w"]
+                    and found["y"] < Py):
+                n_e = e_prompt_count(gray, found)
+                if n_e <= 1 or nudges >= TS.get("max_e_nudges", 6):
+                    break  # only Cey's prompt is up: stop right here and press E
+                # a potion stand's E prompt is up too: E might buy a potion. Step a little
+                # closer to Cey (and under his name) until only his prompt is left.
+                nudges += 1
+                dx = found["x"] - Px
+                keys = {"w"} | ({"d" if dx > 0 else "a"} if abs(dx) > 0.2 * found["w"] else set())
+                log(f"[sell] {n_e} E prompts showing (a potion's too) - stepping closer to Cey")
+                set_keys(keys)
+                wait(TS.get("creep_tap_s", 0.03))
+                set_keys(set())
+                wait(0.4)
+                k -= 1  # this doesn't count as a zoom attempt
+                found = None
+                continue
+            found = None  # not right above us: carry on zooming
+        # Right up against the stall the camera can clip into it (the screen fills with the
+        # stall's wooden walls and the pink roof disappears). Then back off a tiny step - and if
+        # a zoom step did it, undo that zoom step too.
+        roof_seen = shed_geometry(bgr, near_ignore_px()) is not None or _shed_geo.get("partial") is not None
+        miss_n = 0 if roof_seen else miss_n + 1
+        snapshot(bgr, [], None, f"sell: at the stall, {steps} zoom steps"
+                 + ("" if roof_seen else f" - roof not seen ({miss_n})"))
+        if not roof_seen and miss_n < TS.get("lost_frames", 4):
+            wait(0.1)
+            continue  # one bad frame isn't a clipped camera: look again
+        if not roof_seen and unclips < TS.get("max_unclips", 6):
+            miss_n = 0
+            unclips += 1
+            if roof_was_seen and steps > pre:
+                zoom_step(TS["zoom_out_key"])
+                steps -= 1
+            log("[sell] camera clipped into the stall - backing off a little")
+            out = _shed_geo.get("in_dir")
+            if out is not None:
+                step_toward(-out[0], -out[1], TS.get("back_off_s", 0.15))
+            against = True  # we were at the wall: don't walk back into it
+            wait(0.4)
+            roof_was_seen = False
+            continue
+        roof_was_seen = roof_seen
+        if k >= per_try:
+            # Zooming in right against the stall can make the camera glitch (it bumps into the
+            # roof). Undo the extra zoom, back off a little, and try once more from there.
+            tries += 1
+            if tries > TS.get("wall_retries", 1):
+                break
+            log("[sell] no 'Greedy Cey' prompt - camera may have glitched; backing off and retrying")
+            zoom_step(TS["zoom_out_key"], steps - pre)
+            steps, k, against, last_along = pre, -1, False, float("inf")
+            out = _shed_geo.get("in_dir")
+            if out is not None:
+                step_toward(-out[0], -out[1], TS.get("back_off_s", 0.15))
+            wait(0.5)
+            continue
+        # mostly zoom; only every few zoom steps take a small step toward the door
+        if k % (every + 1) == every:
+            if against:
+                continue  # already up against the stall: just zoom
+            geo = shed_geometry(bgr, near_ignore_px())
+            if geo is None:
+                continue  # zoomed in too far to see the roof: don't walk blind
+            # straight toward the door, pulling back onto its line if we've drifted - but not
+            # if we're already that close, or if the last step didn't get us any closer
+            rel = np.array(player_px(bgr.shape)) - geo["front"]
+            along, side = float(rel @ geo["out"]), float(rel @ geo["perp"])
+            along_w = along / geo["width"]  # in stall widths: zooming doesn't change it
+            if along_w >= last_along - 0.02:  # this step got us no closer: we're against the wall
+                against = True
+                log("[sell] up against the stall - only zooming from now on")
+                continue
+            last_along = along_w
+            v = -geo["out"] * 100 - geo["perp"] * max(-100.0, min(100.0, side * 1.5))
+            in_dir = v / np.linalg.norm(v)
+            step_toward(in_dir[0], in_dir[1], TS["close_in_step_s"])
+        elif steps < pre + TS["max_zoom_steps"]:
+            zoom_step(TS["zoom_in_key"])
+            steps += 1
+            wait(TS.get("wall_zoom_settle_s", 0.25))  # let the camera settle before looking
+    if not found:
+        log("[sell] never saw 'Greedy Cey' with the E prompt under it - not pressing E")
+        restore_camera(scr, steps, size_before)
+        return False
+    log(f"[sell] 'Greedy Cey' with its E prompt after {steps} zoom steps ({pre} before walking) "
+        "- talking to the seller")
+    fm.press("e")
+    wait(TS["after_e_s"])
+    ok = True
+    spots = load_sell_spots()
+    for step in TS["clicks"]:
+        spot = spots.get(step.get("spot", ""))
+        if spot:
+            # this button is always in the same place: just click there (no picture matching)
+            wait(step.get("before", 1.0))
+            log(f"[sell] clicking {step['spot']} at its saved spot")
+            real_click(scr, spot[0] * scr.w, spot[1] * scr.h)
+            wait(step.get("after", 1.0))
+            continue
+        if step.get("spot") and not step.get("templates"):
+            log(f"[sell] no saved spot for {step['spot']} - run: python forge_topdown.py --set-sell-spots")
+            ok = False
+            break
+        find = fm.template_finder(step)
+        hit, end = None, time.time() + step.get("timeout_s", 6)
+        while time.time() < end and hit is None:
+            gray, _ = grab(scr)
+            hit = find(gray)
+            if hit is None:
+                wait(0.2)
+        if hit:
+            name = os.path.basename(step["templates"])
+            for attempt in range(1, TS["click_tries"] + 1):
+                # let the button finish appearing, then find it again for its exact position
+                wait(TS["click_settle_s"])
+                gray, _ = grab(scr)
+                hit = find(gray) or hit
+                log(f"[sell] clicking {name}" + (f" (try {attempt})" if attempt > 1 else ""))
+                real_click(scr, hit["x"], hit["y"])
+                wait(step.get("after", 1.0))
+                if not step.get("verify", False):
+                    break
+                gray, _ = grab(scr)
+                if find(gray) is None:
+                    break  # the dialog moved on: the click worked
+            else:
+                log(f"[sell] {name} is still showing after {TS['click_tries']} clicks")
+        elif step.get("required", False):
+            log(f"[sell] didn't see {step['templates']} - stopping the sale")
+            ok = False
+            break
+    close_potion_prompt(scr)  # E may have opened a potion stand's purchase prompt too
+    restore_camera(scr, steps, size_before)
+    close_potion_prompt(scr, look_s=0.3)
+    if ok:
+        fm.press(CFG["mining"]["equip_key"])  # the sale put the pickaxe away: take it out again
+        log("[sell] pickaxe back out")
+    log("[sell] sold!" if ok else "[sell] sale didn't finish")
+    return ok
+
+
+SPOTS_FILE = os.path.join(fm.HERE, "sell_spots.json")
+
+
+def load_sell_spots():
+    try:
+        with open(SPOTS_FILE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def set_sell_spots(scr):
+    """One-time setup: open the sell menu by hand, then hover over each button and press F7.
+    Saves where they are (as a fraction of the screen) to sell_spots.json."""
+    names = [s["spot"] for s in TS["clicks"] if s.get("spot")]
+    spots = load_sell_spots()
+    print("[setup] open the sell menu in Roblox (talk to Greedy Cey, click Yes).")
+    for name in names:
+        print(f"[setup] hover the mouse over '{name.replace('_', ' ')}' and press F7 (F8 to quit)")
+        got = threading.Event()
+        hook = keyboard.on_press_key("f7", lambda _e: got.set())
+        while not got.wait(0.1):
+            if Ctl.quit:
+                keyboard.unhook(hook)
+                return
+        keyboard.unhook(hook)
+        ax, ay = fm.pydirectinput.position()
+        fx = (ax - scr.mon["left"]) / scr.w
+        fy = (ay - scr.mon["top"]) / scr.h
+        spots[name] = [round(fx, 4), round(fy, 4)]
+        print(f"[setup] {name}: saved at {ax}, {ay}")
+        time.sleep(0.5)
+    with open(SPOTS_FILE, "w") as f:
+        json.dump(spots, f, indent=2)
+    print(f"[setup] saved to {SPOTS_FILE}")
+
+
+def close_potion_prompt(scr, look_s=None):
+    """Pressing E at the seller sometimes also opens a potion stand's 'Purchase Prompt'. If it's
+    up, click No (always at the same spot on screen) - never buy anything."""
+    pp = TS.get("potion_prompt", {})
+    if not pp:
+        return
+    find = fm.template_finder(pp)
+    end = time.time() + (pp.get("look_s", 1.0) if look_s is None else look_s)
+    while True:
+        gray, _ = grab(scr)
+        if find(gray):
+            break
+        if time.time() >= end:
+            return
+        wait(0.15)
+    nx, ny = pp["no_spot"]
+    for attempt in range(1, 4):
+        log("[sell] a potion's purchase prompt is open - clicking No"
+            + (f" (try {attempt})" if attempt > 1 else ""))
+        real_click(scr, nx * scr.w, ny * scr.h)
+        wait(0.8)
+        gray, _ = grab(scr)
+        if not find(gray):
+            return
+    log("[sell] the potion's purchase prompt is still open after 3 clicks on No")
+
+
+def real_click(scr, x, y):
+    """Click a Roblox button the way a person would: move onto it, wiggle so Roblox registers the
+    hover, then press and release with a short gap (an instant click with no mouse movement
+    before it is sometimes ignored)."""
+    ax, ay = scr.to_abs(x, y)
+    pdi = fm.pydirectinput
+    pdi.moveTo(ax, ay)
+    time.sleep(0.05)
+    pdi.moveRel(3, 0, relative=True)
+    time.sleep(0.03)
+    pdi.moveRel(-3, 0, relative=True)
+    time.sleep(0.12)
+    pdi.mouseDown(button="left")
+    time.sleep(0.07)
+    pdi.mouseUp(button="left")
+
+
+def search_near_home(scr, i):
+    """No rocks within the leash in view: walk back toward home while looking. Already at home:
+    take a short look around (rocks respawn), but never past the leash."""
+    hp = home_point()
+    hx, hy = hp[0] - WORLD["x"], hp[1] - WORLD["y"]
+    msg = (f"[search] no rocks to mine in view - heading back home ({math.hypot(hx, hy):.0f}px away)"
+           if math.hypot(hx, hy) > T["home_radius_px"]
+           else "[search] no rocks to mine in view at home - looking around")
+    if not FIELD["on"]:
+        msg = f"[safety] not on the rock field - heading back home ({math.hypot(hx, hy):.0f}px away)"
+    if msg.split(" (")[0] != _prev.get("search_msg"):  # don't repeat the same line every second
+        log(msg)
+        _prev["search_msg"] = msg.split(" (")[0]
+    end = time.time() + T["search_s"]
+    moved = False
+    try:
+        while time.time() < end:
+            gray, bgr = grab(scr)
+            if fm.stash_full(gray):
+                return
+            rocks = scan(bgr)
+            P = player_px(bgr.shape)
+            # same rule as picking a rock, so the two can never disagree and loop in place
+            if moved and any(allowed_rock(r, P) for r in rocks):
+                _prev["search_msg"] = None
+                return  # something to mine
+            moved = True
+            hp = home_point()
+            hx, hy = hp[0] - WORLD["x"], hp[1] - WORLD["y"]  # home is this way on screen
+            if math.hypot(hx, hy) > T["home_radius_px"]:
+                want = set(SECTOR_KEYS[sector_toward(hx, hy)])
+                if not (safe_keys(want) & want):
+                    # the way home is blocked by the boss arena: home itself must be wrong
+                    # (real home is on the rock field). After a while, make a safe spot home.
+                    t0 = _prev.setdefault("home_blocked", time.time())
+                    if time.time() - t0 > T.get("home_blocked_s", 10):
+                        rehome_away_from_arena(scr)
+                        return
+                else:
+                    _prev.pop("home_blocked", None)
+                set_keys(want)
+            else:
+                set_keys({MOVE_KEYS[i % 4]})
+            wait(0.05)
+    finally:
+        set_keys(set())
+
+
+def rehome_away_from_arena(scr):
+    """Home turned out to lie past the boss arena (a bad position fix). The map never changes:
+    the arena is far left, the rock field is to its right. So walk right, away from the arena,
+    and the next REAL rock we mine becomes home (mining a real rock = we're on the field)."""
+    log("[home] home seems to be past the boss arena - walking away from it; "
+        "the next rock I mine becomes home")
+    _prev.pop("home_blocked", None)
+    end = time.time() + T.get("rehome_walk_s", 3.0)
+    try:
+        while time.time() < end:
+            grab(scr)
+            ax, ay = DANGER["dir"]
+            keys = set(SECTOR_KEYS[sector_toward(-ax, -ay)]) if (ax or ay) else {"d"}
+            set_keys(keys)
+            wait(0.05)
+    finally:
+        set_keys(set())
+    reset_home()  # for now; replaced by the first rock we actually mine
+    _prev["home_unsure"] = True
+
+
+def anti_idle():
+    """Roblox kicks you after 20 minutes without input. If we haven't moved for a few minutes
+    (stuck somewhere), give a small jump so the run isn't lost."""
+    if time.time() - _prev.get("last_move", time.time()) > T.get("idle_jump_s", 180):
+        log("[macro] no movement for a while - jumping so Roblox doesn't kick us for being idle")
+        fm.press("space")
+        _prev["last_move"] = time.time()
+
+
+def sell_or_pause(scr):
+    """Sell; if it fails, walk away from the stall and try again from there (a fresh approach
+    usually works). Only after a few failed tries pause so you can sell by hand."""
+    tries = TS.get("sell_retries", 2)
+    for attempt in range(tries + 1):
+        if sell(scr):
+            return
+        if attempt < tries:
+            log(f"[sell] the sale failed - walking away from the stall and trying again "
+                f"({attempt + 1}/{tries})")
+            walk_away_from_stall(scr)
+    print("[macro] selling didn't work - pausing so you can sell by hand (F6 to resume)")
+    Ctl.running = False
+
+
+def walk_away_from_stall(scr):
+    """Step back out from the stall (away from its door; straight down if it isn't known), so
+    the next try walks up to it from scratch. Any half-open dialog closes as we leave."""
+    end = time.time() + TS.get("retry_walk_s", 2.0)
+    try:
+        while time.time() < end:
+            _, bgr = grab(scr)
+            scan(bgr)  # keep track of where we are
+            vx, vy = 0.0, 1.0
+            if SHED["x"] is not None:
+                ax, ay = WORLD["x"] - SHED["x"], WORLD["y"] - SHED["y"]
+                if math.hypot(ax, ay) > 1:
+                    vx, vy = ax, ay
+            set_keys(set(SECTOR_KEYS[sector_toward(vx, vy)]))
+            wait(0.05)
+    finally:
+        set_keys(set())
+    close_potion_prompt(scr, look_s=0.3)
+    wait(0.5)
+
+
+def farm_loop(scr):
+    wanders = 0
+    was_running = False
+    while not Ctl.quit:
+        if not Ctl.running or time.time() < Ctl.resume_at:
+            was_running = was_running and Ctl.running
+            time.sleep(0.1)
+            continue
+        if not was_running:
+            reset_home()  # home = where you were standing when you pressed F6
+            was_running = True
+        if not fm.roblox_in_front():
+            release_all()  # another window is in front: let go of everything and wait
+            time.sleep(0.3)
+            continue
+        anti_idle()
+        try:
+            # now and then while mining: a potion's purchase prompt left open? click No
+            if time.time() - _prev.get("potion_check", 0) > TS.get("potion_prompt", {}).get("check_every_s", 10):
+                _prev["potion_check"] = time.time()
+                close_potion_prompt(scr, look_s=0)
+            status, target = approach(scr)
+            if status == "full":
+                sell_or_pause(scr)
+            elif status == "none":
+                search_near_home(scr, wanders)
+                wanders += 1
+            elif status in ("lost", "stuck"):
+                pass  # a blocked rock is already skipped; just pick the next one
+            elif status == "arrived":
+                result = mine(scr, target)
+                print(f"[macro] rock: {result}")
+                if result == "mined" and _prev.get("home_unsure"):
+                    reset_home()  # a real rock: we're on the rock field - home is here now
+                if result == "full":
+                    sell_or_pause(scr)
+        except Paused:
+            pass
+        except fm.pydirectinput.FailSafeException:
+            print("[macro] emergency stop (mouse in the top-left corner) - quitting")
+            Ctl.quit = True
+        finally:
+            release_all()
+
+
+def test_loop(scr):
+    print("[test] detecting only, no inputs. Writes topdown_debug.png every second while "
+          "Roblox is in front. F8 to stop.")
+    while not Ctl.quit:
+        if not fm.roblox_in_front():
+            time.sleep(0.5)
+            continue
+        t0 = time.time()
+        _, bgr = grab(scr)
+        rocks = find_rocks(bgr)
+        dt = time.time() - t0
+        dbg = bgr.copy()
+        P = player_px(bgr.shape)
+        cv2.circle(dbg, (int(P[0]), int(P[1])), int(T["touch_px"]), (255, 255, 0), 3)
+        for i, r in enumerate(rocks):
+            cv2.circle(dbg, (int(r[0]), int(r[1])), int(rock_radius(r)) + 8,
+                       (0, 0, 255) if i == 0 else (0, 255, 0), 5)
+        cv2.imwrite(os.path.join(fm.HERE, "topdown_debug.png"), cv2.resize(dbg, None, fx=0.5, fy=0.5))
+        cv2.imwrite(os.path.join(fm.HERE, "topdown_frame.png"), bgr)
+        near = f", nearest edge {gap(rocks[0], P):.0f}px away" if rocks else ""
+        print(f"[test] {len(rocks)} rocks{near}  ({dt:.2f}s)")
+        time.sleep(1.0)
+
+
+def main():
+    scr = fm.Screen()
+    fm.bind_key(CFG["hotkeys"]["quit"], fm.quit_macro)
+    if "--test" in sys.argv:
+        test_loop(scr)
+        return
+    if "--learn-break" in sys.argv:
+        learn_break()
+        return
+    if "--set-sell-spots" in sys.argv:
+        set_sell_spots(scr)
+        return
+    if "--test-sell" in sys.argv:  # one selling trip from where you stand, then stop
+        print("[sell] test: click into Roblox (top-down camera, near the rock area)...")
+        if fm.wait_for_roblox(30):
+            Ctl.running = True
+            try:
+                print("[sell] result:", "sold" if sell(scr) else "failed")
+            except Paused:
+                print("[sell] stopped (Roblox left the front)")
+            finally:
+                release_all()
+        return
+    if "--break-from-wav" in sys.argv:  # rebuild break_profile.npz from the last recording
+        make_break_profile(fm.load_wav(os.path.join(fm.HERE, "learn_break.wav")))
+        return
+    fm.bind_key(CFG["hotkeys"]["toggle"], fm.toggle)
+    print("[macro] TOP-DOWN mode: camera zoomed out looking straight down, shift lock OFF.")
+    print(f"[macro] press {CFG['hotkeys']['toggle'].upper()} to start/pause, "
+          f"{CFG['hotkeys']['quit'].upper()} to quit")
+    print(f"[macro] debug screenshots (last 40) go to {FRAMES_DIR}")
+    global BREAK_LISTENER
+    BREAK_LISTENER = start_break_listener()
+    keep_awake(True)
+    try:
+        farm_loop(scr)
+    finally:
+        release_all()
+        keep_awake(False)
+
+
+def keep_awake(on):
+    """Stop Windows dimming/turning off the screen or sleeping while the macro runs (a dimmed
+    screen would also throw off the detection). Undone when the macro quits."""
+    ES_CONTINUOUS, ES_SYSTEM_REQUIRED, ES_DISPLAY_REQUIRED = 0x80000000, 0x1, 0x2
+    try:
+        flags = ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED if on else ES_CONTINUOUS
+        fm.ctypes.windll.kernel32.SetThreadExecutionState(flags)
+        if on:
+            print("[macro] keeping the screen awake while running")
+    except Exception as ex:
+        print(f"[macro] couldn't keep the screen awake: {ex}")
+
+
+if __name__ == "__main__":
+    main()
