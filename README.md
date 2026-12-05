@@ -5,9 +5,7 @@ A screen-reading macro for the Eclipse Temple rock field. It looks at screenshot
 **What it does:**
 - Mines the nearest rock, yellow Eclipse rocks first.
 - Stays on the rock field and keeps away from the boss arena (left) and the brick floor (right).
-- When the stash is full, sells everything and goes back to mining:
-  - with the **sell-anywhere gamepass**, from the inventory right where it stands;
-  - without it, or if that doesn't work, by walking to **Greedy Cey's** stall.
+- When the stash is full, walks to **Greedy Cey's** stall, sells everything and goes back to mining. With the **sell-anywhere gamepass**, it can sell from the inventory right where it stands instead (see below).
 
 > **Use at your own risk.** Roblox's rules don't allow automation, so running this can get your account banned.
 
@@ -57,7 +55,7 @@ python forge_topdown.py
 
 It prints what it's doing (`[walk]`, `[mine]`, `[sell]` …).
 
-**Selling with the sell-anywhere gamepass** (the default): it presses **T**, clicks the **Stash** tab, then **SELL**, **Select matching**, **Sell** and **YES**, and presses **T** again to close the inventory. Favourited items can't be sold, so they're safe. If you don't have the gamepass, set `"method": "walk"` in the `topdown_sell` section of `config.json` so it goes straight to Greedy Cey. If selling from the inventory fails, it walks to Greedy Cey anyway.
+**Selling with the sell-anywhere gamepass** (not tested in the game yet): by default the macro walks to Greedy Cey. If you have the gamepass, set `"method": "stash"` in the `topdown_sell` section of `config.json`. Then it presses **T**, clicks the **Stash** tab, then **SELL**, **Select matching**, **Sell** and **YES**, and presses **T** again to close the inventory. Favourited items can't be sold, so they're safe. If selling from the inventory fails, it walks to Greedy Cey anyway.
 
 It never stops by itself, so it can run overnight. If a sale fails, it walks away from the stall and tries again. If 3 tries in a row fail, it resets: it walks back to the rock field, waits 15 s and goes back to mining. The next full stash starts a fresh selling trip. Each reset in a row waits 15 s longer, up to 2 minutes.
 
@@ -147,7 +145,7 @@ Most settings don't need changing. Useful ones:
 | `mining.max_mine_s` | Gives up on a rock after this many seconds (default 45). |
 | `topdown.rock_box` / `walk_box` | Where the rock field is, measured from the stall. Only change these if it wanders off the field or skips part of it. |
 | `topdown.press_max_s` | How long it may spend walking into a rock before mining (default 1.5 s). |
-| `topdown_sell.method` | `"stash"` (default): sell from the inventory with the sell-anywhere gamepass. `"walk"`: walk to Greedy Cey. |
+| `topdown_sell.method` | `"walk"` (default): walk to Greedy Cey. `"stash"`: sell from the inventory with the sell-anywhere gamepass. |
 | `topdown_sell.stash_fallback_walk` | If selling from the inventory fails, walk to Greedy Cey instead (default `true`). |
 | `topdown_sell.zoom_more_steps` | Extra zoom-in steps before walking up to the seller (default 3; 0 turns it off). |
 | `topdown_sell.sell_retries` | How many times a failed sale is retried before resetting (default 2). |

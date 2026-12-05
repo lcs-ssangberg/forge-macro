@@ -103,7 +103,7 @@
   },
 
   "topdown_sell": {
-    "method": "stash",
+    "method": "walk",
     "stash_fallback_walk": true,
     "ignore_full_after_sale_s": 6,
     "stash": {
