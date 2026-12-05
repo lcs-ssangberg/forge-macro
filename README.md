@@ -55,6 +55,14 @@ python forge_topdown.py
 
 It prints what it's doing (`[walk]`, `[mine]`, `[sell]` …). If a sale fails 3 times in a row, it pauses so you can sell by hand. Press F6 to carry on.
 
+**Moon-only mode:** to mine only the grey Moon rocks and leave every yellow Eclipse rock alone (so you can mine those yourself), start it with:
+
+```powershell
+python forge_topdown.py --moon-only
+```
+
+It prints `MOON ONLY` when it starts. To make this the default, set `"mine": "moon_only"` in the `topdown` section of `config.json`.
+
 ## 5. Optional: the rock-break sound
 
 The macro notices broken rocks by sight. If it also knows the sound a rock makes when it breaks, it moves on sooner:
@@ -107,6 +115,7 @@ Most settings don't need changing. Useful ones:
 
 | Setting | What it does |
 |---|---|
+| `topdown.mine` | `"all"` (default): every rock, yellow Eclipse rocks first. `"moon_only"`: only grey Moon rocks. |
 | `mining.equip_key` | The pickaxe's hotbar key (default `1`). |
 | `mining.max_mine_s` | Gives up on a rock after this many seconds (default 45). |
 | `topdown.rock_box` / `walk_box` | Where the rock field is, measured from the stall. Only change these if it wanders off the field or skips part of it. |

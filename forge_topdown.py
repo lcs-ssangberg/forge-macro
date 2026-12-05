@@ -11,6 +11,7 @@ gone -> next rock. No sound needed (from this high up the game's sounds are too 
 
     python forge_topdown.py          run (F6 start/pause, F8 quit); saves debug screenshots to
                                      %LOCALAPPDATA%\\ForgeMacro\\td_frames
+    python forge_topdown.py --moon-only   mine only the grey Moon rocks (leave yellow ones alone)
     python forge_topdown.py --test   show what it detects (writes topdown_debug.png), no inputs
     python forge_topdown.py --learn-break   learn the 'rock broke' sound (mine one rock by hand)
 
@@ -377,9 +378,18 @@ def from_home(r, P):
     return math.hypot(WORLD["x"] + r[0] - P[0] - hx, WORLD["y"] + r[1] - P[1] - hy)
 
 
+def wanted(r):
+    """Does the mining mode want this kind of rock? 'all' (default): every rock, yellow Eclipse
+    rocks first. 'moon_only': only the grey Moon rocks - yellow ones are left alone completely,
+    for you to mine yourself (set with "mine" in config.json or the --moon-only switch)."""
+    return not (r[4] and T.get("mine", "all") == "moon_only")
+
+
 def allowed_rock(r, P):
     """May we go for this rock? Within the leash of home, not near the boss arena, not past the
     left-of-home limit. (One rule, used both for picking and for 'is there anything to mine'.)"""
+    if not wanted(r):
+        return False
     # home not trusted (just moved away from the arena): any rock in view that's safely away
     # from the arena will do - mining it is what sets the new home
     rb = stall_box("rock_box")
@@ -838,7 +848,8 @@ def approach(scr):
                 # did (we measure that shift in scan), so look for it there
                 sx, sy = _prev["shift"]
                 target = (target[0] + sx, target[1] + sy) + tuple(target[2:])
-                near = [r for r in rocks if math.hypot(r[0] - target[0], r[1] - target[1]) < T["track_px"]]
+                near = [r for r in rocks if math.hypot(r[0] - target[0], r[1] - target[1]) < T["track_px"]
+                        and wanted(r)]
                 if not near and target[4]:
                     # a yellow rock: there are few, so the nearest yellow one on screen is it
                     near = [r for r in rocks if r[4]]
@@ -926,7 +937,7 @@ def press_into(scr, target):
         _, bgr = grab(scr)
         rocks = scan(bgr)
         P = player_px(bgr.shape)
-        near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"]]
+        near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"] and wanted(r)]
         if not near:
             break
         target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
@@ -977,7 +988,9 @@ def mine(scr, target):
                 return "full"
             rocks = scan(bgr)
             P = player_px(bgr.shape)
-            near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"]]
+            # (in moon-only mode a yellow rock next to ours doesn't count: once ours breaks, it's
+            # gone, even with a yellow one still touching us)
+            near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"] and wanted(r)]
             if near:
                 gone, gone_since = 0, None
                 # the rock we're mining = the nearby one closest to where it was
@@ -2083,6 +2096,12 @@ def main():
     print(f"[macro] press {CFG['hotkeys']['toggle'].upper()} to start/pause, "
           f"{CFG['hotkeys']['quit'].upper()} to quit")
     print(f"[macro] debug screenshots (last 40) go to {FRAMES_DIR}")
+    if "--moon-only" in sys.argv:
+        T["mine"] = "moon_only"
+    if T.get("mine", "all") == "moon_only":
+        print("[macro] MOON ONLY: mining only the grey Moon rocks - yellow Eclipse rocks are left for you")
+    else:
+        print("[macro] mining all rocks, yellow Eclipse rocks first")
     global BREAK_LISTENER
     BREAK_LISTENER = start_break_listener()
     keep_awake(True)
