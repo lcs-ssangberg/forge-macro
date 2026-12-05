@@ -133,6 +133,7 @@ Other double-click files, and the command each one runs:
 | `Test selling.bat` | `python forge_topdown.py --test-sell` |
 | `Set up phone messages.bat` | `python forge_topdown.py --setup-phone` |
 | `Update.bat` | `python update.py` |
+| `Update dev.bat` | `python update.py dev` |
 
 - **F6** starts or pauses (you then have 2 s to click into Roblox).
 - **F8** quits.
@@ -197,7 +198,7 @@ Quit the macro (F8), then double-click **`Update.bat`** (or run `python update.p
 - New settings are added to your `config.json`, and your own values are kept.
 - Any file it replaces that you had changed (for example a picture you retook) is copied to `backups/<date time>/` first.
 
-To get the version that's still being worked on, run `python update.py dev`. `Update.bat` always gets the shared (main) version, so if you're on dev, use the command instead.
+To get the version that's still being worked on (dev), double-click **`Update dev.bat`** (or run `python update.py dev`). `Update.bat` always gets the shared (main) version, so if you're on dev, use `Update dev.bat`.
 
 **Which version do I have?** Run `(Get-FileHash forge_topdown.py).Hash` in the macro folder and compare it with someone who has the newest version. Don't compare the `code version` the macro prints when it starts: it includes your own `config.json`, so it's different for everyone.
 
@@ -290,7 +291,7 @@ Most settings don't need changing. Useful ones:
 | `example_view.jpg` | What your game screen should look like. |
 | `docs/` | Pictures for this README (the in-game settings). |
 | `*.bat` | Double-click files to start, test, set up phone messages and update. |
-| `update.py` | Downloads the newest version (`Update.bat`). |
+| `update.py` | Downloads the newest version (`Update.bat` for main, `Update dev.bat` for dev). |
 | `notify.json` | Your phone-message settings (made by `Set up phone messages.bat`, not shared). |
 | `backups/` | Files the updater replaced (made when you update). |
 | `runs.csv` | Your stats, one line per run (made the first time you run it). |
