@@ -7,6 +7,8 @@ A screen-reading macro for the Eclipse Temple rock field. It looks at screenshot
 - Stays on the rock field and keeps away from the boss arena (left) and the brick floor (right).
 - When the stash is full, walks to **Greedy Cey's** stall, sells everything and goes back to mining. With the **sell-anywhere gamepass**, it can sell from the inventory right where it stands instead (see below).
 
+**What's new:** see the [update log](CHANGELOG.md).
+
 > **Use at your own risk.** Roblox's rules don't allow automation, so running this can get your account banned.
 
 ## 1. Install (once)

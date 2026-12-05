@@ -1,0 +1,41 @@
+# Update log
+
+What changed in each version, newest first. To get the newest version, double-click `Update.bat` (see *Updating* in the README).
+
+- **main** is the shared version, tested in the game.
+- **dev** is the version being worked on. It goes to main once it has been tested.
+
+## Coming next (dev, being tested)
+
+**Overnight runs**
+- **Never stops by itself.** If 3 sales in a row fail, it no longer pauses for you to sell by hand. It walks back to the rock field, waits (15 s more each time, up to 2 minutes) and tries again.
+- **Watchdog.** If nothing is mined or sold for 10 minutes, it resets. It points the camera straight down and turns it back, takes the pickaxe out and walks back to the middle of the field.
+- **Pickaxe check.** If 2 rocks in a row don't break, it presses 2 and then 1, so the pickaxe is in your hand.
+- **Zoom check.** Every 5 minutes it checks that your character is still the same size on screen, and tells you if the zoom changed.
+- **Log files and problem screenshots.** Each run is written to a log file. When something goes wrong, it saves the screenshots from just before it.
+- **Phone messages** with the free ntfy app. You get problems right away, the stats every hour, and a message when it starts and stops. To turn them on, double-click `Set up phone messages.bat`.
+- **Camera angle setting** (`camera_ref_deg`). After each sale it can turn the camera back to an angle you saved, instead of the angle from the run's first sale.
+
+**Stats**
+- A summary every 10 minutes and when you pause or quit: rocks per hour, seconds per rock, sales and where the time goes.
+- One line per run in `runs.csv`, to compare runs and versions. `--label "name"` gives a run a name.
+
+**Mining**
+- **Moon-only mode** (`Start moon-only.bat` or `--moon-only`) mines only the grey Moon rocks and leaves every yellow Eclipse rock for you.
+
+**Selling**
+- **Sell-anywhere gamepass** (`"method": "stash"` in `config.json`, *not tested in the game yet*): sells from the inventory where it stands, using T, the Stash tab, SELL, Select matching, Sell, YES and T again. If that fails, it walks to Greedy Cey.
+
+## 2026-12-05 (main)
+
+- **Double-click files:** `Start.bat`, `Test what it sees.bat`, `Test selling.bat` and `Update.bat`.
+- **Updater:** `Update.bat` downloads the newest version. It keeps your settings, sell spots and stats, adds new settings to your `config.json`, and backs up any file you had changed before replacing it.
+
+## 2026-12-05: first shared version (main)
+
+- Top-down mining on the Eclipse Temple rock field, yellow Eclipse rocks first.
+- Keeps away from the boss arena and the brick floor, and stays inside the rock field (measured from Greedy Cey's stall).
+- Walks into each rock before mining, so it doesn't swing at the air next to it.
+- Sells at Greedy Cey when the stash is full. If a sale fails, it walks away and tries again.
+- Works on other screen sizes: the menu pictures are resized by themselves.
+- Debug screenshots are kept on your PC, outside OneDrive, so they don't fill your cloud storage.
