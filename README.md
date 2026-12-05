@@ -63,6 +63,21 @@ python forge_topdown.py --moon-only
 
 It prints `MOON ONLY` when it starts. To make this the default, set `"mine": "moon_only"` in the `topdown` section of `config.json`.
 
+**Stats:** every 10 minutes, and when you pause (F6) or quit (F8), it prints a summary:
+- rocks mined (yellow and grey) and rocks per hour;
+- average seconds per rock;
+- rocks it gave up on or couldn't reach;
+- sales and rocks per sale;
+- how the time splits between mining, walking, looking around and selling.
+
+Only the time it's actually running counts, not time paused or with another window in front.
+
+Each run is also saved as one line in `runs.csv` in this folder. You can open it in Excel or Google Sheets to compare runs. The `version` column changes whenever the code or `config.json` changes, so you can tell which version made which run. To give a run a name, start it with:
+
+```powershell
+python forge_topdown.py --label "new walking test"
+```
+
 ## 5. Optional: the rock-break sound
 
 The macro notices broken rocks by sight. If it also knows the sound a rock makes when it breaks, it moves on sooner:
@@ -116,6 +131,7 @@ Most settings don't need changing. Useful ones:
 | Setting | What it does |
 |---|---|
 | `topdown.mine` | `"all"` (default): every rock, yellow Eclipse rocks first. `"moon_only"`: only grey Moon rocks. |
+| `topdown.stats_every_min` | Minutes between stats summaries (default 10). |
 | `mining.equip_key` | The pickaxe's hotbar key (default `1`). |
 | `mining.max_mine_s` | Gives up on a rock after this many seconds (default 45). |
 | `topdown.rock_box` / `walk_box` | Where the rock field is, measured from the stall. Only change these if it wanders off the field or skips part of it. |
@@ -134,5 +150,6 @@ Most settings don't need changing. Useful ones:
 | `templates/` | The pictures it looks for. |
 | `capture_template.py` | Takes a new picture for `templates/`. |
 | `example_view.jpg` | What your game screen should look like. |
+| `runs.csv` | Your stats, one line per run (made the first time you run it). |
 
 While running, it keeps the last 40 screenshots (about 350 MB) to help find problems. They go in `%LOCALAPPDATA%\ForgeMacro\td_frames` on your PC, outside this folder, so OneDrive or another sync app doesn't try to upload them nonstop. The macro prints the exact folder when it starts. You can delete that folder at any time.

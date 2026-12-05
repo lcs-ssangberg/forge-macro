@@ -14,9 +14,13 @@ gone -> next rock. No sound needed (from this high up the game's sounds are too 
     python forge_topdown.py --moon-only   mine only the grey Moon rocks (leave yellow ones alone)
     python forge_topdown.py --test   show what it detects (writes topdown_debug.png), no inputs
     python forge_topdown.py --learn-break   learn the 'rock broke' sound (mine one rock by hand)
+    python forge_topdown.py --label "note"  name this run in runs.csv (the stats of each run)
 
 Settings: config.json, "topdown" section.
 """
+import contextlib
+import csv
+import hashlib
 import json
 import math
 import os
@@ -1965,13 +1969,18 @@ def sell_or_pause(scr):
     usually works). Only after a few failed tries pause so you can sell by hand."""
     tries = TS.get("sell_retries", 2)
     for attempt in range(tries + 1):
-        if sell(scr):
+        ok = sell(scr)
+        if STATS:
+            STATS.count("sold" if ok else "sell_failed")
+        if ok:
             return
         if attempt < tries:
             log(f"[sell] the sale failed - walking away from the stall and trying again "
                 f"({attempt + 1}/{tries})")
             walk_away_from_stall(scr)
     print("[macro] selling didn't work - pausing so you can sell by hand (F6 to resume)")
+    if STATS:
+        STATS.count("sell_by_hand")
     Ctl.running = False
 
 
@@ -1996,42 +2005,174 @@ def walk_away_from_stall(scr):
     wait(0.5)
 
 
+def code_version():
+    """A short fingerprint of the code and settings: it changes whenever any of them change, so
+    runs of different versions can be told apart in runs.csv."""
+    h = hashlib.sha1()
+    for name in ("forge_topdown.py", "forge_macro.py", "config.json"):
+        try:
+            with open(os.path.join(fm.HERE, name), "rb") as f:
+                h.update(f.read().replace(b"\r\n", b"\n"))  # same on Windows and Mac downloads
+        except OSError:
+            pass
+    return h.hexdigest()[:7]
+
+
+class Stats:
+    """What the macro did in one run: rocks mined, sales, and where the time went. Only time
+    spent actually running counts (not paused, not with another window in front). Prints a
+    summary every few minutes, when you pause (F6) and when you quit (F8), and keeps one line
+    per run in runs.csv in this folder, to compare runs and code versions."""
+    FILE = os.path.join(fm.HERE, "runs.csv")
+    COLUMNS = ["started", "label", "version", "mode", "active_min", "total_min", "rocks",
+               "yellow", "grey", "rocks_per_hour", "avg_rock_s", "gave_up", "blocked",
+               "stash_full", "sold", "sell_failed", "sell_by_hand", "rocks_per_sale",
+               "mining_pct", "walking_pct", "searching_pct", "selling_pct"]
+    PARTS = (("mining", "mining"), ("walking", "walking to rocks"), ("searching", "looking around"),
+             ("selling", "selling"))
+
+    def __init__(self, label="", mode="all"):
+        self.label, self.mode, self.version = label, mode, code_version()
+        self.started = None  # set on the first F6
+        self.n = {k: 0 for k in ("yellow", "grey", "gave_up", "blocked", "stash_full",
+                                 "sold", "sell_failed", "sell_by_hand")}
+        self.t = {k: 0.0 for k, _ in self.PARTS}
+        self.rock_s = 0.0  # time spent on the rocks that broke
+        self.next_report = None
+
+    def start(self):
+        if self.started is None:
+            self.started = time.time()
+        self.next_report = time.time() + 60 * T.get("stats_every_min", 10)
+
+    def count(self, what, n=1):
+        self.n[what] += n
+
+    @contextlib.contextmanager
+    def timing(self, part):
+        t0 = time.time()
+        try:
+            yield
+        finally:
+            self.t[part] += time.time() - t0
+
+    def rock(self, yellow, secs):
+        self.count("yellow" if yellow else "grey")
+        self.rock_s += secs
+
+    def numbers(self):
+        active = sum(self.t.values())
+        rocks = self.n["yellow"] + self.n["grey"]
+        row = {"started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.started or time.time())),
+               "label": self.label, "version": self.version, "mode": self.mode,
+               "active_min": round(active / 60, 1),
+               "total_min": round((time.time() - self.started) / 60, 1) if self.started else 0.0,
+               "rocks": rocks,
+               "rocks_per_hour": round(rocks / (active / 3600), 1) if active >= 60 else "",
+               "avg_rock_s": round(self.rock_s / rocks, 1) if rocks else "",
+               "rocks_per_sale": round(rocks / self.n["sold"], 1) if self.n["sold"] else ""}
+        row.update(self.n)
+        for k, _ in self.PARTS:
+            row[f"{k}_pct"] = round(100 * self.t[k] / active) if active else 0
+        return row
+
+    def report(self, why=""):
+        r = self.numbers()
+        now = (round(sum(self.t.values()), 1), tuple(self.n.values()))
+        if now[0] <= 0 or now == getattr(self, "_reported", None):
+            return  # nothing has happened since the last summary (e.g. paused, then quit)
+        self._reported = now
+        rate = f" = {r['rocks_per_hour']}/hour" if r["rocks_per_hour"] != "" else ""
+        print(f"[stats] {why}{r['active_min']} min running ({r['total_min']} min since the first F6), "
+              f"version {r['version']}" + (f" '{r['label']}'" if r["label"] else ""))
+        print(f"[stats] {r['rocks']} rocks ({r['yellow']} yellow, {r['grey']} grey){rate}"
+              + (f", {r['avg_rock_s']} s per rock" if r["avg_rock_s"] != "" else "")
+              + f" | gave up on {r['gave_up']}, blocked {r['blocked']}x")
+        print(f"[stats] stash full {r['stash_full']}x, sold {r['sold']}x"
+              + (f" ({r['rocks_per_sale']} rocks per sale)" if r["rocks_per_sale"] != "" else "")
+              + f", failed sales {r['sell_failed']}, paused to sell by hand {r['sell_by_hand']}x")
+        print("[stats] time: " + ", ".join(f"{label} {r[k + '_pct']}%" for k, label in self.PARTS))
+        self.save(r)
+
+    def maybe_report(self):
+        if self.next_report is not None and time.time() >= self.next_report:
+            self.next_report = time.time() + 60 * T.get("stats_every_min", 10)
+            self.report()
+
+    def save(self, row):
+        """Write this run's line in runs.csv (replacing its line from the last save)."""
+        try:
+            rows = []
+            if os.path.exists(self.FILE):
+                with open(self.FILE, newline="", encoding="utf-8") as f:
+                    rows = [x for x in csv.DictReader(f)
+                            if not (x.get("started") == row["started"] and x.get("version") == row["version"])]
+            rows.append(row)
+            with open(self.FILE, "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=self.COLUMNS, extrasaction="ignore")
+                w.writeheader()
+                w.writerows(rows)
+        except OSError as ex:  # e.g. runs.csv open in Excel
+            print(f"[stats] couldn't save runs.csv ({ex}) - will try again at the next summary")
+
+
+STATS = None  # the Stats of this run (only while farming)
+
+
 def farm_loop(scr):
     wanders = 0
     was_running = False
     while not Ctl.quit:
         if not Ctl.running or time.time() < Ctl.resume_at:
+            if was_running and not Ctl.running:
+                STATS.report("paused - ")
             was_running = was_running and Ctl.running
             time.sleep(0.1)
             continue
         if not was_running:
             reset_home()  # home = where you were standing when you pressed F6
             was_running = True
+            STATS.start()
         if not fm.roblox_in_front():
             release_all()  # another window is in front: let go of everything and wait
             time.sleep(0.3)
             continue
         anti_idle()
+        STATS.maybe_report()
         try:
             # now and then while mining: a potion's purchase prompt left open? click No
             if time.time() - _prev.get("potion_check", 0) > TS.get("potion_prompt", {}).get("check_every_s", 10):
                 _prev["potion_check"] = time.time()
                 close_potion_prompt(scr, look_s=0)
-            status, target = approach(scr)
+            with STATS.timing("walking"):
+                status, target = approach(scr)
             if status == "full":
-                sell_or_pause(scr)
+                STATS.count("stash_full")
+                with STATS.timing("selling"):
+                    sell_or_pause(scr)
             elif status == "none":
-                search_near_home(scr, wanders)
+                with STATS.timing("searching"):
+                    search_near_home(scr, wanders)
                 wanders += 1
             elif status in ("lost", "stuck"):
-                pass  # a blocked rock is already skipped; just pick the next one
+                if status == "stuck":
+                    STATS.count("blocked")
+                # a blocked rock is already skipped; just pick the next one
             elif status == "arrived":
-                result = mine(scr, target)
+                t0 = time.time()
+                with STATS.timing("mining"):
+                    result = mine(scr, target)
                 print(f"[macro] rock: {result}")
+                if result == "mined":
+                    STATS.rock(target[4], time.time() - t0)
+                elif result == "gave_up":
+                    STATS.count("gave_up")
                 if result == "mined" and _prev.get("home_unsure"):
                     reset_home()  # a real rock: we're on the rock field - home is here now
                 if result == "full":
-                    sell_or_pause(scr)
+                    STATS.count("stash_full")
+                    with STATS.timing("selling"):
+                        sell_or_pause(scr)
         except Paused:
             pass
         except fm.pydirectinput.FailSafeException:
@@ -2102,7 +2243,11 @@ def main():
         print("[macro] MOON ONLY: mining only the grey Moon rocks - yellow Eclipse rocks are left for you")
     else:
         print("[macro] mining all rocks, yellow Eclipse rocks first")
-    global BREAK_LISTENER
+    global BREAK_LISTENER, STATS
+    label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv[:-1] else ""
+    STATS = Stats(label, T.get("mine", "all"))
+    print(f"[macro] code version {STATS.version} - stats every {T.get('stats_every_min', 10)} min "
+          f"and when you pause or quit, saved in runs.csv")
     BREAK_LISTENER = start_break_listener()
     keep_awake(True)
     try:
@@ -2110,6 +2255,7 @@ def main():
     finally:
         release_all()
         keep_awake(False)
+        STATS.report("final - ")
 
 
 def keep_awake(on):

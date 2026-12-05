@@ -6,6 +6,7 @@
 
   "topdown": {
     "mine": "all",
+    "stats_every_min": 10,
     "player_xy": [0.5, 0.505],
     "arena_min_px": 800,
     "arena_min_raw_px": 500,
