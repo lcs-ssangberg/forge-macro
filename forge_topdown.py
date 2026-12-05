@@ -770,13 +770,20 @@ def wall_check(wanted):
     tr.clear()
     vx = sum(KEY_DIR[k][0] for k in wanted)
     vy = sum(KEY_DIR[k][1] for k in wanted)
-    side = _prev["detour_side"] = -_prev.get("detour_side", -1)  # +1, -1, +1, ...
+    # the same side twice (the second time further), then the other side twice: switching every
+    # time just walks back and forth in front of the obstacle
+    if now - _prev.get("detour_at", 0) > T.get("wall_forget_s", 30):
+        _prev["detour_n"] = 0  # a new obstacle: start over
+    n = _prev["detour_n"] = _prev.get("detour_n", 0) + 1
+    _prev["detour_at"] = now
+    side = 1 if ((n - 1) // 2) % 2 == 0 else -1  # +1, +1, -1, -1, +1, ...
+    side_s = T.get("wall_side_s", 1.0) * (2 if n % 2 == 0 else 1)
     back = set(SECTOR_KEYS[sector_toward(-vx, -vy)])
     sideways = set(SECTOR_KEYS[sector_toward(-vy * side, vx * side)])
     log(f"[walk] walking into something for {win:.0f}s without moving (a wall or a column?) - "
-        f"backing off and going round it ({'/'.join(sorted(sideways)).upper()})")
+        f"backing off and going round it ({'/'.join(sorted(sideways)).upper()}, try {n})")
     t_back = now + T.get("wall_back_s", 0.6)
-    _prev["detour"] = [(t_back, back), (t_back + T.get("wall_side_s", 1.0), sideways)]
+    _prev["detour"] = [(t_back, back), (t_back + side_s, sideways)]
     return safe_keys(back) or wanted
 
 
@@ -1640,11 +1647,12 @@ def fix_turn(scr):
             log("[sell] can't see the stall to straighten the camera")
             return
         diff = wrap180(ang - ref)
-        if abs(diff) > TS.get("yaw_max_fix_deg", 30):
-            # the camera only ever drifts a few degrees: this far off, the 'roof' it measured is
-            # something else (e.g. a column the camera is stuck in) - turning would make it worse
-            log(f"[sell] the roof reading is {abs(diff):.0f} degrees off - too far to be the usual "
-                "small drift, so it's probably not the roof; leaving the camera as it is")
+        if abs(diff) > TS.get("yaw_max_fix_deg", 60):
+            # a sale can leave the camera turned 30-45 degrees, but this far off the 'roof' it
+            # measured is something else (e.g. a column the camera is stuck in, which once read
+            # 114 degrees) - turning would make it worse
+            log(f"[sell] the roof reading is {abs(diff):.0f} degrees off - too far to be real, so "
+                "it's probably not the roof; leaving the camera as it is")
             return
         if abs(diff) <= TS.get("yaw_tol_deg", 2.5):
             log(f"[sell] camera turned back like before ({diff:+.1f} degrees off)")

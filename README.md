@@ -188,7 +188,7 @@ The log files and problem screenshots are on your PC in `%LOCALAPPDATA%\ForgeMac
 
 To turn them on, double-click `Set up phone messages.bat` (or run `python forge_topdown.py --setup-phone`). It shows a private topic name to subscribe to in the app and sends a test message. The settings are saved in `notify.json`, which isn't shared on GitHub. Keep the topic name to yourself, because anyone who knows it can read the messages. To change how often you get stats, edit `stats_every_min` in `notify.json`.
 
-**Camera turn:** after each sale, the macro turns the camera back to how it was on the first sale of the run. To always use one angle you know is right, line the camera up perfectly by hand and run one sale (`Test selling.bat`). Then copy the number from the line `camera reference: stall roof at … degrees` into `topdown_sell.camera_ref_deg` in `config.json`. If the stall's roof seems more than 30° off (`topdown_sell.yaw_max_fix_deg`), it doesn't turn the camera at all, because the camera only ever drifts a few degrees and a reading that far off is of something else.
+**Camera turn:** after each sale, the macro turns the camera back to how it was on the first sale of the run. To always use one angle you know is right, line the camera up perfectly by hand and run one sale (`Test selling.bat`). Then copy the number from the line `camera reference: stall roof at … degrees` into `topdown_sell.camera_ref_deg` in `config.json`. If the stall's roof seems more than 60° off (`topdown_sell.yaw_max_fix_deg`), it doesn't turn the camera at all: a sale can leave the camera turned 30–45°, but a reading that far off is of something else.
 
 ## Updating
 
@@ -267,7 +267,7 @@ Most settings don't need changing. Useful ones:
 | `mining.equip_key` | The pickaxe's hotbar key (default `1`). |
 | `mining.other_slot_key` | Any other hotbar key, pressed before the pickaxe's to take it out for sure (default `2`). |
 | `topdown_sell.camera_ref_deg` | A camera angle to always turn back to after a sale (default: none, see *Camera turn* above). |
-| `topdown_sell.yaw_max_fix_deg` | A roof reading further off than this is ignored and the camera isn't turned (default 30). |
+| `topdown_sell.yaw_max_fix_deg` | A roof reading further off than this is ignored and the camera isn't turned (default 60). |
 | `mining.max_mine_s` | Gives up on a rock after this many seconds (default 45). |
 | `topdown.rock_box` / `walk_box` | Where the rock field is, measured from the stall. Only change these if it wanders off the field or skips part of it. |
 | `topdown.press_max_s` | How long it may spend walking into a rock before mining (default 1.5 s). |

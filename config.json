@@ -211,7 +211,7 @@
     "reset_walk_s": 8.0,
     "reset_wait_s": 15,
     "reset_wait_max_s": 120,
-    "yaw_max_fix_deg": 30,
+    "yaw_max_fix_deg": 60,
     "clicks": [
       { "templates": "templates/sell/1_yes*.png", "timeout_s": 6, "required": true, "after": 1.2, "verify": true },
       { "spot": "select_matching", "before": 1.0, "after": 0.8,
