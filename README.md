@@ -76,10 +76,12 @@ Open the game's **Settings** (the gear), then **Gameplay**:
 | **Golems** | **Hide All** | Other players' golems get in the way and can look like rocks. |
 | **Show My Race Look** | **Off** | Wings, tails, horns and halos change your character's shape. |
 | **Body Type** | **Use My Avatar** | |
-| **Field of View** | **70** | A different field of view changes how big everything looks. |
-| **Dungeon Guides** | **On** | |
+| **Field of View** | **Max** (slider all the way right) | A different field of view changes how big everything looks. |
+| **Dungeon Guides** | **Off** | Its arrows and outlines draw over the ground. |
 
-![Settings > Gameplay: Field of View 70, Dungeon Guides On, Golems Hide All](docs/settings_gameplay_1.webp)
+The first screenshot shows where Field of View and Dungeon Guides are, but not the right values: set those as in the table.
+
+![Settings > Gameplay: Field of View, Dungeon Guides, Golems Hide All](docs/settings_gameplay_1.webp)
 
 ![Settings > Gameplay: Body Type Use My Avatar, Show My Race Look Off](docs/settings_gameplay_2.webp)
 

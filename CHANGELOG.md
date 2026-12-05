@@ -8,7 +8,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## Coming next (dev, being tested)
 
 **Instructions**
-- The README explains installing Python and fixing PATH step by step. It also lists the in-game settings to use (Golems: Hide All, Show My Race Look: Off, potato graphics, yin-yang pickaxe, a dark avatar), with screenshots.
+- The README explains installing Python and fixing PATH step by step. It also lists the in-game settings to use (Golems: Hide All, Show My Race Look: Off, Field of View: max, Dungeon Guides: Off, potato graphics, yin-yang pickaxe, a dark avatar), with screenshots.
 
 **Overnight runs**
 - **Never stops by itself.** If 3 sales in a row fail, it no longer pauses for you to sell by hand. It walks back to the rock field, waits (15 s more each time, up to 2 minutes) and tries again.
