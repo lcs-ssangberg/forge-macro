@@ -103,6 +103,26 @@
   },
 
   "topdown_sell": {
+    "method": "stash",
+    "stash_fallback_walk": true,
+    "ignore_full_after_sale_s": 6,
+    "stash": {
+      "open_key": "t", "open_wait_s": 1.0, "settle_s": 0.4, "after_click_s": 0.8,
+      "tab":         { "templates": "templates/stash/1_stash_tab*.png", "region": [0.05, 0.4, 0.55, 1.0],
+                       "threshold": 0.75, "scales": [0.85, 0.92, 1.0, 1.08, 1.16] },
+      "sell":        { "templates": "templates/stash/2_sell*.png", "region": [0.2, 0.0, 0.7, 0.5],
+                       "threshold": 0.75, "scales": [0.85, 0.92, 1.0, 1.08, 1.16] },
+      "select":      { "templates": "templates/sell/2_select_all*.png", "region": [0.15, 0.45, 0.75, 1.0],
+                       "threshold": 0.75, "scales": [0.92, 1.0, 1.08] },
+      "sell_button": { "templates": "templates/sell/3_sell_button*.png", "region": [0.5, 0.45, 0.95, 1.0],
+                       "threshold": 0.75, "scales": [0.92, 1.0, 1.08] },
+      "yes":         { "templates": "templates/stash/3_yes*.png", "region": [0.25, 0.2, 0.75, 0.8],
+                       "threshold": 0.75, "scales": [0.85, 0.92, 1.0, 1.08, 1.16] },
+      "close":       { "templates": "templates/stash/4_close*.png", "region": [0.55, 0.0, 0.95, 0.5],
+                       "threshold": 0.75, "scales": [0.85, 0.92, 1.0, 1.08, 1.16] },
+      "no":          { "templates": "templates/stash/5_no*.png", "region": [0.25, 0.2, 0.75, 0.8],
+                       "threshold": 0.75, "scales": [0.85, 0.92, 1.0, 1.08, 1.16] }
+    },
     "roof_min_px": 3000,
     "roof_ignore_self_px": 130,
     "roof_ignore_near_px": 35,

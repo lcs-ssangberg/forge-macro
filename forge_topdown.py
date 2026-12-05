@@ -829,7 +829,7 @@ def approach(scr):
             if time.time() - start > T["approach_timeout_s"]:
                 return "stuck", None
             gray, bgr = grab(scr)
-            if fm.stash_full(gray):
+            if stash_full(gray):
                 return "full", None
             rocks = scan(bgr)
             P = player_px(bgr.shape)
@@ -988,7 +988,7 @@ def mine(scr, target):
                 log("[mine] loud sound but the rock is still whole - it was just a hit, mining on")
                 heard_at = None
             gray, bgr = grab(scr)
-            if fm.stash_full(gray):
+            if stash_full(gray):
                 return "full"
             rocks = scan(bgr)
             P = player_px(bgr.shape)
@@ -1615,14 +1615,126 @@ def fix_turn(scr):
     log("[sell] camera turn still a little off after a few tries")
 
 
+def stash_full(gray):
+    """The 'stash full' notice - ignored for a few seconds right after a sale (it can still be
+    fading out, and a stash sale is over quickly)."""
+    if time.time() - _prev.get("sold_at", 0) < TS.get("ignore_full_after_sale_s", 6):
+        return False
+    return fm.stash_full(gray)
+
+
 def sell(scr):
-    """Walk to the seller, zoom in until 'Greedy Cey' shows (only then press E - so we never open
-    the potion shop), sell everything, put the camera back. Returns True if it sold."""
-    _prev["selling"] = True  # the walk box doesn't apply: the sell walk steers by the stall itself
+    """Sell everything. With the sell-anywhere gamepass (topdown_sell.method "stash"): from the
+    inventory right where we stand, and only if that fails walk to Greedy Cey. Otherwise walk to
+    the seller, zoom in until 'Greedy Cey' shows (only then press E - so we never open the potion
+    shop), sell everything, put the camera back. Returns True if it sold."""
+    ok = False
+    if TS.get("method", "walk") == "stash":
+        ok = sell_from_stash(scr)
+        if not ok and TS.get("stash_fallback_walk", True):
+            log("[sell] selling from the inventory didn't work - walking to Greedy Cey instead")
+    if not ok and (TS.get("method", "walk") != "stash" or TS.get("stash_fallback_walk", True)):
+        _prev["selling"] = True  # the walk box doesn't apply: the sell walk steers by the stall itself
+        try:
+            ok = _sell(scr)
+        finally:
+            _prev["selling"] = False
+    if ok:
+        _prev["sold_at"] = time.time()
+    return ok
+
+
+def sell_from_stash(scr):
+    """Sell with the sell-anywhere gamepass, the way you do it by hand: T opens the inventory ->
+    the 'Stash' tab (bottom left) makes sure it's on the stash -> SELL -> Select matching -> Sell
+    -> YES -> close the windows with their X. The pickaxe stays out. Returns True if it sold."""
+    SS = TS["stash"]
+    find = {k: fm.template_finder(SS[k]) for k in ("tab", "sell", "select", "sell_button", "yes", "close")}
+    release_all()
+    log("[sell] stash full - selling from the inventory (sell-anywhere gamepass)")
+
+    def seen(name, timeout):
+        """Wait up to timeout for a button; returns where it is (or None)."""
+        end = time.time() + timeout
+        while True:
+            gray, _ = grab(scr)
+            hit = find[name](gray)
+            if hit or time.time() >= end:
+                return hit
+            wait(0.15)
+
+    def click(name, timeout=3.0):
+        hit = seen(name, timeout)
+        if not hit:
+            log(f"[sell] didn't see the inventory's {name} button")
+            return False
+        wait(SS.get("settle_s", 0.4))  # windows slide into place: find it again for its exact spot
+        gray, _ = grab(scr)
+        hit = find[name](gray) or hit
+        log(f"[sell] clicking {name}")
+        real_click(scr, hit["x"], hit["y"])
+        wait(SS.get("after_click_s", 0.8))
+        return True
+
+    ok = False
     try:
-        return _sell(scr)
+        if not seen("tab", 0):  # T toggles the inventory: only press it if it isn't open already
+            fm.press(SS.get("open_key", "t"))
+            wait(SS.get("open_wait_s", 1.0))
+        if not click("tab"):
+            # maybe T closed an inventory that was open on another screen: once more
+            fm.press(SS.get("open_key", "t"))
+            wait(SS.get("open_wait_s", 1.0))
+            if not click("tab"):
+                return False
+        if not (click("sell") and click("select", 4.0) and click("sell_button")):
+            return False
+        for attempt in range(1, 4):  # 'Do you want to sell these items for ...?' -> YES
+            if not click("yes", 4.0 if attempt == 1 else 1.0):
+                break
+            if not seen("yes", 0):
+                ok = True  # the question went away: sold
+                break
+        if not ok:
+            log("[sell] the 'sell these items?' question never went away" if seen("yes", 0)
+                else "[sell] no 'sell these items?' question after clicking Sell")
+        return ok
     finally:
-        _prev["selling"] = False
+        close_inventory(scr, find)
+        log("[sell] sold from the inventory!" if ok else "[sell] selling from the inventory didn't finish")
+
+
+def close_inventory(scr, find):
+    """Close the inventory: T (same key as opening it) - but only while a window is open, as T on
+    nothing would open it again. If the 'sell these items?' question is still up, first click NO
+    on it (it blocks the windows behind it). Anything still open after T: click its X."""
+    SS = TS["stash"]
+    for _ in range(3):
+        gray, _ = grab(scr)
+        if not find["yes"](gray):
+            break
+        no = fm.template_finder(SS["no"])(gray)
+        if not no:
+            break
+        log("[sell] the 'sell these items?' question is still up - clicking NO")
+        real_click(scr, no["x"], no["y"])
+        wait(SS.get("after_click_s", 0.8))
+    gray, _ = grab(scr)
+    if find["close"](gray) or find["tab"](gray):
+        fm.press(SS.get("open_key", "t"))  # T closes the inventory too
+        wait(SS.get("after_click_s", 0.8))
+    for _ in range(4):
+        gray, _ = grab(scr)
+        hit = find["close"](gray)
+        if not hit:
+            break
+        real_click(scr, hit["x"], hit["y"])
+        wait(SS.get("after_click_s", 0.8))
+    gray, _ = grab(scr)
+    if find["tab"](gray):
+        log("[sell] the inventory is still open - pressing T to close it")
+        fm.press(SS.get("open_key", "t"))
+        wait(0.5)
 
 
 def _sell(scr):
@@ -1904,7 +2016,7 @@ def search_near_home(scr, i):
     try:
         while time.time() < end:
             gray, bgr = grab(scr)
-            if fm.stash_full(gray):
+            if stash_full(gray):
                 return
             rocks = scan(bgr)
             P = player_px(bgr.shape)

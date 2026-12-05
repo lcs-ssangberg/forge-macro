@@ -5,7 +5,9 @@ A screen-reading macro for the Eclipse Temple rock field. It looks at screenshot
 **What it does:**
 - Mines the nearest rock, yellow Eclipse rocks first.
 - Stays on the rock field and keeps away from the boss arena (left) and the brick floor (right).
-- When the stash is full, walks to **Greedy Cey's** stall, sells everything and goes back to mining.
+- When the stash is full, sells everything and goes back to mining:
+  - with the **sell-anywhere gamepass**, from the inventory right where it stands;
+  - without it, or if that doesn't work, by walking to **Greedy Cey's** stall.
 
 > **Use at your own risk.** Roblox's rules don't allow automation, so running this can get your account banned.
 
@@ -54,6 +56,8 @@ python forge_topdown.py
 - Emergency stop: slam the mouse into the **top-left corner** of the screen.
 
 It prints what it's doing (`[walk]`, `[mine]`, `[sell]` …).
+
+**Selling with the sell-anywhere gamepass** (the default): it presses **T**, clicks the **Stash** tab, then **SELL**, **Select matching**, **Sell** and **YES**, and presses **T** again to close the inventory. Favourited items can't be sold, so they're safe. If you don't have the gamepass, set `"method": "walk"` in the `topdown_sell` section of `config.json` so it goes straight to Greedy Cey. If selling from the inventory fails, it walks to Greedy Cey anyway.
 
 It never stops by itself, so it can run overnight. If a sale fails, it walks away from the stall and tries again. If 3 tries in a row fail, it resets: it walks back to the rock field, waits 15 s and goes back to mining. The next full stash starts a fresh selling trip. Each reset in a row waits 15 s longer, up to 2 minutes.
 
@@ -111,6 +115,11 @@ This was made on a **2880×1800** screen, and it adjusts to other screens by its
 | The **1. ["Yes."]** option after pressing E | `python capture_template.py templates/sell/1_yes.png` |
 | The **1. ["Deal."]** option | `python capture_template.py templates/sell/4_deal.png` |
 | The potion stand's "Purchase Prompt" (sometimes opens by mistake) | `python capture_template.py templates/potion_prompt.png` |
+| Gamepass: the **Stash** tab, bottom left of the inventory (T) | `python capture_template.py templates/stash/1_stash_tab.png` |
+| Gamepass: **SELL** at the top of the Personal Stash | `python capture_template.py templates/stash/2_sell.png` |
+| Gamepass: **YES** in "Do you want to sell these items for …?" | `python capture_template.py templates/stash/3_yes.png` |
+| Gamepass: the **X** of the Sell Items window | `python capture_template.py templates/stash/4_close.png` |
+| Gamepass: **NO** in "Do you want to sell these items for …?" | `python capture_template.py templates/stash/5_no.png` |
 
 **2. Save the sell-menu buttons.** Open the sell menu by hand (talk to Greedy Cey, click Yes), then run the command below. Hover over each button it names and press F7.
 
@@ -138,6 +147,8 @@ Most settings don't need changing. Useful ones:
 | `mining.max_mine_s` | Gives up on a rock after this many seconds (default 45). |
 | `topdown.rock_box` / `walk_box` | Where the rock field is, measured from the stall. Only change these if it wanders off the field or skips part of it. |
 | `topdown.press_max_s` | How long it may spend walking into a rock before mining (default 1.5 s). |
+| `topdown_sell.method` | `"stash"` (default): sell from the inventory with the sell-anywhere gamepass. `"walk"`: walk to Greedy Cey. |
+| `topdown_sell.stash_fallback_walk` | If selling from the inventory fails, walk to Greedy Cey instead (default `true`). |
 | `topdown_sell.zoom_more_steps` | Extra zoom-in steps before walking up to the seller (default 3; 0 turns it off). |
 | `topdown_sell.sell_retries` | How many times a failed sale is retried before resetting (default 2). |
 | `topdown_sell.reset_wait_s` / `reset_wait_max_s` | How long a reset waits before mining again: 15 s more for each reset in a row, at most 120 s. |
