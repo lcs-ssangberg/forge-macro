@@ -53,7 +53,9 @@ python forge_topdown.py
 - **F8** quits.
 - Emergency stop: slam the mouse into the **top-left corner** of the screen.
 
-It prints what it's doing (`[walk]`, `[mine]`, `[sell]` …). If a sale fails 3 times in a row, it pauses so you can sell by hand. Press F6 to carry on.
+It prints what it's doing (`[walk]`, `[mine]`, `[sell]` …).
+
+It never stops by itself, so it can run overnight. If a sale fails, it walks away from the stall and tries again. If 3 tries in a row fail, it resets: it walks back to the rock field, waits 15 s and goes back to mining. The next full stash starts a fresh selling trip. Each reset in a row waits 15 s longer, up to 2 minutes.
 
 **Moon-only mode:** to mine only the grey Moon rocks and leave every yellow Eclipse rock alone (so you can mine those yourself), start it with:
 
@@ -67,7 +69,7 @@ It prints `MOON ONLY` when it starts. To make this the default, set `"mine": "mo
 - rocks mined (yellow and grey) and rocks per hour;
 - average seconds per rock;
 - rocks it gave up on or couldn't reach;
-- sales and rocks per sale;
+- sales, failed sales, resets after failed sales, and rocks per sale;
 - how the time splits between mining, walking, looking around and selling.
 
 Only the time it's actually running counts, not time paused or with another window in front.
@@ -137,7 +139,8 @@ Most settings don't need changing. Useful ones:
 | `topdown.rock_box` / `walk_box` | Where the rock field is, measured from the stall. Only change these if it wanders off the field or skips part of it. |
 | `topdown.press_max_s` | How long it may spend walking into a rock before mining (default 1.5 s). |
 | `topdown_sell.zoom_more_steps` | Extra zoom-in steps before walking up to the seller (default 3; 0 turns it off). |
-| `topdown_sell.sell_retries` | How many times a failed sale is retried before pausing (default 2). |
+| `topdown_sell.sell_retries` | How many times a failed sale is retried before resetting (default 2). |
+| `topdown_sell.reset_wait_s` / `reset_wait_max_s` | How long a reset waits before mining again: 15 s more for each reset in a row, at most 120 s. |
 
 ## Files
 

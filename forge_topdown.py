@@ -1964,24 +1964,50 @@ def anti_idle():
         _prev["last_move"] = time.time()
 
 
-def sell_or_pause(scr):
+def sell_or_reset(scr):
     """Sell; if it fails, walk away from the stall and try again from there (a fresh approach
-    usually works). Only after a few failed tries pause so you can sell by hand."""
+    usually works). If a few tries in a row fail, never stop: reset instead - walk back to the
+    middle of the rock field, wait a little (longer each time it happens again) and go back to
+    mining. The next rock shows 'stash full' again and starts a fresh selling trip."""
     tries = TS.get("sell_retries", 2)
     for attempt in range(tries + 1):
         ok = sell(scr)
         if STATS:
             STATS.count("sold" if ok else "sell_failed")
         if ok:
+            _prev["sell_resets"] = 0
             return
         if attempt < tries:
             log(f"[sell] the sale failed - walking away from the stall and trying again "
                 f"({attempt + 1}/{tries})")
             walk_away_from_stall(scr)
-    print("[macro] selling didn't work - pausing so you can sell by hand (F6 to resume)")
+    n = _prev["sell_resets"] = _prev.get("sell_resets", 0) + 1
+    pause_s = min(TS.get("reset_wait_s", 15) * n, TS.get("reset_wait_max_s", 120))
+    log(f"[sell] {tries + 1} sales failed in a row - resetting: walking back to the rock field, "
+        f"waiting {pause_s:.0f}s, then trying again (reset {n} in a row)")
     if STATS:
-        STATS.count("sell_by_hand")
-    Ctl.running = False
+        STATS.count("sell_reset")
+    walk_away_from_stall(scr)
+    walk_home(scr, TS.get("reset_walk_s", 8.0))
+    wait(pause_s)
+
+
+def walk_home(scr, secs):
+    """Walk toward home (the middle of the rock field) for up to secs, stopping once there.
+    Every step goes through the usual safety checks (boss arena, brick floor, walk box)."""
+    end = time.time() + secs
+    try:
+        while time.time() < end:
+            _, bgr = grab(scr)
+            scan(bgr)  # keep track of where we are
+            hp = home_point()
+            hx, hy = hp[0] - WORLD["x"], hp[1] - WORLD["y"]
+            if math.hypot(hx, hy) <= T["home_radius_px"]:
+                break
+            set_keys(set(SECTOR_KEYS[sector_toward(hx, hy)]))
+            wait(0.05)
+    finally:
+        set_keys(set())
 
 
 def walk_away_from_stall(scr):
@@ -2026,7 +2052,7 @@ class Stats:
     FILE = os.path.join(fm.HERE, "runs.csv")
     COLUMNS = ["started", "label", "version", "mode", "active_min", "total_min", "rocks",
                "yellow", "grey", "rocks_per_hour", "avg_rock_s", "gave_up", "blocked",
-               "stash_full", "sold", "sell_failed", "sell_by_hand", "rocks_per_sale",
+               "stash_full", "sold", "sell_failed", "sell_reset", "rocks_per_sale",
                "mining_pct", "walking_pct", "searching_pct", "selling_pct"]
     PARTS = (("mining", "mining"), ("walking", "walking to rocks"), ("searching", "looking around"),
              ("selling", "selling"))
@@ -2035,7 +2061,7 @@ class Stats:
         self.label, self.mode, self.version = label, mode, code_version()
         self.started = None  # set on the first F6
         self.n = {k: 0 for k in ("yellow", "grey", "gave_up", "blocked", "stash_full",
-                                 "sold", "sell_failed", "sell_by_hand")}
+                                 "sold", "sell_failed", "sell_reset")}
         self.t = {k: 0.0 for k, _ in self.PARTS}
         self.rock_s = 0.0  # time spent on the rocks that broke
         self.next_report = None
@@ -2090,7 +2116,7 @@ class Stats:
               + f" | gave up on {r['gave_up']}, blocked {r['blocked']}x")
         print(f"[stats] stash full {r['stash_full']}x, sold {r['sold']}x"
               + (f" ({r['rocks_per_sale']} rocks per sale)" if r["rocks_per_sale"] != "" else "")
-              + f", failed sales {r['sell_failed']}, paused to sell by hand {r['sell_by_hand']}x")
+              + f", failed sales {r['sell_failed']}, resets after failed sales {r['sell_reset']}")
         print("[stats] time: " + ", ".join(f"{label} {r[k + '_pct']}%" for k, label in self.PARTS))
         self.save(r)
 
@@ -2149,7 +2175,7 @@ def farm_loop(scr):
             if status == "full":
                 STATS.count("stash_full")
                 with STATS.timing("selling"):
-                    sell_or_pause(scr)
+                    sell_or_reset(scr)
             elif status == "none":
                 with STATS.timing("searching"):
                     search_near_home(scr, wanders)
@@ -2172,7 +2198,7 @@ def farm_loop(scr):
                 if result == "full":
                     STATS.count("stash_full")
                     with STATS.timing("selling"):
-                        sell_or_pause(scr)
+                        sell_or_reset(scr)
         except Paused:
             pass
         except fm.pydirectinput.FailSafeException:
