@@ -785,7 +785,10 @@ def gap(rock, P):
 # --- debug snapshots: the last 40 marked-up screenshots go to td_frames/ (one per second).
 # They're big and rewritten every second, so they go on this PC only, outside OneDrive or any
 # other synced folder (which would try to upload them nonstop and fall behind on everything else).
-FRAMES_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or fm.HERE, "ForgeMacro", "td_frames")
+DATA_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or fm.HERE, "ForgeMacro")
+FRAMES_DIR = os.path.join(DATA_DIR, "td_frames")
+LOGS_DIR = os.path.join(DATA_DIR, "logs")          # one text file per run: everything it printed
+PROBLEMS_DIR = os.path.join(DATA_DIR, "problems")  # screenshots from around each problem
 _snap = {"t": 0.0, "i": 0}
 
 
@@ -1408,7 +1411,11 @@ def go_to_door(scr, on_front=None):
                         # first trip of the run): after selling, the camera is turned back to match
                         _shed_geo["ref_angle"] = roof_angle(scr, 5)
                         if _shed_geo["ref_angle"] is not None:
-                            log(f"[sell] camera reference: stall roof at {_shed_geo['ref_angle']:.1f} degrees")
+                            log(f"[sell] camera reference: stall roof at {_shed_geo['ref_angle']:.1f} degrees"
+                                + (f" (using the saved {TS['camera_ref_deg']} instead)"
+                                   if TS.get("camera_ref_deg") is not None else
+                                   " - if the camera is perfectly lined up right now, put this "
+                                   "number in topdown_sell.camera_ref_deg to use it every run"))
                     if on_front is not None:
                         # zoom in one step at a time until 'Greedy Cey' is readable
                         n, tag = 0, None
@@ -1577,7 +1584,9 @@ def fix_turn(scr):
     """Undo the small sideways turn the camera picks up: right-drag sideways until the stall's
     roof points the same way on screen as before the trip (rocks back in their rows). Learns how
     far to drag from each try, so the exact amount doesn't need to be known."""
-    ref = _shed_geo.get("ref_angle")
+    # a camera angle you lined up by hand and saved in config.json wins over the one measured on
+    # this run's first trip (which is only as straight as the camera was at that moment)
+    ref = TS.get("camera_ref_deg") if TS.get("camera_ref_deg") is not None else _shed_geo.get("ref_angle")
     if ref is None:
         return
     # The tilt leaves the camera turned a little COUNTERclockwise, so the fix is a clockwise turn
@@ -2088,6 +2097,8 @@ def sell_or_reset(scr):
             STATS.count("sold" if ok else "sell_failed")
         if ok:
             _prev["sell_resets"] = 0
+            if STATS:
+                progress()
             return
         if attempt < tries:
             log(f"[sell] the sale failed - walking away from the stall and trying again "
@@ -2097,6 +2108,8 @@ def sell_or_reset(scr):
     pause_s = min(TS.get("reset_wait_s", 15) * n, TS.get("reset_wait_max_s", 120))
     log(f"[sell] {tries + 1} sales failed in a row - resetting: walking back to the rock field, "
         f"waiting {pause_s:.0f}s, then trying again (reset {n} in a row)")
+    problem("sale_failed", scr, f"{tries + 1} sales failed in a row - resetting and trying again "
+            f"(reset {n} in a row)", priority="urgent" if n >= 3 else "high")
     if STATS:
         STATS.count("sell_reset")
     walk_away_from_stall(scr)
@@ -2164,7 +2177,7 @@ class Stats:
     FILE = os.path.join(fm.HERE, "runs.csv")
     COLUMNS = ["started", "label", "version", "mode", "active_min", "total_min", "rocks",
                "yellow", "grey", "rocks_per_hour", "avg_rock_s", "gave_up", "blocked",
-               "stash_full", "sold", "sell_failed", "sell_reset", "rocks_per_sale",
+               "stash_full", "sold", "sell_failed", "sell_reset", "watchdog", "reequip", "rocks_per_sale",
                "mining_pct", "walking_pct", "searching_pct", "selling_pct"]
     PARTS = (("mining", "mining"), ("walking", "walking to rocks"), ("searching", "looking around"),
              ("selling", "selling"))
@@ -2173,7 +2186,7 @@ class Stats:
         self.label, self.mode, self.version = label, mode, code_version()
         self.started = None  # set on the first F6
         self.n = {k: 0 for k in ("yellow", "grey", "gave_up", "blocked", "stash_full",
-                                 "sold", "sell_failed", "sell_reset")}
+                                 "sold", "sell_failed", "sell_reset", "watchdog", "reequip")}
         self.t = {k: 0.0 for k, _ in self.PARTS}
         self.rock_s = 0.0  # time spent on the rocks that broke
         self.next_report = None
@@ -2229,8 +2242,20 @@ class Stats:
         print(f"[stats] stash full {r['stash_full']}x, sold {r['sold']}x"
               + (f" ({r['rocks_per_sale']} rocks per sale)" if r["rocks_per_sale"] != "" else "")
               + f", failed sales {r['sell_failed']}, resets after failed sales {r['sell_reset']}")
+        if r["watchdog"] or r["reequip"]:
+            print(f"[stats] watchdog resets {r['watchdog']}, pickaxe taken out again {r['reequip']}x")
         print("[stats] time: " + ", ".join(f"{label} {r[k + '_pct']}%" for k, label in self.PARTS))
         self.save(r)
+
+    def phone_text(self):
+        r = self.numbers()
+        rate = f", {r['rocks_per_hour']}/hour" if r["rocks_per_hour"] != "" else ""
+        text = (f"{r['active_min']:.0f} min running: {r['rocks']} rocks ({r['yellow']} yellow){rate}. "
+                f"Sold {r['sold']}x")
+        if r["sell_failed"] or r["sell_reset"] or r["watchdog"]:
+            text += (f", failed sales {r['sell_failed']}, sale resets {r['sell_reset']}, "
+                     f"watchdog resets {r['watchdog']}")
+        return text + "."
 
     def maybe_report(self):
         if self.next_report is not None and time.time() >= self.next_report:
@@ -2257,6 +2282,194 @@ class Stats:
 STATS = None  # the Stats of this run (only while farming)
 
 
+# --------------------------------------------------------------------------- overnight helpers
+class _Tee:
+    """Writes everything printed both to the terminal and to the run's log file."""
+    def __init__(self, stream, f):
+        self.stream, self.f = stream, f
+
+    def write(self, s):
+        self.stream.write(s)
+        try:
+            self.f.write(s)
+            self.f.flush()
+        except (OSError, ValueError):
+            pass
+
+    def flush(self):
+        self.stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+def keep_newest(folder, n, dirs=False):
+    """Delete all but the newest n files (or folders) in folder."""
+    try:
+        items = [os.path.join(folder, x) for x in os.listdir(folder)]
+        items = [p for p in items if os.path.isdir(p) == dirs]
+        for p in sorted(items, key=os.path.getmtime)[:-n]:
+            if dirs:
+                import shutil
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                os.remove(p)
+    except OSError:
+        pass
+
+
+def start_log():
+    """Copy everything the macro prints (and any error) into logs/<date time>.txt, so a problem
+    in the night can still be read in the morning. Keeps the last 30 runs."""
+    os.makedirs(LOGS_DIR, exist_ok=True)
+    path = os.path.join(LOGS_DIR, time.strftime("%Y-%m-%d_%H-%M-%S") + ".txt")
+    f = open(path, "a", encoding="utf-8")
+    sys.stdout, sys.stderr = _Tee(sys.stdout, f), _Tee(sys.stderr, f)
+    keep_newest(LOGS_DIR, 30)
+    print(f"[macro] log file: {path}")
+
+
+def problem(what, scr=None, detail="", phone=True, priority="high"):
+    """Something went wrong: save the last screenshots from before it plus one of right now in
+    problems/<date time> <what>/, log it, and send it to your phone (if set up). The same kind of
+    problem is saved at most once a minute. Keeps the last 25 problems."""
+    last = _prev.setdefault("problem_at", {})
+    if time.time() - last.get(what, 0) < 60:
+        return
+    last[what] = time.time()
+    folder = os.path.join(PROBLEMS_DIR, time.strftime("%Y-%m-%d_%H-%M-%S") + " " + what)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        import shutil
+        recent = sorted((p for p in (os.path.join(FRAMES_DIR, x) for x in os.listdir(FRAMES_DIR))
+                         if p.endswith(".jpg")), key=os.path.getmtime)[-T.get("problem_frames", 15):]
+        for i, p in enumerate(recent):
+            shutil.copy2(p, os.path.join(folder, f"before_{i:02d}.jpg"))
+        if scr is not None:
+            _, bgr = grab(scr)
+            cv2.imwrite(os.path.join(folder, "now.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        keep_newest(PROBLEMS_DIR, 25, dirs=True)
+    except OSError as ex:
+        log(f"[problem] couldn't save the screenshots: {ex}")
+    log(f"[problem] {what}{' - ' + detail if detail else ''} (screenshots: {folder})")
+    if phone:
+        notify(f"Forge macro: {what.replace('_', ' ')}", detail or what, priority)
+
+
+NOTIFY_FILE = os.path.join(fm.HERE, "notify.json")  # your own phone-message settings (not shared)
+
+
+def notify_cfg():
+    try:
+        with open(NOTIFY_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def notify(title, msg, priority="default"):
+    """Send a message to your phone with the free ntfy app (set up with --setup-phone). Runs in
+    the background so a slow connection never holds up the macro. Does nothing if not set up."""
+    cfg = notify_cfg()
+    topic = cfg.get("ntfy_topic")
+    if not topic:
+        return
+    url = cfg.get("server", "https://ntfy.sh").rstrip("/") + "/" + topic
+
+    def send():
+        import urllib.request
+        try:
+            req = urllib.request.Request(url, data=msg.encode("utf-8"), method="POST", headers={
+                "Title": title.encode("ascii", "replace").decode(), "Priority": priority,
+                "Tags": "pick" if priority in ("low", "default") else "warning"})
+            urllib.request.urlopen(req, timeout=15).read()
+        except Exception as ex:
+            print(f"[phone] couldn't send the message ({ex})")
+    threading.Thread(target=send, daemon=True).start()
+
+
+def setup_phone():
+    """Make a private ntfy topic for this PC, save it in notify.json and send a test message."""
+    import secrets
+    cfg = notify_cfg()
+    if not cfg.get("ntfy_topic"):
+        cfg = {"ntfy_topic": "forge-macro-" + secrets.token_hex(6), "server": "https://ntfy.sh",
+               "stats_every_min": 60}
+        with open(NOTIFY_FILE, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+    print("Phone messages:")
+    print("  1. Install the free 'ntfy' app on your phone (App Store / Google Play).")
+    print(f"  2. In the app tap + and subscribe to this topic:  {cfg['ntfy_topic']}")
+    print("     (keep the name to yourself - anyone who knows it can read the messages)")
+    print("  3. A test message is on its way now.")
+    notify("Forge macro: test", "Phone messages work. You'll get problems right away and "
+           f"stats every {cfg.get('stats_every_min', 60)} minutes.")
+    time.sleep(3)  # let the message go out before quitting
+
+
+def reequip_pickaxe(why):
+    """Make sure the pickaxe is in hand: select another slot, then the pickaxe's (pressing the
+    pickaxe's key alone would put it AWAY if it's already out)."""
+    M = CFG["mining"]
+    log(f"[mine] {why} - taking the pickaxe out again ({M.get('other_slot_key', '2')} then {M['equip_key']})")
+    fm.press(M.get("other_slot_key", "2"))
+    wait(0.4)
+    fm.press(M["equip_key"])
+    wait(0.4)
+
+
+def check_zoom(scr):
+    """Every few minutes: is our character still the size it was at the start of the run? If not,
+    the camera zoom changed (and finding rocks, distances and the home position all depend on it).
+    The size is only compared, never 'fixed' blindly: a big change is saved as a problem and sent
+    to your phone."""
+    if not SELF_SIZES:
+        return
+    size = float(np.median(SELF_SIZES))
+    if _prev.get("ref_self") is None:
+        if (STATS.n["yellow"] + STATS.n["grey"]) >= 3:  # settled in: take the reference now
+            _prev["ref_self"] = size
+            log(f"[camera] character size {size:.0f}px - checking the zoom against this from now on")
+        return
+    ratio = size / _prev["ref_self"]
+    tol = T.get("zoom_check_tol", 0.3)
+    if 1 / (1 + tol) <= ratio <= 1 + tol:
+        _prev["zoom_off"] = 0
+        return
+    _prev["zoom_off"] = _prev.get("zoom_off", 0) + 1
+    if _prev["zoom_off"] >= 2:  # two checks in a row: not just one odd measurement
+        problem("zoom_changed", scr, f"the character looks {ratio:.2f}x its size at the start - "
+                "the camera zoom changed (zoom back to the normal top-down view)")
+
+
+def recover(scr, why):
+    """The watchdog: no rock mined or sold for a long while, so something is off that the normal
+    checks don't catch. Save what it looked like, then reset everything that can be reset: close a
+    stray potion prompt, camera straight down and turned like before, pickaxe out, forget skipped
+    rocks, walk back to the middle of the rock field."""
+    n = _prev["recoveries"] = _prev.get("recoveries", 0) + 1
+    problem("no_progress", scr, f"{why} - resetting (reset {n} in a row)",
+            priority="urgent" if n >= 3 else "high")
+    STATS.count("watchdog")
+    release_all()
+    close_potion_prompt(scr, look_s=0.5)
+    if TS["tilt_method"] == "drag":
+        right_drag(scr, 0, int(TS["tilt_drag_px"]))  # tilt stops at its limit: straight down
+    wait(0.5)
+    fix_turn(scr)
+    reequip_pickaxe("watchdog reset")
+    MINED.clear()
+    _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
+    walk_home(scr, T.get("watchdog_walk_s", 10.0))
+    _prev["progress_at"] = sum(STATS.t.values())
+
+
+def progress():
+    """A rock was mined or a sale went through: the run is doing what it should."""
+    _prev["progress_at"] = sum(STATS.t.values())
+    _prev["recoveries"] = 0
+
+
 def farm_loop(scr):
     wanders = 0
     was_running = False
@@ -2270,14 +2483,38 @@ def farm_loop(scr):
         if not was_running:
             reset_home()  # home = where you were standing when you pressed F6
             was_running = True
+            first = STATS.started is None
             STATS.start()
+            progress()  # the watchdog counts from here
+            if first:
+                notify("Forge macro: started", f"Mining ({STATS.mode}), version {STATS.version}.", "low")
         if not fm.roblox_in_front():
             release_all()  # another window is in front: let go of everything and wait
+            away = _prev.setdefault("away_since", time.time())
+            if time.time() - away > T.get("away_warn_s", 120) and not _prev.get("away_told"):
+                _prev["away_told"] = True
+                problem("roblox_not_in_front", None, "another window has been in front of Roblox "
+                        f"for {T.get('away_warn_s', 120) // 60} minutes - the macro is waiting")
             time.sleep(0.3)
             continue
+        if _prev.pop("away_told", False):
+            notify("Forge macro: back", "Roblox is in front again - mining on.", "default")
+        _prev.pop("away_since", None)
         anti_idle()
         STATS.maybe_report()
+        phone = _prev.setdefault("phone_cfg", notify_cfg())  # read once per run
+        phone_every = phone.get("stats_every_min", 60) if phone.get("ntfy_topic") else 0
+        if phone_every and time.time() - _prev.setdefault("phone_stats_at", time.time()) > 60 * phone_every:
+            _prev["phone_stats_at"] = time.time()
+            notify("Forge macro: stats", STATS.phone_text(), "low")
         try:
+            # the watchdog: nothing mined or sold for a long while (only running time counts)
+            stalled = sum(STATS.t.values()) - _prev.get("progress_at", 0)
+            if stalled > 60 * T.get("watchdog_min", 10):
+                recover(scr, f"nothing mined or sold for {stalled / 60:.0f} minutes")
+            if time.time() - _prev.get("zoom_check", 0) > 60 * T.get("camera_check_min", 5):
+                _prev["zoom_check"] = time.time()
+                check_zoom(scr)
             # now and then while mining: a potion's purchase prompt left open? click No
             if time.time() - _prev.get("potion_check", 0) > TS.get("potion_prompt", {}).get("check_every_s", 10):
                 _prev["potion_check"] = time.time()
@@ -2303,8 +2540,18 @@ def farm_loop(scr):
                 print(f"[macro] rock: {result}")
                 if result == "mined":
                     STATS.rock(target[4], time.time() - t0)
+                    progress()
+                    _prev["gave_up_row"] = 0
                 elif result == "gave_up":
                     STATS.count("gave_up")
+                    _prev["gave_up_row"] = _prev.get("gave_up_row", 0) + 1
+                    if _prev["gave_up_row"] >= 2:
+                        # two rocks in a row that wouldn't break: maybe the pickaxe isn't in hand
+                        problem("rocks_wont_break", scr, "2 rocks in a row didn't break - "
+                                "making sure the pickaxe is out", priority="default")
+                        reequip_pickaxe("2 rocks in a row didn't break")
+                        STATS.count("reequip")
+                        _prev["gave_up_row"] = 0
                 if result == "mined" and _prev.get("home_unsure"):
                     reset_home()  # a real rock: we're on the rock field - home is here now
                 if result == "full":
@@ -2315,6 +2562,9 @@ def farm_loop(scr):
             pass
         except fm.pydirectinput.FailSafeException:
             print("[macro] emergency stop (mouse in the top-left corner) - quitting")
+            notify("Forge macro: stopped", "Emergency stop: the mouse went to the top-left corner "
+                   "(you, or a Windows security prompt). The macro has quit.", "urgent")
+            _prev["failsafe"] = True
             Ctl.quit = True
         finally:
             release_all()
@@ -2345,6 +2595,9 @@ def test_loop(scr):
 
 
 def main():
+    if "--setup-phone" in sys.argv:
+        setup_phone()
+        return
     scr = fm.Screen()
     fm.bind_key(CFG["hotkeys"]["quit"], fm.quit_macro)
     if "--test" in sys.argv:
@@ -2370,6 +2623,7 @@ def main():
     if "--break-from-wav" in sys.argv:  # rebuild break_profile.npz from the last recording
         make_break_profile(fm.load_wav(os.path.join(fm.HERE, "learn_break.wav")))
         return
+    start_log()
     fm.bind_key(CFG["hotkeys"]["toggle"], fm.toggle)
     print("[macro] TOP-DOWN mode: camera zoomed out looking straight down, shift lock OFF.")
     print(f"[macro] press {CFG['hotkeys']['toggle'].upper()} to start/pause, "
@@ -2386,10 +2640,25 @@ def main():
     STATS = Stats(label, T.get("mine", "all"))
     print(f"[macro] code version {STATS.version} - stats every {T.get('stats_every_min', 10)} min "
           f"and when you pause or quit, saved in runs.csv")
+    print(f"[macro] screenshots of any problems go to {PROBLEMS_DIR}")
+    print("[macro] phone messages: " + ("on" if notify_cfg().get("ntfy_topic")
+                                        else "off (python forge_topdown.py --setup-phone to turn them on)"))
     BREAK_LISTENER = start_break_listener()
     keep_awake(True)
     try:
         farm_loop(scr)
+        if STATS.started is not None and not _prev.get("failsafe"):
+            notify("Forge macro: stopped", "Quit with F8. " + STATS.phone_text(), "default")
+    except Exception as ex:
+        import traceback
+        traceback.print_exc()  # into the log file too
+        try:
+            problem("crashed", scr, f"the macro stopped with an error: {type(ex).__name__}: {ex}",
+                    priority="urgent")
+            time.sleep(3)  # let the phone message go out
+        except Exception:
+            pass  # reporting must never hide the real error
+        raise
     finally:
         release_all()
         keep_awake(False)

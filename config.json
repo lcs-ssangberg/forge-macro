@@ -7,6 +7,12 @@
   "topdown": {
     "mine": "all",
     "stats_every_min": 10,
+    "watchdog_min": 10,
+    "watchdog_walk_s": 10.0,
+    "camera_check_min": 5,
+    "zoom_check_tol": 0.3,
+    "away_warn_s": 120,
+    "problem_frames": 15,
     "player_xy": [0.5, 0.505],
     "arena_min_px": 800,
     "arena_min_raw_px": 500,
@@ -106,6 +112,7 @@
     "method": "walk",
     "stash_fallback_walk": true,
     "ignore_full_after_sale_s": 6,
+    "camera_ref_deg": null,
     "stash": {
       "open_key": "t", "open_wait_s": 1.0, "settle_s": 0.4, "after_click_s": 0.8,
       "tab":         { "templates": "templates/stash/1_stash_tab*.png", "region": [0.05, 0.4, 0.55, 1.0],
@@ -257,6 +264,7 @@
 
   "mining": {
     "equip_key": "1",
+    "other_slot_key": "2",
     "start_equipped": true,
     "aim_pitch": false,
     "mode": "hold",

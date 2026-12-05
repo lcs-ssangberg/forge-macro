@@ -45,9 +45,13 @@ If rocks are missed or the circles are on the wrong things, the zoom is probably
 
 ## 4. Run
 
+Double-click **`Start.bat`** in this folder, or run:
+
 ```powershell
 python forge_topdown.py
 ```
+
+Other double-click files: `Start moon-only.bat`, `Test what it sees.bat`, `Test selling.bat`, `Set up phone messages.bat` and `Update.bat`.
 
 - **F6** starts or pauses (you then have 2 s to click into Roblox).
 - **F8** quits.
@@ -81,6 +85,37 @@ Each run is also saved as one line in `runs.csv` in this folder. You can open it
 ```powershell
 python forge_topdown.py --label "new walking test"
 ```
+
+## Overnight runs
+
+The macro looks after itself, and tells you when something goes wrong:
+
+- **Log file:** everything it prints goes into a text file, one per run (the last 30 are kept).
+- **Problem screenshots:** when something goes wrong, it saves the last 15 screenshots from before the problem plus one of that moment (the last 25 problems are kept).
+- **Watchdog:** if nothing is mined or sold for 10 minutes of running, it resets. It closes a stray potion prompt, points the camera straight down, turns it back like before, takes the pickaxe out and walks back to the middle of the rock field.
+- **Pickaxe:** if 2 rocks in a row don't break, it presses **2** and then **1**, so the pickaxe is in your hand for sure.
+- **Zoom check:** every 5 minutes it compares your character's size on screen with its size at the start of the run. If the zoom has clearly changed, it reports it, but it doesn't change the zoom itself.
+- **Another window in front:** if Roblox isn't in front for 2 minutes, it reports it, and again when Roblox is back.
+
+The log files and problem screenshots are on your PC in `%LOCALAPPDATA%\ForgeMacro\logs` and `%LOCALAPPDATA%\ForgeMacro\problems`. The macro prints both folders when it starts.
+
+**Messages on your phone:** with the free **ntfy** app, you get a message:
+- right away when something goes wrong: a failed sale, a watchdog reset, a crash, an emergency stop, or another window in front;
+- every 60 minutes with the stats;
+- when it starts and stops.
+
+To turn them on, double-click `Set up phone messages.bat` (or run `python forge_topdown.py --setup-phone`). It shows a private topic name to subscribe to in the app and sends a test message. The settings are saved in `notify.json`, which isn't shared on GitHub. Keep the topic name to yourself, because anyone who knows it can read the messages. To change how often you get stats, edit `stats_every_min` in `notify.json`.
+
+**Camera turn:** after each sale, the macro turns the camera back to how it was on the first sale of the run. To always use one angle you know is right, line the camera up perfectly by hand and run one sale (`Test selling.bat`). Then copy the number from the line `camera reference: stall roof at … degrees` into `topdown_sell.camera_ref_deg` in `config.json`.
+
+## Updating
+
+Quit the macro (F8), then double-click **`Update.bat`** (or run `python update.py`). It downloads the newest version from GitHub.
+- Your own files stay as they are: `config.json`, `sell_spots.json`, `notify.json`, `runs.csv` and your learned sounds.
+- New settings are added to your `config.json`, and your own values are kept.
+- Any file it replaces that you had changed (for example a picture you retook) is copied to `backups/<date time>/` first.
+
+To get the version that's still being worked on, run `python update.py dev`.
 
 ## 5. Optional: the rock-break sound
 
@@ -141,7 +176,12 @@ Most settings don't need changing. Useful ones:
 |---|---|
 | `topdown.mine` | `"all"` (default): every rock, yellow Eclipse rocks first. `"moon_only"`: only grey Moon rocks. |
 | `topdown.stats_every_min` | Minutes between stats summaries (default 10). |
+| `topdown.watchdog_min` | Minutes of running with nothing mined or sold before the watchdog resets (default 10). |
+| `topdown.camera_check_min` / `zoom_check_tol` | How often the zoom is checked (default every 5 min) and how big a change counts (default 0.3 = 30%). |
+| `topdown.away_warn_s` | Seconds with another window in front before it tells you (default 120). |
 | `mining.equip_key` | The pickaxe's hotbar key (default `1`). |
+| `mining.other_slot_key` | Any other hotbar key, pressed before the pickaxe's to take it out for sure (default `2`). |
+| `topdown_sell.camera_ref_deg` | A camera angle to always turn back to after a sale (default: none, see *Camera turn* above). |
 | `mining.max_mine_s` | Gives up on a rock after this many seconds (default 45). |
 | `topdown.rock_box` / `walk_box` | Where the rock field is, measured from the stall. Only change these if it wanders off the field or skips part of it. |
 | `topdown.press_max_s` | How long it may spend walking into a rock before mining (default 1.5 s). |
@@ -162,6 +202,10 @@ Most settings don't need changing. Useful ones:
 | `templates/` | The pictures it looks for. |
 | `capture_template.py` | Takes a new picture for `templates/`. |
 | `example_view.jpg` | What your game screen should look like. |
+| `*.bat` | Double-click files to start, test, set up phone messages and update. |
+| `update.py` | Downloads the newest version (`Update.bat`). |
+| `notify.json` | Your phone-message settings (made by `Set up phone messages.bat`, not shared). |
+| `backups/` | Files the updater replaced (made when you update). |
 | `runs.csv` | Your stats, one line per run (made the first time you run it). |
 
 While running, it keeps the last 40 screenshots (about 350 MB) to help find problems. They go in `%LOCALAPPDATA%\ForgeMacro\td_frames` on your PC, outside this folder, so OneDrive or another sync app doesn't try to upload them nonstop. The macro prints the exact folder when it starts. You can delete that folder at any time.
