@@ -9,7 +9,7 @@ A screen-reading macro for the Eclipse Temple rock field. It looks at screenshot
 
 **What's new:** see the [update log](CHANGELOG.md).
 
-> **Use at your own risk.** It is not confirmed that the forge allows macros but from everything that Ive seen it should be completely okay as ti does not inject scrips or anything close to hacking/cheating. it also is undetectable as it is just human like movement. 
+> **Use at your own risk.** Roblox's rules don't allow automation, so running this can get your account banned.
 
 ## 1. Install (once)
 
@@ -94,7 +94,8 @@ The macro looks after itself, and tells you when something goes wrong:
 
 - **Log file:** everything it prints goes into a text file, one per run (the last 30 are kept).
 - **Problem screenshots:** when something goes wrong, it saves the last 15 screenshots from before the problem plus one of that moment (the last 25 problems are kept).
-- **Watchdog:** if nothing is mined or sold for 10 minutes of running, it resets. It closes a stray potion prompt, points the camera straight down, turns it back like before, takes the pickaxe out and walks back to the middle of the rock field.
+- **Watchdog:** if nothing is mined or sold for 10 minutes of running, it resets. It closes a stray potion prompt, points the camera straight down, takes the pickaxe out and walks back to the middle of the rock field. It doesn't turn the camera sideways: the next sale at the stall does that.
+- **Walking into a wall:** if it holds a direction for 4 seconds but the picture doesn't move (it's pushing into a wall or a column), it steps back, steps to the side (the other side each time) and carries on.
 - **Pickaxe:** if 2 rocks in a row don't break, it presses **2** and then **1**, so the pickaxe is in your hand for sure.
 - **Zoom check:** every 5 minutes it compares your character's size on screen with its size at the start of the run. If the zoom has clearly changed, it reports it, but it doesn't change the zoom itself.
 - **Another window in front:** if Roblox isn't in front for 2 minutes, it reports it, and again when Roblox is back.
@@ -108,7 +109,7 @@ The log files and problem screenshots are on your PC in `%LOCALAPPDATA%\ForgeMac
 
 To turn them on, double-click `Set up phone messages.bat` (or run `python forge_topdown.py --setup-phone`). It shows a private topic name to subscribe to in the app and sends a test message. The settings are saved in `notify.json`, which isn't shared on GitHub. Keep the topic name to yourself, because anyone who knows it can read the messages. To change how often you get stats, edit `stats_every_min` in `notify.json`.
 
-**Camera turn:** after each sale, the macro turns the camera back to how it was on the first sale of the run. To always use one angle you know is right, line the camera up perfectly by hand and run one sale (`Test selling.bat`). Then copy the number from the line `camera reference: stall roof at … degrees` into `topdown_sell.camera_ref_deg` in `config.json`.
+**Camera turn:** after each sale, the macro turns the camera back to how it was on the first sale of the run. To always use one angle you know is right, line the camera up perfectly by hand and run one sale (`Test selling.bat`). Then copy the number from the line `camera reference: stall roof at … degrees` into `topdown_sell.camera_ref_deg` in `config.json`. If the stall's roof seems more than 30° off (`topdown_sell.yaw_max_fix_deg`), it doesn't turn the camera at all, because the camera only ever drifts a few degrees and a reading that far off is of something else.
 
 ## Updating
 
@@ -179,11 +180,13 @@ Most settings don't need changing. Useful ones:
 | `topdown.mine` | `"all"` (default): every rock, yellow Eclipse rocks first. `"moon_only"`: only grey Moon rocks. |
 | `topdown.stats_every_min` | Minutes between stats summaries (default 10). |
 | `topdown.watchdog_min` | Minutes of running with nothing mined or sold before the watchdog resets (default 10). |
+| `topdown.wall_stuck_s` | Seconds of walking without moving before it steps back and around (default 4). |
 | `topdown.camera_check_min` / `zoom_check_tol` | How often the zoom is checked (default every 5 min) and how big a change counts (default 0.3 = 30%). |
 | `topdown.away_warn_s` | Seconds with another window in front before it tells you (default 120). |
 | `mining.equip_key` | The pickaxe's hotbar key (default `1`). |
 | `mining.other_slot_key` | Any other hotbar key, pressed before the pickaxe's to take it out for sure (default `2`). |
 | `topdown_sell.camera_ref_deg` | A camera angle to always turn back to after a sale (default: none, see *Camera turn* above). |
+| `topdown_sell.yaw_max_fix_deg` | A roof reading further off than this is ignored and the camera isn't turned (default 30). |
 | `mining.max_mine_s` | Gives up on a rock after this many seconds (default 45). |
 | `topdown.rock_box` / `walk_box` | Where the rock field is, measured from the stall. Only change these if it wanders off the field or skips part of it. |
 | `topdown.press_max_s` | How long it may spend walking into a rock before mining (default 1.5 s). |

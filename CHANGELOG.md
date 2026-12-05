@@ -9,7 +9,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 **Overnight runs**
 - **Never stops by itself.** If 3 sales in a row fail, it no longer pauses for you to sell by hand. It walks back to the rock field, waits (15 s more each time, up to 2 minutes) and tries again.
-- **Watchdog.** If nothing is mined or sold for 10 minutes, it resets. It points the camera straight down and turns it back, takes the pickaxe out and walks back to the middle of the field.
+- **Watchdog.** If nothing is mined or sold for 10 minutes, it resets. It points the camera straight down, takes the pickaxe out and walks back to the middle of the field. It no longer turns the camera sideways: stuck in a column, it once read the column as the stall's roof and turned the camera 114°.
+- **Walking into a wall.** If it holds a direction for 4 seconds without moving (pushing into a wall or a column), it steps back, then to the side, and carries on.
+- **Camera turn limit.** If the stall's roof seems more than 30° off, it leaves the camera alone. The camera only ever drifts a few degrees, so a reading that far off is wrong.
 - **Pickaxe check.** If 2 rocks in a row don't break, it presses 2 and then 1, so the pickaxe is in your hand.
 - **Zoom check.** Every 5 minutes it checks that your character is still the same size on screen, and tells you if the zoom changed.
 - **Log files and problem screenshots.** Each run is written to a log file. When something goes wrong, it saves the screenshots from just before it.

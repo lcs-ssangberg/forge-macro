@@ -734,11 +734,50 @@ def set_keys(wanted):
     wanted = safe_keys(wanted)  # every movement goes through the boss-area check
     if wanted:
         _prev["last_move"] = time.time()
+        wanted = wall_check(wanted)
     for k in MOVE_KEYS:
         if k in wanted:
             key_down(k)
         else:
             key_up(k)
+
+
+def wall_check(wanted):
+    """Walking into a wall or a column: keys held for a few seconds, but the picture doesn't slide
+    (we aren't actually moving). Then back off and go round it: a short step back, then a step to
+    the side (the other side each time), before carrying on. Returns the keys to press.
+    Not while selling: the sell walk has its own way of stepping round things."""
+    now = time.time()
+    for until, keys in _prev.get("detour") or ():
+        if now < until:
+            return safe_keys(keys) or wanted
+    _prev["detour"] = None
+    tr = _prev.setdefault("wall_track", [])
+    if _prev.get("selling"):
+        tr.clear()
+        return wanted
+    if tr and now - tr[-1][0] > 1.0:
+        tr.clear()  # we stopped walking for a while (mining, a menu): start counting again
+    tr.append((now, WORLD["x"], WORLD["y"]))
+    win = T.get("wall_stuck_s", 4.0)
+    while len(tr) > 1 and now - tr[1][0] >= win:
+        tr.pop(0)
+    if now - tr[0][0] < win:
+        return wanted
+    moved = math.hypot(tr[-1][1] - tr[0][1], tr[-1][2] - tr[0][2]) * ZOOM["z"]
+    if moved >= T.get("wall_move_px", 60):
+        return wanted
+    tr.clear()
+    vx = sum(KEY_DIR[k][0] for k in wanted)
+    vy = sum(KEY_DIR[k][1] for k in wanted)
+    side = _prev["detour_side"] = -_prev.get("detour_side", -1)  # +1, -1, +1, ...
+    back = set(SECTOR_KEYS[sector_toward(-vx, -vy)])
+    sideways = set(SECTOR_KEYS[sector_toward(-vy * side, vx * side)])
+    log(f"[walk] walking into something for {win:.0f}s without moving (a wall or a column?) - "
+        f"backing off and going round it ({'/'.join(sorted(sideways)).upper()})")
+    t_back = now + T.get("wall_back_s", 0.6)
+    _prev["detour"] = [(t_back, back), (t_back + T.get("wall_side_s", 1.0), sideways)]
+    return safe_keys(back) or wanted
 
 
 def keys_toward(dx, dy):
@@ -1601,6 +1640,12 @@ def fix_turn(scr):
             log("[sell] can't see the stall to straighten the camera")
             return
         diff = wrap180(ang - ref)
+        if abs(diff) > TS.get("yaw_max_fix_deg", 30):
+            # the camera only ever drifts a few degrees: this far off, the 'roof' it measured is
+            # something else (e.g. a column the camera is stuck in) - turning would make it worse
+            log(f"[sell] the roof reading is {abs(diff):.0f} degrees off - too far to be the usual "
+                "small drift, so it's probably not the roof; leaving the camera as it is")
+            return
         if abs(diff) <= TS.get("yaw_tol_deg", 2.5):
             log(f"[sell] camera turned back like before ({diff:+.1f} degrees off)")
             return
@@ -2445,8 +2490,10 @@ def check_zoom(scr):
 def recover(scr, why):
     """The watchdog: no rock mined or sold for a long while, so something is off that the normal
     checks don't catch. Save what it looked like, then reset everything that can be reset: close a
-    stray potion prompt, camera straight down and turned like before, pickaxe out, forget skipped
-    rocks, walk back to the middle of the rock field."""
+    stray potion prompt, camera straight down, pickaxe out, forget skipped rocks, walk back to
+    the middle of the rock field. The camera is NOT turned here: when we're stuck somewhere odd
+    the roof reading is often of something else (it once turned the camera 114 degrees while
+    stuck in a column). The next sale at the stall straightens it."""
     n = _prev["recoveries"] = _prev.get("recoveries", 0) + 1
     problem("no_progress", scr, f"{why} - resetting (reset {n} in a row)",
             priority="urgent" if n >= 3 else "high")
@@ -2456,7 +2503,6 @@ def recover(scr, why):
     if TS["tilt_method"] == "drag":
         right_drag(scr, 0, int(TS["tilt_drag_px"]))  # tilt stops at its limit: straight down
     wait(0.5)
-    fix_turn(scr)
     reequip_pickaxe("watchdog reset")
     MINED.clear()
     _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
