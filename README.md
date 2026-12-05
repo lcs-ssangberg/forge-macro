@@ -88,13 +88,14 @@ The first screenshot shows where Field of View and Dungeon Guides are, but not t
 Also:
 - **Graphics: potato** (the lowest graphics quality). The macro was made with it, and less detail on the ground means fewer things that look like rocks.
 - **Pickaxe skin: yin-yang**, if you have it. The macro watches the rock while you mine, and a different pickaxe looks different while it swings.
+- **Hide all armour pieces**, so your character is just your avatar. Armour changes your character's shape and colour.
 - **A black avatar if you can**, like the character in `example_view.jpg` below. The macro was made with a dark character, so a dark one is the least likely to be mistaken for a rock or an ore.
 
 ### Where to stand and the camera
 
 - Stand **on the Eclipse Temple rock field**, near Greedy Cey's stall (the pink roof). The spot where you press F6 becomes "home", and the macro stays near it.
 - **Shift lock OFF.**
-- Camera **looking straight down** and zoomed out, so your character is small in the middle of the screen and you can see the rocks around you. Turn the camera so it matches the picture below: the long stone beam runs flat across the top right, the stall's roof is at an angle, and the boss arena is to the left.
+- Camera **looking straight down** and zoomed out, so your character is small in the middle of the screen and you can see the rocks around you. Turn the camera so it matches the picture below: the stall is up and to the right of you with its roof at an angle, the long stone beam runs across the top right corner, and a big column comes down from the top middle.
 - **Pickaxe in hotbar slot 1** and equipped (another slot: change `mining.equip_key` in `config.json`).
 - Roblox **full screen** on your main monitor.
 
