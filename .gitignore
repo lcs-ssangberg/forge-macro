@@ -13,3 +13,6 @@ sound_profile.npz
 # the share zip and the old third-person mode
 *.zip
 old third-person/
+
+# files the updater replaced
+backups/

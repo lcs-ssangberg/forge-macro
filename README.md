@@ -45,9 +45,13 @@ If rocks are missed or the circles are on the wrong things, the zoom is probably
 
 ## 4. Run
 
+Double-click **`Start.bat`** in this folder, or run:
+
 ```powershell
 python forge_topdown.py
 ```
+
+Other double-click files: `Test what it sees.bat`, `Test selling.bat` and `Update.bat`.
 
 - **F6** starts or pauses (you then have 2 s to click into Roblox).
 - **F8** quits.
@@ -64,6 +68,15 @@ python forge_topdown.py --learn-break
 ```
 
 Then mine one rock by hand until it breaks and press F7. Turn the game sound on and the music down.
+
+## Updating
+
+Quit the macro (F8), then double-click **`Update.bat`** (or run `python update.py`). It downloads the newest version from GitHub.
+- Your own files stay as they are: `config.json`, `sell_spots.json`, `runs.csv` and your learned sounds.
+- New settings are added to your `config.json`, and your own values are kept.
+- Any file it replaces that you had changed (for example a picture you retook) is copied to `backups/<date time>/` first.
+
+To get the version that's still being worked on, run `python update.py dev`.
 
 ## Other screen sizes
 
@@ -125,5 +138,8 @@ Most settings don't need changing. Useful ones:
 | `templates/` | The pictures it looks for. |
 | `capture_template.py` | Takes a new picture for `templates/`. |
 | `example_view.jpg` | What your game screen should look like. |
+| `*.bat` | Double-click files to start, test and update. |
+| `update.py` | Downloads the newest version (`Update.bat`). |
+| `backups/` | Files the updater replaced (made when you update). |
 
 While running, it keeps the last 40 screenshots (about 350 MB) to help find problems. They go in `%LOCALAPPDATA%\ForgeMacro\td_frames` on your PC, outside this folder, so OneDrive or another sync app doesn't try to upload them nonstop. The macro prints the exact folder when it starts. You can delete that folder at any time.
