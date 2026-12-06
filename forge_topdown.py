@@ -661,7 +661,7 @@ def map_allows(r):
     i, d = map_spot(r)
     if i is None:
         return True
-    if d > T.get("map_off_spot", 70):
+    if d > T.get("map_off_spot", 100):
         # in a part of the field the map hasn't seen well? It may have spots the map doesn't
         # know about: no opinion
         if not map_seen(r):
@@ -669,7 +669,7 @@ def map_allows(r):
         # near a place where a rock has been seen a few times (a rarer spot that didn't make the
         # map)? Then it's a rock too
         da = rock_map.nearest(MAPS["any_scr"], (r[0], r[1]))[1] / MAPS["scale"]
-        if da <= T.get("map_off_spot", 70):
+        if da <= T.get("map_off_spot", 100):
             return True
         if time.time() - _prev.get("offspot_log", 0) > 30:
             _prev["offspot_log"] = time.time()
@@ -725,7 +725,7 @@ def map_unseen_spot(shape, P):
 
 def map_remember_left(r, secs):
     i, d = map_spot(r)
-    if i is not None and map_trusted() and d <= T.get("map_off_spot", 70):
+    if i is not None and map_trusted() and d <= T.get("map_off_spot", 100):
         MAPS["left"][i] = time.time() + secs
 
 
