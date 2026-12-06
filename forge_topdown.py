@@ -1936,6 +1936,7 @@ def go_to_door(scr, on_front=None):
                 move(v[0], v[1], tap, goal_kind=kind)
         if phase == "up":
             log("[sell] slow walk took too long - zooming in on Cey from here")
+            problem("slow_walk_to_seller", scr, "walking up to Greedy Cey took too long", phone=False)
             return True
         log("[sell] couldn't reach the seller")
         return False
@@ -3105,6 +3106,11 @@ def farm_loop(scr):
                 with STATS.timing("mining"):
                     result = mine(scr, target)
                 print(f"[macro] rock: {result}")
+                took = time.time() - t0
+                if took > T.get("long_mine_s", 20.0):
+                    # rocks take ~12 s: this long often means it was hitting terrain (a pillar's
+                    # base) - keep the pictures from before, to see what it was
+                    problem("long_mine", scr, f"{result} after {took:.0f}s", phone=False)
                 _ore["force"] = []
                 if result == "mined" and target[4]:
                     pity_rock_mined()
