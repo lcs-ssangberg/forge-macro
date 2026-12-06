@@ -480,6 +480,14 @@ def near_stall(r, P):
     return math.hypot(wx - SHED["x"], wy - SHED["y"]) < T.get("stall_keepout_px", 350)
 
 
+def camera_closeup(small_bgr):
+    """True when the camera has jumped in close (under an overhang: a pillar, the stall's eaves).
+    The picture is then nearly all one strongly coloured surface. Normal top-down pictures have a
+    median saturation of 41-79 (348 checked); the close-up under a pillar had 253."""
+    s = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2HSV)[..., 1]
+    return float(np.median(s)) > T.get("closeup_sat", 150)
+
+
 def scan(bgr):
     """find_rocks + forget leftover bases of rocks we've mined. Also measures how far everything
     shifted on screen since the last frame (= how far we walked), kept in _prev['shift']; the
@@ -496,9 +504,21 @@ def scan(bgr):
     # works even with no rocks in view
     H0, W0 = bgr.shape[:2]
     k = 0.25
-    small = cv2.cvtColor(cv2.resize(bgr[int(0.12 * H0):int(0.85 * H0), int(0.08 * W0):int(0.92 * W0)],
-                                    None, fx=k, fy=k, interpolation=cv2.INTER_AREA),
-                         cv2.COLOR_BGR2GRAY).astype(np.float32)
+    small_bgr = cv2.resize(bgr[int(0.12 * H0):int(0.85 * H0), int(0.08 * W0):int(0.92 * W0)],
+                           None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    if camera_closeup(small_bgr):
+        # the camera jumped in (walking under a pillar's overhang): the screen is a blur of orange
+        # rock. Nothing on it can be trusted - no rocks, and no measuring how far we walked (it
+        # read as a big jump, and the remembered spots of left rocks went with it)
+        if not _prev.get("closeup"):
+            log("[look] the camera jumped in close (under an overhang) - ignoring the screen until it's back")
+        _prev["closeup"] = _prev.get("closeup", 0) + 1
+        _prev["small"] = None
+        return []
+    if _prev.get("closeup"):
+        log(f"[look] the camera is back to normal (after {_prev['closeup']} close-up frames)")
+    _prev["closeup"] = 0
+    small = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
     prev_small = _prev.get("small")
     _prev["small"] = small
     if prev_small is not None and prev_small.shape == small.shape:
@@ -1310,6 +1330,7 @@ def _mine(scr, target):
     start = swung or time.time()  # mining time counts from the first swing
     hunt = Hunt(start) if first_yellow and T.get("mine") == "ore_hunt" else None
     gone, gone_since = 0, None
+    closeups = 0  # frames in a row with the camera jumped in close
     next_nudge = start  # first: a tiny step toward the rock so the character turns to face it
     first_step = True
     sizes, baseline, shrunk = [], None, 0  # the rock's size once we're next to it
@@ -1341,7 +1362,7 @@ def _mine(scr, target):
             # gone, even with a yellow one still touching us)
             near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"] and wanted(r)]
             if near:
-                gone, gone_since = 0, None
+                gone, gone_since, closeups = 0, None, 0
                 if "left" not in fm.HELD_BUTTONS and not (hunt and hunt.looking):
                     mouse_down("left")  # it's there after all (effects hid it): swing again
                 # the rock we're mining = the nearby one closest to where it was
@@ -1403,6 +1424,23 @@ def _mine(scr, target):
                         step_toward(target[0] - P[0], target[1] - P[1], T["nudge_s"])
                         facing = want
                     next_reface = time.time() + T["reface_every_s"]
+            elif _prev.get("closeup"):
+                # the camera jumped in close (the rock is under a pillar's overhang): we can't see
+                # the rock, so this is NOT the rock breaking (it used to count as 'gone', and a hit
+                # sound then as 'heard it break'). Stop, and if it stays like that, step back out
+                # from under the overhang and leave this rock for a while.
+                set_keys(set())
+                if "left" in fm.HELD_BUTTONS:
+                    mouse_up("left")
+                closeups += 1
+                if closeups >= T.get("closeup_leave_frames", 4):
+                    log("[mine] the camera stays close-up here (the rock is under an overhang) - "
+                        "stepping back out and leaving this rock for a while")
+                    step_toward(P[0] - target[0], P[1] - target[1], T.get("closeup_back_s", 0.4))
+                    remember_mined(target, T["skip_s"], hide_all=True)
+                    if STATS:
+                        STATS.count("closeup_skip")
+                    return "closeup"
             else:
                 # the ore hunt keeps watching the rock's last spot: when its shell breaks open it
                 # can stop looking like a rock for a while, and without this the hunt never got
@@ -1412,6 +1450,7 @@ def _mine(scr, target):
                     hunt, res = hunt_check(hunt, bgr, target, now)
                     if res:
                         return res
+                closeups = 0
                 set_keys(set())
                 # stop swinging while we make sure it's gone: after a break this used to be 2-3 s
                 # of hitting the air. If the rock shows up again, swinging starts again.
