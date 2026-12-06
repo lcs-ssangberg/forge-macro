@@ -1105,8 +1105,6 @@ def hunt_verdict():
         notify("Forge macro: " + {"right": "rare ore!", "wrong": "finished a rock for nothing",
                                   "check": "finished a rock", "unknown": "finished a rock"}[verdict],
                f"Kept a yellow rock for its violet ({px}px): {text}.", "default" if verdict == "right" else "low")
-    if STATS:
-        STATS.count(f"hunt_{verdict}")
     try:
         f = os.path.join(ORE_DIR, "hunt_results.csv")
         new = not os.path.exists(f)
@@ -1117,6 +1115,8 @@ def hunt_verdict():
                       f"{px},{'/'.join(cols or [])},{verdict}\n")
     except OSError as ex:
         log(f"[hunt] couldn't write hunt_results.csv: {ex}")
+    if STATS:
+        STATS.count(f"hunt_{verdict}")
 
 
 # --- ore hunt (--ore-hunt): yellow rocks are mined to half health only. At half the rock's round
@@ -2926,7 +2926,8 @@ class Stats:
     COLUMNS = ["started", "label", "version", "mode", "active_min", "total_min", "rocks",
                "yellow", "grey", "rocks_per_hour", "avg_rock_s", "gave_up", "blocked",
                "stash_full", "sold", "sell_failed", "sell_reset", "watchdog", "reequip", "rocks_per_sale",
-               "mining_pct", "walking_pct", "searching_pct", "selling_pct", "half_left", "hunt_kept"]
+               "mining_pct", "walking_pct", "searching_pct", "selling_pct", "half_left", "hunt_kept",
+               "hunt_right", "hunt_wrong", "hunt_check", "hunt_unknown", "closeup_skip"]
     PARTS = (("mining", "mining"), ("walking", "walking to rocks"), ("searching", "looking around"),
              ("selling", "selling"))
 
@@ -2935,7 +2936,8 @@ class Stats:
         self.started = None  # set on the first F6
         self.n = {k: 0 for k in ("yellow", "grey", "gave_up", "blocked", "stash_full",
                                  "sold", "sell_failed", "sell_reset", "watchdog", "reequip",
-                                 "half_left", "hunt_kept")}
+                                 "half_left", "hunt_kept", "hunt_right", "hunt_wrong", "hunt_check",
+                                 "hunt_unknown", "closeup_skip")}
         self.t = {k: 0.0 for k, _ in self.PARTS}
         self.rock_s = 0.0  # time spent on the rocks that broke
         self.next_report = None
@@ -2946,7 +2948,8 @@ class Stats:
         self.next_report = time.time() + 60 * T.get("stats_every_min", 10)
 
     def count(self, what, n=1):
-        self.n[what] += n
+        # .get: a counter missing from the list above must never stop the run (a KeyError here did)
+        self.n[what] = self.n.get(what, 0) + n
 
     @contextlib.contextmanager
     def timing(self, part):
