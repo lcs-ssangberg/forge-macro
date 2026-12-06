@@ -1913,7 +1913,9 @@ def approach(scr):
                 key_down("shift")
             elif not T["sprint"] or g < T["sprint_off_px"]:
                 key_up("shift")
-            sector = sector_toward(dx, dy, sector)
+            # near the rock: always the direction closest to it. Keeping the old one until it's 30
+            # degrees off (fine from afar, stops W/A/S/D flickering) made it slide past the rock's side.
+            sector = sector_toward(dx, dy, sector if g >= T["slow_zone_px"] else None)
             if g < T["slow_zone_px"]:
                 # nearly there: short taps instead of holding, so a fast character can't slide
                 # past the rock before we see that we've arrived
