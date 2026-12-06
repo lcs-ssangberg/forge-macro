@@ -507,11 +507,15 @@ def map_log(kind, data):
         log(f"[map] couldn't write the rock-map file: {ex} - not logging it any more")
 
 
-def map_log_rocks(rocks, P):
+def map_log_rocks(rocks, P, W):
     """About once a second: our place and every rock in view, in normal-zoom px from the stall."""
     if SHED["x"] is None or ZOOM["z"] != 1.0 or time.time() - _MAP["t"] < T.get("map_log_every_s", 1.0):
         return
     _MAP["t"] = time.time()
+    if time.time() - _MAP.get("self_t", 0) > 60 and SELF_SIZES:
+        # a second ruler (if no sale happens in the run): our character's size on screen
+        _MAP["self_t"] = time.time()
+        map_log("self", f"0,0,{float(np.median(SELF_SIZES)) * W / REF_W:.1f}")
     me = (WORLD["x"] - SHED["x"], WORLD["y"] - SHED["y"])
     rs = ";".join(f"{me[0] + r[0] - P[0]:.0f}:{me[1] + r[1] - P[1]:.0f}:{r[2]:.0f}:{int(bool(r[4]))}"
                   for r in rocks)
@@ -578,7 +582,7 @@ def scan(bgr):
             _prev["rocks"] = rocks
             now = time.time()
             MINED[:] = [m for m in MINED if m[2] > now]
-            map_log_rocks(rocks, player_px(bgr.shape))
+            map_log_rocks(rocks, player_px(bgr.shape), bgr.shape[1])
             return [r for r in rocks if not hidden(r)]
     # 2nd choice: match rocks between frames
     if prev:
@@ -604,7 +608,7 @@ def scan(bgr):
     _prev["rocks"] = rocks
     now = time.time()
     MINED[:] = [m for m in MINED if m[2] > now]
-    map_log_rocks(rocks, player_px(bgr.shape))
+    map_log_rocks(rocks, player_px(bgr.shape), bgr.shape[1])
     return [r for r in rocks if not hidden(r)]
 
 
@@ -1937,6 +1941,9 @@ def go_to_door(scr, on_front=None):
                         # sale, zoom back until it looks this wide again
                         _shed_geo["normal_width"] = u
                         log(f"[sell] the stall's roof is {u:.0f}px wide at your zoom")
+                        # the rock map's ruler: its positions are px at YOUR zoom, this turns
+                        # them into stall widths, the same whatever the zoom (2000-wide px)
+                        map_log("roof", f"0,0,{u * bgr.shape[1] / REF_W:.1f}")
                     if _shed_geo.get("ref_angle") is None and ZOOM["z"] == 1.0:
                         # remember which way the roof points with your camera as you set it (the
                         # first trip of the run): after selling, the camera is turned back to match
