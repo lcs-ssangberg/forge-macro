@@ -11,11 +11,16 @@ gone -> next rock. No sound needed (from this high up the game's sounds are too 
 
     python forge_topdown.py          run (F6 start/pause, F8 quit); saves debug screenshots to
                                      %LOCALAPPDATA%\\ForgeMacro\\td_frames
+    python forge_topdown.py --moon-only   mine only the grey Moon rocks (leave yellow ones alone)
     python forge_topdown.py --test   show what it detects (writes topdown_debug.png), no inputs
     python forge_topdown.py --learn-break   learn the 'rock broke' sound (mine one rock by hand)
+    python forge_topdown.py --label "note"  name this run in runs.csv (the stats of each run)
 
 Settings: config.json, "topdown" section.
 """
+import contextlib
+import csv
+import hashlib
 import json
 import math
 import os
@@ -377,9 +382,18 @@ def from_home(r, P):
     return math.hypot(WORLD["x"] + r[0] - P[0] - hx, WORLD["y"] + r[1] - P[1] - hy)
 
 
+def wanted(r):
+    """Does the mining mode want this kind of rock? 'all' (default): every rock, yellow Eclipse
+    rocks first. 'moon_only': only the grey Moon rocks - yellow ones are left alone completely,
+    for you to mine yourself (set with "mine" in config.json or the --moon-only switch)."""
+    return not (r[4] and T.get("mine", "all") == "moon_only")
+
+
 def allowed_rock(r, P):
     """May we go for this rock? Within the leash of home, not near the boss arena, not past the
     left-of-home limit. (One rule, used both for picking and for 'is there anything to mine'.)"""
+    if not wanted(r):
+        return False
     # home not trusted (just moved away from the arena): any rock in view that's safely away
     # from the arena will do - mining it is what sets the new home
     rb = stall_box("rock_box")
@@ -720,11 +734,57 @@ def set_keys(wanted):
     wanted = safe_keys(wanted)  # every movement goes through the boss-area check
     if wanted:
         _prev["last_move"] = time.time()
+        wanted = wall_check(wanted)
     for k in MOVE_KEYS:
         if k in wanted:
             key_down(k)
         else:
             key_up(k)
+
+
+def wall_check(wanted):
+    """Walking into a wall or a column: keys held for a few seconds, but the picture doesn't slide
+    (we aren't actually moving). Then back off and go round it: a short step back, then a step to
+    the side (the other side each time), before carrying on. Returns the keys to press.
+    Not while selling: the sell walk has its own way of stepping round things."""
+    now = time.time()
+    for until, keys in _prev.get("detour") or ():
+        if now < until:
+            return safe_keys(keys) or wanted
+    _prev["detour"] = None
+    tr = _prev.setdefault("wall_track", [])
+    if _prev.get("selling"):
+        tr.clear()
+        return wanted
+    if tr and now - tr[-1][0] > 1.0:
+        tr.clear()  # we stopped walking for a while (mining, a menu): start counting again
+    tr.append((now, WORLD["x"], WORLD["y"]))
+    win = T.get("wall_stuck_s", 4.0)
+    while len(tr) > 1 and now - tr[1][0] >= win:
+        tr.pop(0)
+    if now - tr[0][0] < win:
+        return wanted
+    moved = math.hypot(tr[-1][1] - tr[0][1], tr[-1][2] - tr[0][2]) * ZOOM["z"]
+    if moved >= T.get("wall_move_px", 60):
+        return wanted
+    tr.clear()
+    vx = sum(KEY_DIR[k][0] for k in wanted)
+    vy = sum(KEY_DIR[k][1] for k in wanted)
+    # the same side twice (the second time further), then the other side twice: switching every
+    # time just walks back and forth in front of the obstacle
+    if now - _prev.get("detour_at", 0) > T.get("wall_forget_s", 30):
+        _prev["detour_n"] = 0  # a new obstacle: start over
+    n = _prev["detour_n"] = _prev.get("detour_n", 0) + 1
+    _prev["detour_at"] = now
+    side = 1 if ((n - 1) // 2) % 2 == 0 else -1  # +1, +1, -1, -1, +1, ...
+    side_s = T.get("wall_side_s", 1.0) * (2 if n % 2 == 0 else 1)
+    back = set(SECTOR_KEYS[sector_toward(-vx, -vy)])
+    sideways = set(SECTOR_KEYS[sector_toward(-vy * side, vx * side)])
+    log(f"[walk] walking into something for {win:.0f}s without moving (a wall or a column?) - "
+        f"backing off and going round it ({'/'.join(sorted(sideways)).upper()}, try {n})")
+    t_back = now + T.get("wall_back_s", 0.6)
+    _prev["detour"] = [(t_back, back), (t_back + side_s, sideways)]
+    return safe_keys(back) or wanted
 
 
 def keys_toward(dx, dy):
@@ -771,7 +831,10 @@ def gap(rock, P):
 # --- debug snapshots: the last 40 marked-up screenshots go to td_frames/ (one per second).
 # They're big and rewritten every second, so they go on this PC only, outside OneDrive or any
 # other synced folder (which would try to upload them nonstop and fall behind on everything else).
-FRAMES_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or fm.HERE, "ForgeMacro", "td_frames")
+DATA_DIR = os.path.join(os.environ.get("LOCALAPPDATA") or fm.HERE, "ForgeMacro")
+FRAMES_DIR = os.path.join(DATA_DIR, "td_frames")
+LOGS_DIR = os.path.join(DATA_DIR, "logs")          # one text file per run: everything it printed
+PROBLEMS_DIR = os.path.join(DATA_DIR, "problems")  # screenshots from around each problem
 _snap = {"t": 0.0, "i": 0}
 
 
@@ -815,7 +878,7 @@ def approach(scr):
             if time.time() - start > T["approach_timeout_s"]:
                 return "stuck", None
             gray, bgr = grab(scr)
-            if fm.stash_full(gray):
+            if stash_full(gray):
                 return "full", None
             rocks = scan(bgr)
             P = player_px(bgr.shape)
@@ -838,7 +901,8 @@ def approach(scr):
                 # did (we measure that shift in scan), so look for it there
                 sx, sy = _prev["shift"]
                 target = (target[0] + sx, target[1] + sy) + tuple(target[2:])
-                near = [r for r in rocks if math.hypot(r[0] - target[0], r[1] - target[1]) < T["track_px"]]
+                near = [r for r in rocks if math.hypot(r[0] - target[0], r[1] - target[1]) < T["track_px"]
+                        and wanted(r)]
                 if not near and target[4]:
                     # a yellow rock: there are few, so the nearest yellow one on screen is it
                     near = [r for r in rocks if r[4]]
@@ -926,7 +990,7 @@ def press_into(scr, target):
         _, bgr = grab(scr)
         rocks = scan(bgr)
         P = player_px(bgr.shape)
-        near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"]]
+        near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"] and wanted(r)]
         if not near:
             break
         target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
@@ -973,11 +1037,13 @@ def mine(scr, target):
                 log("[mine] loud sound but the rock is still whole - it was just a hit, mining on")
                 heard_at = None
             gray, bgr = grab(scr)
-            if fm.stash_full(gray):
+            if stash_full(gray):
                 return "full"
             rocks = scan(bgr)
             P = player_px(bgr.shape)
-            near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"]]
+            # (in moon-only mode a yellow rock next to ours doesn't count: once ours breaks, it's
+            # gone, even with a yellow one still touching us)
+            near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"] and wanted(r)]
             if near:
                 gone, gone_since = 0, None
                 # the rock we're mining = the nearby one closest to where it was
@@ -1083,6 +1149,11 @@ def find_shed(bgr, ignore_px=None):
     hud_right = int(T.get("hud_top_right_frac", 0.65) * W)
     pink[:top, :hud_right] = 0
     pink[bottom:] = 0
+    # the bottom-left corner shows a pop-up for each ore you pick up; rare ores (Iavertite) get a
+    # red-pink one, a filled oblong just like the roof - once read as the stall, it moved 'home'
+    # next to the boss arena. The real stall is never down there while mining.
+    pop = T.get("pickup_popups", [0.22, 0.55])  # [right edge, top edge] as screen fractions
+    pink[int(pop[1] * H):, :int(pop[0] * W)] = 0
     # our own character can glow red: nothing around it counts as the roof (a smaller patch
     # when we know we're right by the stall, or the patch would hide the roof itself)
     r = ignore_px if ignore_px is not None else TS["roof_ignore_self_px"] * ZOOM["z"]
@@ -1391,7 +1462,11 @@ def go_to_door(scr, on_front=None):
                         # first trip of the run): after selling, the camera is turned back to match
                         _shed_geo["ref_angle"] = roof_angle(scr, 5)
                         if _shed_geo["ref_angle"] is not None:
-                            log(f"[sell] camera reference: stall roof at {_shed_geo['ref_angle']:.1f} degrees")
+                            log(f"[sell] camera reference: stall roof at {_shed_geo['ref_angle']:.1f} degrees"
+                                + (f" (using the saved {TS['camera_ref_deg']} instead)"
+                                   if TS.get("camera_ref_deg") is not None else
+                                   " - if the camera is perfectly lined up right now, put this "
+                                   "number in topdown_sell.camera_ref_deg to use it every run"))
                     if on_front is not None:
                         # zoom in one step at a time until 'Greedy Cey' is readable
                         n, tag = 0, None
@@ -1560,7 +1635,9 @@ def fix_turn(scr):
     """Undo the small sideways turn the camera picks up: right-drag sideways until the stall's
     roof points the same way on screen as before the trip (rocks back in their rows). Learns how
     far to drag from each try, so the exact amount doesn't need to be known."""
-    ref = _shed_geo.get("ref_angle")
+    # a camera angle you lined up by hand and saved in config.json wins over the one measured on
+    # this run's first trip (which is only as straight as the camera was at that moment)
+    ref = TS.get("camera_ref_deg") if TS.get("camera_ref_deg") is not None else _shed_geo.get("ref_angle")
     if ref is None:
         return
     # The tilt leaves the camera turned a little COUNTERclockwise, so the fix is a clockwise turn
@@ -1575,6 +1652,13 @@ def fix_turn(scr):
             log("[sell] can't see the stall to straighten the camera")
             return
         diff = wrap180(ang - ref)
+        if abs(diff) > TS.get("yaw_max_fix_deg", 60):
+            # a sale can leave the camera turned 30-45 degrees, but this far off the 'roof' it
+            # measured is something else (e.g. a column the camera is stuck in, which once read
+            # 114 degrees) - turning would make it worse
+            log(f"[sell] the roof reading is {abs(diff):.0f} degrees off - too far to be real, so "
+                "it's probably not the roof; leaving the camera as it is")
+            return
         if abs(diff) <= TS.get("yaw_tol_deg", 2.5):
             log(f"[sell] camera turned back like before ({diff:+.1f} degrees off)")
             return
@@ -1598,14 +1682,126 @@ def fix_turn(scr):
     log("[sell] camera turn still a little off after a few tries")
 
 
+def stash_full(gray):
+    """The 'stash full' notice - ignored for a few seconds right after a sale (it can still be
+    fading out, and a stash sale is over quickly)."""
+    if time.time() - _prev.get("sold_at", 0) < TS.get("ignore_full_after_sale_s", 6):
+        return False
+    return fm.stash_full(gray)
+
+
 def sell(scr):
-    """Walk to the seller, zoom in until 'Greedy Cey' shows (only then press E - so we never open
-    the potion shop), sell everything, put the camera back. Returns True if it sold."""
-    _prev["selling"] = True  # the walk box doesn't apply: the sell walk steers by the stall itself
+    """Sell everything. With the sell-anywhere gamepass (topdown_sell.method "stash"): from the
+    inventory right where we stand, and only if that fails walk to Greedy Cey. Otherwise walk to
+    the seller, zoom in until 'Greedy Cey' shows (only then press E - so we never open the potion
+    shop), sell everything, put the camera back. Returns True if it sold."""
+    ok = False
+    if TS.get("method", "walk") == "stash":
+        ok = sell_from_stash(scr)
+        if not ok and TS.get("stash_fallback_walk", True):
+            log("[sell] selling from the inventory didn't work - walking to Greedy Cey instead")
+    if not ok and (TS.get("method", "walk") != "stash" or TS.get("stash_fallback_walk", True)):
+        _prev["selling"] = True  # the walk box doesn't apply: the sell walk steers by the stall itself
+        try:
+            ok = _sell(scr)
+        finally:
+            _prev["selling"] = False
+    if ok:
+        _prev["sold_at"] = time.time()
+    return ok
+
+
+def sell_from_stash(scr):
+    """Sell with the sell-anywhere gamepass, the way you do it by hand: T opens the inventory ->
+    the 'Stash' tab (bottom left) makes sure it's on the stash -> SELL -> Select matching -> Sell
+    -> YES -> close the windows with their X. The pickaxe stays out. Returns True if it sold."""
+    SS = TS["stash"]
+    find = {k: fm.template_finder(SS[k]) for k in ("tab", "sell", "select", "sell_button", "yes", "close")}
+    release_all()
+    log("[sell] stash full - selling from the inventory (sell-anywhere gamepass)")
+
+    def seen(name, timeout):
+        """Wait up to timeout for a button; returns where it is (or None)."""
+        end = time.time() + timeout
+        while True:
+            gray, _ = grab(scr)
+            hit = find[name](gray)
+            if hit or time.time() >= end:
+                return hit
+            wait(0.15)
+
+    def click(name, timeout=3.0):
+        hit = seen(name, timeout)
+        if not hit:
+            log(f"[sell] didn't see the inventory's {name} button")
+            return False
+        wait(SS.get("settle_s", 0.4))  # windows slide into place: find it again for its exact spot
+        gray, _ = grab(scr)
+        hit = find[name](gray) or hit
+        log(f"[sell] clicking {name}")
+        real_click(scr, hit["x"], hit["y"])
+        wait(SS.get("after_click_s", 0.8))
+        return True
+
+    ok = False
     try:
-        return _sell(scr)
+        if not seen("tab", 0):  # T toggles the inventory: only press it if it isn't open already
+            fm.press(SS.get("open_key", "t"))
+            wait(SS.get("open_wait_s", 1.0))
+        if not click("tab"):
+            # maybe T closed an inventory that was open on another screen: once more
+            fm.press(SS.get("open_key", "t"))
+            wait(SS.get("open_wait_s", 1.0))
+            if not click("tab"):
+                return False
+        if not (click("sell") and click("select", 4.0) and click("sell_button")):
+            return False
+        for attempt in range(1, 4):  # 'Do you want to sell these items for ...?' -> YES
+            if not click("yes", 4.0 if attempt == 1 else 1.0):
+                break
+            if not seen("yes", 0):
+                ok = True  # the question went away: sold
+                break
+        if not ok:
+            log("[sell] the 'sell these items?' question never went away" if seen("yes", 0)
+                else "[sell] no 'sell these items?' question after clicking Sell")
+        return ok
     finally:
-        _prev["selling"] = False
+        close_inventory(scr, find)
+        log("[sell] sold from the inventory!" if ok else "[sell] selling from the inventory didn't finish")
+
+
+def close_inventory(scr, find):
+    """Close the inventory: T (same key as opening it) - but only while a window is open, as T on
+    nothing would open it again. If the 'sell these items?' question is still up, first click NO
+    on it (it blocks the windows behind it). Anything still open after T: click its X."""
+    SS = TS["stash"]
+    for _ in range(3):
+        gray, _ = grab(scr)
+        if not find["yes"](gray):
+            break
+        no = fm.template_finder(SS["no"])(gray)
+        if not no:
+            break
+        log("[sell] the 'sell these items?' question is still up - clicking NO")
+        real_click(scr, no["x"], no["y"])
+        wait(SS.get("after_click_s", 0.8))
+    gray, _ = grab(scr)
+    if find["close"](gray) or find["tab"](gray):
+        fm.press(SS.get("open_key", "t"))  # T closes the inventory too
+        wait(SS.get("after_click_s", 0.8))
+    for _ in range(4):
+        gray, _ = grab(scr)
+        hit = find["close"](gray)
+        if not hit:
+            break
+        real_click(scr, hit["x"], hit["y"])
+        wait(SS.get("after_click_s", 0.8))
+    gray, _ = grab(scr)
+    if find["tab"](gray):
+        log("[sell] the inventory is still open - pressing T to close it")
+        fm.press(SS.get("open_key", "t"))
+        wait(0.5)
 
 
 def _sell(scr):
@@ -1887,7 +2083,7 @@ def search_near_home(scr, i):
     try:
         while time.time() < end:
             gray, bgr = grab(scr)
-            if fm.stash_full(gray):
+            if stash_full(gray):
                 return
             rocks = scan(bgr)
             P = player_px(bgr.shape)
@@ -1947,19 +2143,54 @@ def anti_idle():
         _prev["last_move"] = time.time()
 
 
-def sell_or_pause(scr):
+def sell_or_reset(scr):
     """Sell; if it fails, walk away from the stall and try again from there (a fresh approach
-    usually works). Only after a few failed tries pause so you can sell by hand."""
+    usually works). If a few tries in a row fail, never stop: reset instead - walk back to the
+    middle of the rock field, wait a little (longer each time it happens again) and go back to
+    mining. The next rock shows 'stash full' again and starts a fresh selling trip."""
     tries = TS.get("sell_retries", 2)
     for attempt in range(tries + 1):
-        if sell(scr):
+        ok = sell(scr)
+        if STATS:
+            STATS.count("sold" if ok else "sell_failed")
+        if ok:
+            _prev["sell_resets"] = 0
+            if STATS:
+                progress()
             return
         if attempt < tries:
             log(f"[sell] the sale failed - walking away from the stall and trying again "
                 f"({attempt + 1}/{tries})")
             walk_away_from_stall(scr)
-    print("[macro] selling didn't work - pausing so you can sell by hand (F6 to resume)")
-    Ctl.running = False
+    n = _prev["sell_resets"] = _prev.get("sell_resets", 0) + 1
+    pause_s = min(TS.get("reset_wait_s", 15) * n, TS.get("reset_wait_max_s", 120))
+    log(f"[sell] {tries + 1} sales failed in a row - resetting: walking back to the rock field, "
+        f"waiting {pause_s:.0f}s, then trying again (reset {n} in a row)")
+    problem("sale_failed", scr, f"{tries + 1} sales failed in a row - resetting and trying again "
+            f"(reset {n} in a row)", priority="urgent" if n >= 3 else "high")
+    if STATS:
+        STATS.count("sell_reset")
+    walk_away_from_stall(scr)
+    walk_home(scr, TS.get("reset_walk_s", 8.0))
+    wait(pause_s)
+
+
+def walk_home(scr, secs):
+    """Walk toward home (the middle of the rock field) for up to secs, stopping once there.
+    Every step goes through the usual safety checks (boss arena, brick floor, walk box)."""
+    end = time.time() + secs
+    try:
+        while time.time() < end:
+            _, bgr = grab(scr)
+            scan(bgr)  # keep track of where we are
+            hp = home_point()
+            hx, hy = hp[0] - WORLD["x"], hp[1] - WORLD["y"]
+            if math.hypot(hx, hy) <= T["home_radius_px"]:
+                break
+            set_keys(set(SECTOR_KEYS[sector_toward(hx, hy)]))
+            wait(0.05)
+    finally:
+        set_keys(set())
 
 
 def walk_away_from_stall(scr):
@@ -1983,46 +2214,416 @@ def walk_away_from_stall(scr):
     wait(0.5)
 
 
+def code_version():
+    """A short fingerprint of the code and settings: it changes whenever any of them change, so
+    runs of different versions can be told apart in runs.csv."""
+    h = hashlib.sha1()
+    for name in ("forge_topdown.py", "forge_macro.py", "config.json"):
+        try:
+            with open(os.path.join(fm.HERE, name), "rb") as f:
+                h.update(f.read().replace(b"\r\n", b"\n"))  # same on Windows and Mac downloads
+        except OSError:
+            pass
+    return h.hexdigest()[:7]
+
+
+class Stats:
+    """What the macro did in one run: rocks mined, sales, and where the time went. Only time
+    spent actually running counts (not paused, not with another window in front). Prints a
+    summary every few minutes, when you pause (F6) and when you quit (F8), and keeps one line
+    per run in runs.csv in this folder, to compare runs and code versions."""
+    FILE = os.path.join(fm.HERE, "runs.csv")
+    COLUMNS = ["started", "label", "version", "mode", "active_min", "total_min", "rocks",
+               "yellow", "grey", "rocks_per_hour", "avg_rock_s", "gave_up", "blocked",
+               "stash_full", "sold", "sell_failed", "sell_reset", "watchdog", "reequip", "rocks_per_sale",
+               "mining_pct", "walking_pct", "searching_pct", "selling_pct"]
+    PARTS = (("mining", "mining"), ("walking", "walking to rocks"), ("searching", "looking around"),
+             ("selling", "selling"))
+
+    def __init__(self, label="", mode="all"):
+        self.label, self.mode, self.version = label, mode, code_version()
+        self.started = None  # set on the first F6
+        self.n = {k: 0 for k in ("yellow", "grey", "gave_up", "blocked", "stash_full",
+                                 "sold", "sell_failed", "sell_reset", "watchdog", "reequip")}
+        self.t = {k: 0.0 for k, _ in self.PARTS}
+        self.rock_s = 0.0  # time spent on the rocks that broke
+        self.next_report = None
+
+    def start(self):
+        if self.started is None:
+            self.started = time.time()
+        self.next_report = time.time() + 60 * T.get("stats_every_min", 10)
+
+    def count(self, what, n=1):
+        self.n[what] += n
+
+    @contextlib.contextmanager
+    def timing(self, part):
+        t0 = time.time()
+        try:
+            yield
+        finally:
+            self.t[part] += time.time() - t0
+
+    def rock(self, yellow, secs):
+        self.count("yellow" if yellow else "grey")
+        self.rock_s += secs
+
+    def numbers(self):
+        active = sum(self.t.values())
+        rocks = self.n["yellow"] + self.n["grey"]
+        row = {"started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(self.started or time.time())),
+               "label": self.label, "version": self.version, "mode": self.mode,
+               "active_min": round(active / 60, 1),
+               "total_min": round((time.time() - self.started) / 60, 1) if self.started else 0.0,
+               "rocks": rocks,
+               "rocks_per_hour": round(rocks / (active / 3600), 1) if active >= 60 else "",
+               "avg_rock_s": round(self.rock_s / rocks, 1) if rocks else "",
+               "rocks_per_sale": round(rocks / self.n["sold"], 1) if self.n["sold"] else ""}
+        row.update(self.n)
+        for k, _ in self.PARTS:
+            row[f"{k}_pct"] = round(100 * self.t[k] / active) if active else 0
+        return row
+
+    def report(self, why=""):
+        r = self.numbers()
+        now = (round(sum(self.t.values()), 1), tuple(self.n.values()))
+        if now[0] <= 0 or now == getattr(self, "_reported", None):
+            return  # nothing has happened since the last summary (e.g. paused, then quit)
+        self._reported = now
+        rate = f" = {r['rocks_per_hour']}/hour" if r["rocks_per_hour"] != "" else ""
+        print(f"[stats] {why}{r['active_min']} min running ({r['total_min']} min since the first F6), "
+              f"version {r['version']}" + (f" '{r['label']}'" if r["label"] else ""))
+        print(f"[stats] {r['rocks']} rocks ({r['yellow']} yellow, {r['grey']} grey){rate}"
+              + (f", {r['avg_rock_s']} s per rock" if r["avg_rock_s"] != "" else "")
+              + f" | gave up on {r['gave_up']}, blocked {r['blocked']}x")
+        print(f"[stats] stash full {r['stash_full']}x, sold {r['sold']}x"
+              + (f" ({r['rocks_per_sale']} rocks per sale)" if r["rocks_per_sale"] != "" else "")
+              + f", failed sales {r['sell_failed']}, resets after failed sales {r['sell_reset']}")
+        if r["watchdog"] or r["reequip"]:
+            print(f"[stats] watchdog resets {r['watchdog']}, pickaxe taken out again {r['reequip']}x")
+        print("[stats] time: " + ", ".join(f"{label} {r[k + '_pct']}%" for k, label in self.PARTS))
+        self.save(r)
+
+    def phone_text(self):
+        r = self.numbers()
+        rate = f", {r['rocks_per_hour']}/hour" if r["rocks_per_hour"] != "" else ""
+        text = (f"{r['active_min']:.0f} min running: {r['rocks']} rocks ({r['yellow']} yellow){rate}. "
+                f"Sold {r['sold']}x")
+        if r["sell_failed"] or r["sell_reset"] or r["watchdog"]:
+            text += (f", failed sales {r['sell_failed']}, sale resets {r['sell_reset']}, "
+                     f"watchdog resets {r['watchdog']}")
+        return text + "."
+
+    def maybe_report(self):
+        if self.next_report is not None and time.time() >= self.next_report:
+            self.next_report = time.time() + 60 * T.get("stats_every_min", 10)
+            self.report()
+
+    def save(self, row):
+        """Write this run's line in runs.csv (replacing its line from the last save)."""
+        try:
+            rows = []
+            if os.path.exists(self.FILE):
+                with open(self.FILE, newline="", encoding="utf-8") as f:
+                    rows = [x for x in csv.DictReader(f)
+                            if not (x.get("started") == row["started"] and x.get("version") == row["version"])]
+            rows.append(row)
+            with open(self.FILE, "w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=self.COLUMNS, extrasaction="ignore")
+                w.writeheader()
+                w.writerows(rows)
+        except OSError as ex:  # e.g. runs.csv open in Excel
+            print(f"[stats] couldn't save runs.csv ({ex}) - will try again at the next summary")
+
+
+STATS = None  # the Stats of this run (only while farming)
+
+
+# --------------------------------------------------------------------------- overnight helpers
+class _Tee:
+    """Writes everything printed both to the terminal and to the run's log file."""
+    def __init__(self, stream, f):
+        self.stream, self.f = stream, f
+
+    def write(self, s):
+        self.stream.write(s)
+        try:
+            self.f.write(s)
+            self.f.flush()
+        except (OSError, ValueError):
+            pass
+
+    def flush(self):
+        self.stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
+def keep_newest(folder, n, dirs=False):
+    """Delete all but the newest n files (or folders) in folder."""
+    try:
+        items = [os.path.join(folder, x) for x in os.listdir(folder)]
+        items = [p for p in items if os.path.isdir(p) == dirs]
+        for p in sorted(items, key=os.path.getmtime)[:-n]:
+            if dirs:
+                import shutil
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                os.remove(p)
+    except OSError:
+        pass
+
+
+def start_log():
+    """Copy everything the macro prints (and any error) into logs/<date time>.txt, so a problem
+    in the night can still be read in the morning. Keeps the last 30 runs."""
+    os.makedirs(LOGS_DIR, exist_ok=True)
+    path = os.path.join(LOGS_DIR, time.strftime("%Y-%m-%d_%H-%M-%S") + ".txt")
+    f = open(path, "a", encoding="utf-8")
+    sys.stdout, sys.stderr = _Tee(sys.stdout, f), _Tee(sys.stderr, f)
+    keep_newest(LOGS_DIR, 30)
+    print(f"[macro] log file: {path}")
+
+
+def problem(what, scr=None, detail="", phone=True, priority="high"):
+    """Something went wrong: save the last screenshots from before it plus one of right now in
+    problems/<date time> <what>/, log it, and send it to your phone (if set up). The same kind of
+    problem is saved at most once a minute. Keeps the last 25 problems."""
+    last = _prev.setdefault("problem_at", {})
+    if time.time() - last.get(what, 0) < 60:
+        return
+    last[what] = time.time()
+    folder = os.path.join(PROBLEMS_DIR, time.strftime("%Y-%m-%d_%H-%M-%S") + " " + what)
+    try:
+        os.makedirs(folder, exist_ok=True)
+        import shutil
+        recent = sorted((p for p in (os.path.join(FRAMES_DIR, x) for x in os.listdir(FRAMES_DIR))
+                         if p.endswith(".jpg")), key=os.path.getmtime)[-T.get("problem_frames", 15):]
+        for i, p in enumerate(recent):
+            shutil.copy2(p, os.path.join(folder, f"before_{i:02d}.jpg"))
+        if scr is not None:
+            _, bgr = grab(scr)
+            cv2.imwrite(os.path.join(folder, "now.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 85])
+        keep_newest(PROBLEMS_DIR, 25, dirs=True)
+    except OSError as ex:
+        log(f"[problem] couldn't save the screenshots: {ex}")
+    log(f"[problem] {what}{' - ' + detail if detail else ''} (screenshots: {folder})")
+    if phone:
+        notify(f"Forge macro: {what.replace('_', ' ')}", detail or what, priority)
+
+
+NOTIFY_FILE = os.path.join(fm.HERE, "notify.json")  # your own phone-message settings (not shared)
+
+
+def notify_cfg():
+    try:
+        with open(NOTIFY_FILE, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def notify(title, msg, priority="default"):
+    """Send a message to your phone with the free ntfy app (set up with --setup-phone). Runs in
+    the background so a slow connection never holds up the macro. Does nothing if not set up."""
+    cfg = notify_cfg()
+    topic = cfg.get("ntfy_topic")
+    if not topic:
+        return
+    url = cfg.get("server", "https://ntfy.sh").rstrip("/") + "/" + topic
+
+    def send():
+        import urllib.request
+        try:
+            req = urllib.request.Request(url, data=msg.encode("utf-8"), method="POST", headers={
+                "Title": title.encode("ascii", "replace").decode(), "Priority": priority,
+                "Tags": "pick" if priority in ("low", "default") else "warning"})
+            urllib.request.urlopen(req, timeout=15).read()
+        except Exception as ex:
+            print(f"[phone] couldn't send the message ({ex})")
+    threading.Thread(target=send, daemon=True).start()
+
+
+def setup_phone():
+    """Make a private ntfy topic for this PC, save it in notify.json and send a test message."""
+    import secrets
+    cfg = notify_cfg()
+    if not cfg.get("ntfy_topic"):
+        cfg = {"ntfy_topic": "forge-macro-" + secrets.token_hex(6), "server": "https://ntfy.sh",
+               "stats_every_min": 60}
+        with open(NOTIFY_FILE, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+    print("Phone messages:")
+    print("  1. Install the free 'ntfy' app on your phone (App Store / Google Play).")
+    print(f"  2. In the app tap + and subscribe to this topic:  {cfg['ntfy_topic']}")
+    print("     (keep the name to yourself - anyone who knows it can read the messages)")
+    print("  3. A test message is on its way now.")
+    notify("Forge macro: test", "Phone messages work. You'll get problems right away and "
+           f"stats every {cfg.get('stats_every_min', 60)} minutes.")
+    time.sleep(3)  # let the message go out before quitting
+
+
+def reequip_pickaxe(why):
+    """Make sure the pickaxe is in hand: select another slot, then the pickaxe's (pressing the
+    pickaxe's key alone would put it AWAY if it's already out)."""
+    M = CFG["mining"]
+    log(f"[mine] {why} - taking the pickaxe out again ({M.get('other_slot_key', '2')} then {M['equip_key']})")
+    fm.press(M.get("other_slot_key", "2"))
+    wait(0.4)
+    fm.press(M["equip_key"])
+    wait(0.4)
+
+
+def check_zoom(scr):
+    """Every few minutes: is our character still the size it was at the start of the run? If not,
+    the camera zoom changed (and finding rocks, distances and the home position all depend on it).
+    The size is only compared, never 'fixed' blindly: a big change is saved as a problem and sent
+    to your phone."""
+    if not SELF_SIZES:
+        return
+    size = float(np.median(SELF_SIZES))
+    if _prev.get("ref_self") is None:
+        if (STATS.n["yellow"] + STATS.n["grey"]) >= 3:  # settled in: take the reference now
+            _prev["ref_self"] = size
+            log(f"[camera] character size {size:.0f}px - checking the zoom against this from now on")
+        return
+    ratio = size / _prev["ref_self"]
+    tol = T.get("zoom_check_tol", 0.3)
+    if 1 / (1 + tol) <= ratio <= 1 + tol:
+        _prev["zoom_off"] = 0
+        return
+    _prev["zoom_off"] = _prev.get("zoom_off", 0) + 1
+    if _prev["zoom_off"] >= 2:  # two checks in a row: not just one odd measurement
+        problem("zoom_changed", scr, f"the character looks {ratio:.2f}x its size at the start - "
+                "the camera zoom changed (zoom back to the normal top-down view)")
+
+
+def recover(scr, why):
+    """The watchdog: no rock mined or sold for a long while, so something is off that the normal
+    checks don't catch. Save what it looked like, then reset everything that can be reset: close a
+    stray potion prompt, camera straight down, pickaxe out, forget skipped rocks, walk back to
+    the middle of the rock field. The camera is NOT turned here: when we're stuck somewhere odd
+    the roof reading is often of something else (it once turned the camera 114 degrees while
+    stuck in a column). The next sale at the stall straightens it."""
+    n = _prev["recoveries"] = _prev.get("recoveries", 0) + 1
+    problem("no_progress", scr, f"{why} - resetting (reset {n} in a row)",
+            priority="urgent" if n >= 3 else "high")
+    STATS.count("watchdog")
+    release_all()
+    close_potion_prompt(scr, look_s=0.5)
+    if TS["tilt_method"] == "drag":
+        right_drag(scr, 0, int(TS["tilt_drag_px"]))  # tilt stops at its limit: straight down
+    wait(0.5)
+    reequip_pickaxe("watchdog reset")
+    MINED.clear()
+    _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
+    walk_home(scr, T.get("watchdog_walk_s", 10.0))
+    _prev["progress_at"] = sum(STATS.t.values())
+
+
+def progress():
+    """A rock was mined or a sale went through: the run is doing what it should."""
+    _prev["progress_at"] = sum(STATS.t.values())
+    _prev["recoveries"] = 0
+
+
 def farm_loop(scr):
     wanders = 0
     was_running = False
     while not Ctl.quit:
         if not Ctl.running or time.time() < Ctl.resume_at:
+            if was_running and not Ctl.running:
+                STATS.report("paused - ")
             was_running = was_running and Ctl.running
             time.sleep(0.1)
             continue
         if not was_running:
             reset_home()  # home = where you were standing when you pressed F6
             was_running = True
+            first = STATS.started is None
+            STATS.start()
+            progress()  # the watchdog counts from here
+            if first:
+                notify("Forge macro: started", f"Mining ({STATS.mode}), version {STATS.version}.", "low")
         if not fm.roblox_in_front():
             release_all()  # another window is in front: let go of everything and wait
+            away = _prev.setdefault("away_since", time.time())
+            if time.time() - away > T.get("away_warn_s", 120) and not _prev.get("away_told"):
+                _prev["away_told"] = True
+                problem("roblox_not_in_front", None, "another window has been in front of Roblox "
+                        f"for {T.get('away_warn_s', 120) // 60} minutes - the macro is waiting")
             time.sleep(0.3)
             continue
+        if _prev.pop("away_told", False):
+            notify("Forge macro: back", "Roblox is in front again - mining on.", "default")
+        _prev.pop("away_since", None)
         anti_idle()
+        STATS.maybe_report()
+        phone = _prev.setdefault("phone_cfg", notify_cfg())  # read once per run
+        phone_every = phone.get("stats_every_min", 60) if phone.get("ntfy_topic") else 0
+        if phone_every and time.time() - _prev.setdefault("phone_stats_at", time.time()) > 60 * phone_every:
+            _prev["phone_stats_at"] = time.time()
+            notify("Forge macro: stats", STATS.phone_text(), "low")
         try:
+            # the watchdog: nothing mined or sold for a long while (only running time counts)
+            stalled = sum(STATS.t.values()) - _prev.get("progress_at", 0)
+            if stalled > 60 * T.get("watchdog_min", 10):
+                recover(scr, f"nothing mined or sold for {stalled / 60:.0f} minutes")
+            if time.time() - _prev.get("zoom_check", 0) > 60 * T.get("camera_check_min", 5):
+                _prev["zoom_check"] = time.time()
+                check_zoom(scr)
             # now and then while mining: a potion's purchase prompt left open? click No
             if time.time() - _prev.get("potion_check", 0) > TS.get("potion_prompt", {}).get("check_every_s", 10):
                 _prev["potion_check"] = time.time()
                 close_potion_prompt(scr, look_s=0)
-            status, target = approach(scr)
+            with STATS.timing("walking"):
+                status, target = approach(scr)
             if status == "full":
-                sell_or_pause(scr)
+                STATS.count("stash_full")
+                with STATS.timing("selling"):
+                    sell_or_reset(scr)
             elif status == "none":
-                search_near_home(scr, wanders)
+                with STATS.timing("searching"):
+                    search_near_home(scr, wanders)
                 wanders += 1
             elif status in ("lost", "stuck"):
-                pass  # a blocked rock is already skipped; just pick the next one
+                if status == "stuck":
+                    STATS.count("blocked")
+                # a blocked rock is already skipped; just pick the next one
             elif status == "arrived":
-                result = mine(scr, target)
+                t0 = time.time()
+                with STATS.timing("mining"):
+                    result = mine(scr, target)
                 print(f"[macro] rock: {result}")
+                if result == "mined":
+                    STATS.rock(target[4], time.time() - t0)
+                    progress()
+                    _prev["gave_up_row"] = 0
+                elif result == "gave_up":
+                    STATS.count("gave_up")
+                    _prev["gave_up_row"] = _prev.get("gave_up_row", 0) + 1
+                    if _prev["gave_up_row"] >= 2:
+                        # two rocks in a row that wouldn't break: maybe the pickaxe isn't in hand
+                        problem("rocks_wont_break", scr, "2 rocks in a row didn't break - "
+                                "making sure the pickaxe is out", priority="default")
+                        reequip_pickaxe("2 rocks in a row didn't break")
+                        STATS.count("reequip")
+                        _prev["gave_up_row"] = 0
                 if result == "mined" and _prev.get("home_unsure"):
                     reset_home()  # a real rock: we're on the rock field - home is here now
                 if result == "full":
-                    sell_or_pause(scr)
+                    STATS.count("stash_full")
+                    with STATS.timing("selling"):
+                        sell_or_reset(scr)
         except Paused:
             pass
         except fm.pydirectinput.FailSafeException:
             print("[macro] emergency stop (mouse in the top-left corner) - quitting")
+            notify("Forge macro: stopped", "Emergency stop: the mouse went to the top-left corner "
+                   "(you, or a Windows security prompt). The macro has quit.", "urgent")
+            _prev["failsafe"] = True
             Ctl.quit = True
         finally:
             release_all()
@@ -2053,6 +2654,9 @@ def test_loop(scr):
 
 
 def main():
+    if "--setup-phone" in sys.argv:
+        setup_phone()
+        return
     scr = fm.Screen()
     fm.bind_key(CFG["hotkeys"]["quit"], fm.quit_macro)
     if "--test" in sys.argv:
@@ -2078,19 +2682,46 @@ def main():
     if "--break-from-wav" in sys.argv:  # rebuild break_profile.npz from the last recording
         make_break_profile(fm.load_wav(os.path.join(fm.HERE, "learn_break.wav")))
         return
+    start_log()
     fm.bind_key(CFG["hotkeys"]["toggle"], fm.toggle)
     print("[macro] TOP-DOWN mode: camera zoomed out looking straight down, shift lock OFF.")
     print(f"[macro] press {CFG['hotkeys']['toggle'].upper()} to start/pause, "
           f"{CFG['hotkeys']['quit'].upper()} to quit")
     print(f"[macro] debug screenshots (last 40) go to {FRAMES_DIR}")
-    global BREAK_LISTENER
+    if "--moon-only" in sys.argv:
+        T["mine"] = "moon_only"
+    if T.get("mine", "all") == "moon_only":
+        print("[macro] MOON ONLY: mining only the grey Moon rocks - yellow Eclipse rocks are left for you")
+    else:
+        print("[macro] mining all rocks, yellow Eclipse rocks first")
+    global BREAK_LISTENER, STATS
+    label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv[:-1] else ""
+    STATS = Stats(label, T.get("mine", "all"))
+    print(f"[macro] code version {STATS.version} - stats every {T.get('stats_every_min', 10)} min "
+          f"and when you pause or quit, saved in runs.csv")
+    print(f"[macro] screenshots of any problems go to {PROBLEMS_DIR}")
+    print("[macro] phone messages: " + ("on" if notify_cfg().get("ntfy_topic")
+                                        else "off (python forge_topdown.py --setup-phone to turn them on)"))
     BREAK_LISTENER = start_break_listener()
     keep_awake(True)
     try:
         farm_loop(scr)
+        if STATS.started is not None and not _prev.get("failsafe"):
+            notify("Forge macro: stopped", "Quit with F8. " + STATS.phone_text(), "default")
+    except Exception as ex:
+        import traceback
+        traceback.print_exc()  # into the log file too
+        try:
+            problem("crashed", scr, f"the macro stopped with an error: {type(ex).__name__}: {ex}",
+                    priority="urgent")
+            time.sleep(3)  # let the phone message go out
+        except Exception:
+            pass  # reporting must never hide the real error
+        raise
     finally:
         release_all()
         keep_awake(False)
+        STATS.report("final - ")
 
 
 def keep_awake(on):

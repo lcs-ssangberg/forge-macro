@@ -7,9 +7,21 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+Nothing yet.
+
+## 2026-12-05, evening (main)
+
+**Instructions**
+- **New example picture** (`example_view.jpg`): the character in the middle of the rock field, with the camera turned the way the macro expects.
+- **Hide all armour pieces** is added to the in-game settings.
+- **`Update dev.bat`** gets the newest dev version, the same as `python update.py dev`. `Update.bat` still gets main.
+- The README explains installing Python and fixing PATH step by step. It also lists the in-game settings to use (Golems: Hide All, Show My Race Look: Off, Field of View: max, Dungeon Guides: Off, potato graphics, yin-yang pickaxe, a dark avatar), with screenshots.
+
 **Overnight runs**
 - **Never stops by itself.** If 3 sales in a row fail, it no longer pauses for you to sell by hand. It walks back to the rock field, waits (15 s more each time, up to 2 minutes) and tries again.
-- **Watchdog.** If nothing is mined or sold for 10 minutes, it resets. It points the camera straight down and turns it back, takes the pickaxe out and walks back to the middle of the field.
+- **Watchdog.** If nothing is mined or sold for 10 minutes, it resets. It points the camera straight down, takes the pickaxe out and walks back to the middle of the field. It no longer turns the camera sideways: stuck in a column, it once read the column as the stall's roof and turned the camera 114°.
+- **Walking into a wall.** If it holds a direction for 4 seconds without moving (pushing into a wall or a column), it steps back, then to the side, and carries on. It tries the same side twice (the second time further) before trying the other side, so it doesn't walk back and forth in front of the obstacle.
+- **Camera turn limit.** If the stall's roof seems more than 60° off, it leaves the camera alone, because a reading that far off is wrong. A sale can really leave the camera turned 30–45°, and that still gets fixed.
 - **Pickaxe check.** If 2 rocks in a row don't break, it presses 2 and then 1, so the pickaxe is in your hand.
 - **Zoom check.** Every 5 minutes it checks that your character is still the same size on screen, and tells you if the zoom changed.
 - **Log files and problem screenshots.** Each run is written to a log file. When something goes wrong, it saves the screenshots from just before it.
@@ -20,17 +32,15 @@ What changed in each version, newest first. To get the newest version, double-cl
 - A summary every 10 minutes and when you pause or quit: rocks per hour, seconds per rock, sales and where the time goes.
 - One line per run in `runs.csv`, to compare runs and versions. `--label "name"` gives a run a name.
 
+**Screen**
+- **Works in a maximized window, not just full screen.** The macro only looks at the Roblox window's game area. (Not in a smaller window: the game's buttons don't shrink with it, so the sale buttons aren't found.) Before, a game that didn't fill the whole screen put the character in a different spot than the macro expected: it took its own character for a rock and walked off toward the boss arena. When it starts, it prints the size of the window it's watching.
+
 **Mining**
 - **Moon-only mode** (`Start moon-only.bat` or `--moon-only`) mines only the grey Moon rocks and leaves every yellow Eclipse rock for you.
 
 **Selling**
+- **Ore pop-ups aren't the stall any more.** Picking up a rare ore (Iavertite) shows a red-pink pop-up in the bottom-left corner, and the macro once took it for the stall's pink roof. That moved "home" next to the boss arena, and it walked toward the arena to get "home". The bottom-left corner is now left out when looking for the stall.
 - **Sell-anywhere gamepass** (`"method": "stash"` in `config.json`, *not tested in the game yet*): sells from the inventory where it stands, using T, the Stash tab, SELL, Select matching, Sell, YES and T again. If that fails, it walks to Greedy Cey.
-
-## 2026-12-05, later (main)
-
-- **Better instructions:** the README explains installing Python and fixing PATH step by step, with fixes for the usual errors. It lists the in-game settings to use (Golems: Hide All, Show My Race Look: Off, Field of View: max, Dungeon Guides: Off, potato graphics, yin-yang pickaxe, a dark avatar), with screenshots.
-- **New example picture** (`example_view.jpg`): the character in the middle of the rock field, with the camera turned the way the macro expects.
-- **Hide all armour pieces** is added to the in-game settings.
 
 ## 2026-12-05 (main)
 

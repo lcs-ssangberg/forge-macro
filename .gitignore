@@ -4,6 +4,11 @@ topdown_debug.png
 topdown_frame.png
 __pycache__/
 
+# each person's own stats (one line per run), phone-message settings and update backups
+runs.csv
+notify.json
+backups/
+
 # made on each PC by --learn-break (depends on that PC's sound)
 break_profile.npz
 learn_break.wav
@@ -13,6 +18,3 @@ sound_profile.npz
 # the share zip and the old third-person mode
 *.zip
 old third-person/
-
-# files the updater replaced
-backups/
