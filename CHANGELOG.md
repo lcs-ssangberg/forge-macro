@@ -7,7 +7,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
-Nothing yet.
+- **Fixed: false "boss arena" alarms under a pillar's overhang.** Walking under an overhang makes the camera jump in close for a moment. The macro already ignores the screen then for rocks and walking, but the arena check still read it, and the blown-up glints passed for the arena ("boss arena only 73px away - backing off" in the middle of the field). While the camera is jumped in, the arena and brick-floor checks now keep what they saw just before. Checked on 309 saved screenshots: the same frames count as a jump as before.
 
 ## 2026-12-06, third update (main)
 

@@ -1007,9 +1007,15 @@ def check_danger(bgr):
     H0, W0 = bgr.shape[:2]
     s = 1000 / W0  # a quarter-ish resolution is plenty for a big floor
     f = cv2.resize(bgr, (1000, int(round(H0 * s))), interpolation=cv2.INTER_AREA)
-    check_brick(f, s)
     H, W = f.shape[:2]
     hsv = cv2.cvtColor(f, cv2.COLOR_BGR2HSV)
+    # the camera jumped in close (under a pillar's overhang): everything on screen looks several
+    # times bigger, and glints passed for the arena ('73px away' while mining, 2026-12-06). Keep
+    # the readings from before the jump until the view is back (the same test scan() uses)
+    mid = hsv[int(0.12 * H):int(0.85 * H), int(0.08 * W):int(0.92 * W), 1]
+    if float(np.median(mid)) > T.get("closeup_sat", 150):
+        return
+    check_brick(f, s)
     teal = ((hsv[..., 0] >= 78) & (hsv[..., 0] <= 105) & (hsv[..., 1] > 35)
             & (hsv[..., 2] > 110)).astype(np.uint8)
     teal[int(T["hud_bottom"] * H):] = 0  # the item bar has teal icons
