@@ -1066,7 +1066,8 @@ def popup_rows(crop):
 
 def popup_colours(crop):
     """The colour of each row's item name = its rarity: Eclipse Stone gold (hue ~18), Uncommon
-    green (~57), Rare blue (~104), Divine purple (~134, Fireatackkite), Mythic red (Invertite)."""
+    green (~57), Rare blue (~104), Divine purple (~134, Aidaite and Fireatackkite), pink (~150,
+    Ewalkerite - from the game's pity panel), red (Invertite and Merfarukite)."""
     h, w = crop.shape[:2]
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
     out = []
@@ -1078,7 +1079,7 @@ def popup_colours(crop):
             continue
         hue = float(np.median(band[m, 0]))
         out.append("red" if hue < 10 or hue >= 162 else "gold" if hue < 35 else "green" if hue < 85
-                   else "blue" if hue < 118 else "purple")
+                   else "blue" if hue < 118 else "purple" if hue < 142 else "pink")
     return out
 
 
@@ -1086,26 +1087,34 @@ def hunt_verdict():
     """A rock the hunt finished for its violet: was it worth it? Judged from the pop-up's colours,
     logged, and added to ore_shots/hunt_results.csv - the record of right and wrong calls."""
     px = _ore.pop("kept_px", None)
-    if px is None:
-        return
     cols = _ore.get("popup_colours")
+    if px is None:
+        if cols and "gold" in cols and "pink" in cols:
+            # not kept for violet (finished anyway, e.g. it broke before the hunt decided): still news
+            log("[hunt] a pink (Ewalkerite) ore came out of this rock!")
+            if T.get("notify_kept", True):
+                notify("Forge macro: Ewalkerite!", "A pink (Ewalkerite) ore came out of a yellow rock.", "default")
+        return
     if not cols or "gold" not in cols:
         verdict = "unknown"
         text = "couldn't read the pop-up" if not cols else "the pop-up only had rows left from before"
-    elif "purple" in cols or "red" in cols:
+    elif "pink" in cols or "purple" in cols or "red" in cols:
         verdict = "right"
-        text = ("a purple (Divine) ore" if "purple" in cols else "a red (Mythic) ore") + " came out - right call"
+        text = ("a pink (Ewalkerite) ore" if "pink" in cols else "a purple (Divine) ore" if "purple" in cols
+                else "a red ore (Invertite or Merfarukite)") + " came out - right call"
     elif all(c == "gold" for c in cols):
         verdict = "wrong"
         text = "only Eclipse Stone came out - finished it for nothing"
     else:
         verdict = "check"
-        text = f"got {', '.join(c for c in cols if c != 'gold')} items, nothing purple or red - check the picture"
+        text = f"got {', '.join(c for c in cols if c != 'gold')} items, nothing pink, purple or red - check the picture"
     log(f"[hunt] check: kept for violet ({px}px) - pop-up {'/'.join(cols or ['-'])}: {text}")
     if T.get("notify_kept", True):
         # a phone message for every finished rock (only a few an hour): what came out
-        notify("Forge macro: " + {"right": "rare ore!", "wrong": "finished a rock for nothing",
-                                  "check": "finished a rock", "unknown": "finished a rock"}[verdict],
+        title = {"right": "Ewalkerite!" if cols and "pink" in cols else "rare ore!",
+                 "wrong": "finished a rock for nothing", "check": "finished a rock",
+                 "unknown": "finished a rock"}[verdict]
+        notify("Forge macro: " + title,
                f"Kept a yellow rock for its violet ({px}px): {text}.", "default" if verdict == "right" else "low")
     try:
         f = os.path.join(ORE_DIR, "hunt_results.csv")
