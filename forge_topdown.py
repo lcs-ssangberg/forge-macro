@@ -4025,6 +4025,7 @@ def main():
         set_sell_spots(scr)
         return
     if "--test-sell" in sys.argv:  # one selling trip from where you stand, then stop
+        start_log()  # (a tester's test sells left problem screenshots but no log to go with them)
         print("[sell] test: click into Roblox (top-down camera, near the rock area)...")
         if fm.wait_for_roblox(30):
             Ctl.running = True

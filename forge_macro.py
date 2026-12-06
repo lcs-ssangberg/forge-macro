@@ -217,6 +217,7 @@ class Screen:
         self.told = True
         if resized:  # the game draws its menus to fit the window
             MENU["sizes"] = _menu_sizes(self.w, self.h)
+            MENU["ref"] = _is_ref_screen(self.w, self.h)
 
     def grab_color(self):
         self.update_area()
@@ -338,7 +339,20 @@ def _menu_sizes(w, h):
     return sizes
 
 
-MENU = {"sizes": _menu_sizes(*_screen_size())}  # menu size compared with the pictures
+def _is_ref_screen(w, h):
+    """Is this the screen size the pictures were taken on? There, menus match at their own size."""
+    return abs(w / MADE_ON_SCREEN[0] - 1) <= 0.03 and abs(h / MADE_ON_SCREEN[1] - 1) <= 0.03
+
+
+MENU = {"sizes": _menu_sizes(*_screen_size()), "ref": _is_ref_screen(*_screen_size())}  # menu size vs the pictures
+# On another screen, when a menu button isn't found at the menus' size, try this wide range too:
+# the game doesn't shrink every button alike. On a tester's 1920x991 window the Stash tab showed
+# at 0.75x the picture, SELL at 0.81x and the X at 0.63x. Once the tab had set the size, SELL
+# was just outside every size tried, and selling never got past it.
+# (it needs a surer match: on their mining frames, with no menu open, the Sell button's picture
+# scored 0.78 at 0.42x; the real buttons scored 0.87-0.96)
+WIDE_MENU_SCALES = [round(0.45 * 1.03 ** i, 3) for i in range(38)]  # 0.45 - 1.35, 3% apart
+WIDE_MENU_MIN_SCORE = 0.82
 
 
 def match(gray, templates, region, threshold, scales, report=None, ds=None, bright=None,
@@ -405,6 +419,11 @@ def match(gray, templates, region, threshold, scales, report=None, ds=None, brig
                 print(f"[screen] the game's menus are {size:.2f}x the size of the pictures "
                       f"on this screen - using that size from now on")
             return c
+    if menu and not MENU.get("ref", True) and not return_all:
+        # another screen and nothing at the menus' size: once more over a wide range of sizes
+        # (not changing the size kept for the other menus)
+        return match(gray, templates, region, max(threshold, WIDE_MENU_MIN_SCORE), WIDE_MENU_SCALES, report, ds, bright,
+                     accept, peaks, return_all, menu=False)
     return None
 
 
