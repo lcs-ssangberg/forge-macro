@@ -2845,11 +2845,61 @@ def recover(scr, why):
     if TS["tilt_method"] == "drag":
         right_drag(scr, 0, int(TS["tilt_drag_px"]))  # tilt stops at its limit: straight down
     wait(0.5)
-    reequip_pickaxe("watchdog reset")
     MINED.clear()
     _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
-    walk_home(scr, T.get("watchdog_walk_s", 10.0))
+    if n >= T.get("respawn_after_resets", 2):
+        # walking home hasn't helped (lost, or wedged somewhere): start again from the spawn
+        respawn_and_run_left(scr)
+    else:
+        reequip_pickaxe("watchdog reset")
+        walk_home(scr, T.get("watchdog_walk_s", 10.0))
     _prev["progress_at"] = sum(STATS.t.values())
+
+
+def respawn_and_run_left(scr):
+    """Last resort: reset the character (Esc, R, Enter). It respawns deep in the previous area (the
+    brick tiles), and from there running straight left reaches the rock field (about 13 s with
+    sprint). The camera doesn't change and a reset costs nothing. Stops at the first rocks - the
+    boss arena is further left, so it never just keeps running. Home is set afresh from there."""
+    log("[reset] the watchdog didn't help - resetting the character (Esc, R, Enter) and running "
+        "left from the spawn to the rock field")
+    release_all()
+    fm.press("esc")
+    wait(T.get("respawn_key_gap_s", 0.7))
+    fm.press("r")
+    wait(T.get("respawn_key_gap_s", 0.7))
+    fm.press("enter")
+    wait(T.get("respawn_wait_s", 7.0))
+    _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
+    start = time.time()
+    seen, why = 0, f"ran {T.get('respawn_run_max_s', 18.0):.0f}s without seeing rocks"
+    try:
+        # held directly, not through set_keys: right after a respawn the remembered position is
+        # meaningless, so the walk-box and brick-floor rules would only get in the way here.
+        # The boss arena is still watched: it's left of the rock field.
+        fm.key_down("shift")
+        fm.key_down("a")
+        while time.time() - start < T.get("respawn_run_max_s", 18.0):
+            _, bgr = grab(scr)
+            rocks = scan(bgr)
+            check_danger(bgr)
+            snapshot(bgr, rocks, None, f"after the reset: running left ({time.time() - start:.0f}s)")
+            if DANGER["dist"] < T["arena_keep_px"] * ZOOM["z"]:
+                why = f"the boss arena came into view after {time.time() - start:.1f}s - stopped"
+                break
+            # rocks in view, twice in a row, once we've had time to leave the brick area
+            seen = seen + 1 if len(rocks) >= T.get("respawn_rocks", 2) else 0
+            if seen >= 2 and time.time() - start >= T.get("respawn_run_min_s", 9.0):
+                why = f"rocks in view after {time.time() - start:.1f}s"
+                break
+            wait(0.1)
+    finally:
+        fm.key_up("a")
+        fm.key_up("shift")
+    log(f"[reset] {why} - the next rock I mine becomes home")
+    reset_home()
+    _prev["home_unsure"] = True
+    reequip_pickaxe("respawned")
 
 
 def progress():
