@@ -102,6 +102,8 @@
     "gone_checks": 3,
     "gone_min_s": 1.0,
     "closeup_sat": 150,
+    "map_log": true,
+    "map_log_every_s": 1.0,
     "closeup_back_frames": 2,
     "closeup_back_s": 0.2,
     "closeup_max_backs": 3,

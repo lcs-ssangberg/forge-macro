@@ -446,6 +446,8 @@ def stall_seen(door, P):
         # sightings in a row agree, it's real drift: re-sync to them (else drift past the
         # limit could never be fixed again, and we wander off)
         now = time.time()
+        map_log("bigfix", f"{WORLD['x'] - SHED['x']:.0f},{WORLD['y'] - SHED['y']:.0f},"
+                          f"{fx - WORLD['x']:.0f}:{fy - WORLD['y']:.0f}")
         # the error itself (not our position - we keep walking between sightings)
         big = ([b for b in _prev.get("big_fix", []) if now - b[2] < 20]
                + [(fx - WORLD["x"], fy - WORLD["y"], now)])
@@ -462,6 +464,7 @@ def stall_seen(door, P):
                 _prev["big_fix"] = []
         return
     _prev["big_fix"] = []
+    map_log("fix", f"{WORLD['x'] - SHED['x']:.0f},{WORLD['y'] - SHED['y']:.0f},{fx - WORLD['x']:.0f}:{fy - WORLD['y']:.0f}")
     k = T.get("landmark_blend", 0.5)  # smooth it a bit (the door spot jitters a little)
     WORLD["x"] += (fx - WORLD["x"]) * k
     WORLD["y"] += (fy - WORLD["y"]) * k
@@ -478,6 +481,41 @@ def near_stall(r, P):
     wx = WORLD["x"] + (r[0] - P[0]) / ZOOM["z"]
     wy = WORLD["y"] + (r[1] - P[1]) / ZOOM["z"]
     return math.hypot(wx - SHED["x"], wy - SHED["y"]) < T.get("stall_keepout_px", 350)
+
+
+_MAP = {"f": None, "t": 0.0}
+
+
+def map_log(kind, data):
+    """Rock-map data (map_log in config.json): where every rock is seen, relative to the
+    seller's stall (it never moves, unlike 'home', which can be reset), so the fixed spawn spots
+    can be worked out afterwards; plus each stall-based position fix (= how far the tracking had
+    drifted). One CSV per run in rock_map/. Never stops the mining."""
+    if not T.get("map_log", True) or _MAP["f"] is False:
+        return
+    try:
+        if _MAP["f"] is None:
+            d = os.path.join(DATA_DIR, "rock_map")
+            os.makedirs(d, exist_ok=True)
+            _MAP["f"] = open(os.path.join(d, time.strftime("%Y-%m-%d_%H-%M-%S") + ".csv"), "a",
+                             encoding="utf-8", newline="\n")
+            _MAP["f"].write("time,kind,x,y,data\n")
+        _MAP["f"].write(f"{time.time():.2f},{kind},{data}\n")
+        _MAP["f"].flush()
+    except Exception as ex:  # (a full disk etc.) - stop logging the map, keep mining
+        _MAP["f"] = False
+        log(f"[map] couldn't write the rock-map file: {ex} - not logging it any more")
+
+
+def map_log_rocks(rocks, P):
+    """About once a second: our place and every rock in view, in normal-zoom px from the stall."""
+    if SHED["x"] is None or ZOOM["z"] != 1.0 or time.time() - _MAP["t"] < T.get("map_log_every_s", 1.0):
+        return
+    _MAP["t"] = time.time()
+    me = (WORLD["x"] - SHED["x"], WORLD["y"] - SHED["y"])
+    rs = ";".join(f"{me[0] + r[0] - P[0]:.0f}:{me[1] + r[1] - P[1]:.0f}:{r[2]:.0f}:{int(bool(r[4]))}"
+                  for r in rocks)
+    map_log("rocks", f"{me[0]:.0f},{me[1]:.0f},{rs}")
 
 
 def camera_closeup(small_bgr):
@@ -540,6 +578,7 @@ def scan(bgr):
             _prev["rocks"] = rocks
             now = time.time()
             MINED[:] = [m for m in MINED if m[2] > now]
+            map_log_rocks(rocks, player_px(bgr.shape))
             return [r for r in rocks if not hidden(r)]
     # 2nd choice: match rocks between frames
     if prev:
@@ -565,6 +604,7 @@ def scan(bgr):
     _prev["rocks"] = rocks
     now = time.time()
     MINED[:] = [m for m in MINED if m[2] > now]
+    map_log_rocks(rocks, player_px(bgr.shape))
     return [r for r in rocks if not hidden(r)]
 
 
