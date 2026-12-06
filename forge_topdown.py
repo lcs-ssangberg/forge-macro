@@ -12,6 +12,7 @@ gone -> next rock. No sound needed (from this high up the game's sounds are too 
     python forge_topdown.py          run (F6 start/pause, F8 quit); saves debug screenshots to
                                      %LOCALAPPDATA%\\ForgeMacro\\td_frames
     python forge_topdown.py --moon-only   mine only the grey Moon rocks (leave yellow ones alone)
+    python forge_topdown.py --record-ores save close-ups of each yellow rock while it's mined
     python forge_topdown.py --test   show what it detects (writes topdown_debug.png), no inputs
     python forge_topdown.py --learn-break   learn the 'rock broke' sound (mine one rock by hand)
     python forge_topdown.py --label "note"  name this run in runs.csv (the stats of each run)
@@ -862,6 +863,56 @@ def snapshot(bgr, rocks, target, note):
     _snap["i"] += 1
 
 
+# --- ore recording (--record-ores): close-ups of each yellow rock while it's mined, so the
+# half-health model change and what the ores look like from above can be measured. One folder
+# per rock in ore_shots/, pictures named by seconds since mining started. Keeps the last 80 rocks.
+ORE_DIR = os.path.join(DATA_DIR, "ore_shots")
+_ore = {"dir": None, "t": 0.0, "n": 0}
+
+
+def ore_record(bgr, target, start):
+    """While mining: save a close-up of the yellow rock we're mining (about 2.5 a second)."""
+    if not T.get("ore_record") or not target or not target[4]:
+        return
+    _ore["last"] = bgr
+    now = time.time()
+    if now - _ore["t"] < T.get("ore_record_every_s", 0.4):
+        return
+    _ore["t"] = now
+    if _ore["dir"] is None:
+        _ore["dir"] = os.path.join(ORE_DIR, time.strftime("%Y-%m-%d_%H-%M-%S"))
+        os.makedirs(_ore["dir"], exist_ok=True)
+        _ore["n"] = 0
+        cv2.imwrite(os.path.join(_ore["dir"], "full_start.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        try:  # keep the last 80 rocks
+            old = sorted(d for d in os.listdir(ORE_DIR) if os.path.isdir(os.path.join(ORE_DIR, d)))
+            for d in old[:-80]:
+                import shutil
+                shutil.rmtree(os.path.join(ORE_DIR, d), ignore_errors=True)
+        except OSError:
+            pass
+    # a square around the rock, big enough for its name tag and health bar beside it
+    H, W = bgr.shape[:2]
+    half = int(max(T.get("ore_crop_px", 170) * W / REF_W, 3 * rock_radius(target)))
+    x, y = int(target[0]), int(target[1])
+    crop = bgr[max(0, y - half):y + half, max(0, x - half):x + half]
+    if crop.size:
+        cv2.imwrite(os.path.join(_ore["dir"], f"{now - start:05.1f}s.jpg"), crop,
+                    [cv2.IMWRITE_JPEG_QUALITY, 95])
+        _ore["n"] += 1
+
+
+def ore_record_done(bgr, result):
+    """Mining this rock ended: one last full screenshot, and a line in the log."""
+    if _ore["dir"] is None:
+        return
+    bgr = _ore.pop("last", None) if bgr is None else bgr
+    if bgr is not None:
+        cv2.imwrite(os.path.join(_ore["dir"], f"full_end_{result}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    log(f"[ore] saved {_ore['n']} close-ups of this yellow rock in {_ore['dir']}")
+    _ore["dir"] = None
+
+
 # --------------------------------------------------------------------------- behaviours
 def approach(scr):
     """Walk (sprinting while far) to the nearest yellow Eclipse rock, or else the nearest grey
@@ -1011,6 +1062,16 @@ def press_into(scr, target):
 
 
 def mine(scr, target):
+    """Mine the rock (see _mine); with --record-ores, also closes this rock's close-up folder."""
+    result = "stopped"
+    try:
+        result = _mine(scr, target)
+        return result
+    finally:
+        ore_record_done(None, result)
+
+
+def _mine(scr, target):
     """Hold left click and keep walking into the rock (so we face it and stay in reach) until
     it's gone from around the character. Returns mined / full / gave_up."""
     M = CFG["mining"]
@@ -1048,6 +1109,7 @@ def mine(scr, target):
                 gone, gone_since = 0, None
                 # the rock we're mining = the nearby one closest to where it was
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+                ore_record(bgr, target, start)
                 # its normal size = median while standing next to it during the first moments
                 if baseline is None:
                     if not first_step and gap(target, P) <= T["touch_px"]:
@@ -2694,6 +2756,10 @@ def main():
         print("[macro] MOON ONLY: mining only the grey Moon rocks - yellow Eclipse rocks are left for you")
     else:
         print("[macro] mining all rocks, yellow Eclipse rocks first")
+    if "--record-ores" in sys.argv:
+        T["ore_record"] = True
+    if T.get("ore_record"):
+        print(f"[macro] RECORDING ORES: close-ups of every yellow rock while it's mined go to {ORE_DIR}")
     global BREAK_LISTENER, STATS
     label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv[:-1] else ""
     STATS = Stats(label, T.get("mine", "all"))

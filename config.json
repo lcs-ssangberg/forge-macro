@@ -14,6 +14,7 @@
     "wall_move_px": 60,
     "wall_back_s": 0.6,
     "wall_side_s": 1.0,
+    "ore_record": false,
     "camera_check_min": 5,
     "zoom_check_tol": 0.3,
     "away_warn_s": 120,
