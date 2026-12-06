@@ -161,7 +161,7 @@
       "sell":        { "templates": "templates/stash/2_sell*.png", "region": [0.2, 0.0, 0.7, 0.5],
                        "threshold": 0.75, "scales": [0.85, 0.92, 1.0, 1.08, 1.16] },
       "select":      { "templates": "templates/sell/2_select_all*.png", "region": [0.15, 0.45, 0.75, 1.0],
-                       "threshold": 0.75, "scales": [0.92, 1.0, 1.08] },
+                       "threshold": 0.75, "scales": [0.92, 0.96, 1.0, 1.04, 1.08, 1.12] },
       "sell_button": { "templates": "templates/sell/3_sell_button*.png", "region": [0.5, 0.45, 0.95, 1.0],
                        "threshold": 0.75, "scales": [0.92, 1.0, 1.08] },
       "yes":         { "templates": "templates/stash/3_yes*.png", "region": [0.25, 0.2, 0.75, 0.8],
