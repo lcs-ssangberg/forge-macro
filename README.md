@@ -24,7 +24,14 @@ It should end with `Successfully installed ...`.
 
 **4. Set up the game** as in [Game setup](#game-setup) below. Takes a couple of minutes, and you only do it once.
 
-**5. Go.** Double-click **`Start.bat`**, click into Roblox, and press **F6**.
+**5. Go.** Double-click **`launcher.pyw`** (or `Forge Macro launcher.bat`). In the window, pick a mode, press **Start**, then **Run / Pause**: Roblox comes to the front and the macro starts 2 s later. Or, without the window: double-click **`Start.bat`**, click into Roblox, and press **F6**.
+
+The launcher window also has:
+- **Tools:** Test selling (one trip, with the gamepass if you use it), Test selling at Greedy Cey (walks there even with the gamepass), Test what it sees, Teach the break sound, Set up phone messages.
+- **Export logs:** one zip on your Desktop with everything needed to look into a problem. Send it to whoever is helping you.
+- **Update** and **Update to the test version**, and **Make a desktop shortcut**.
+- **Settings:** selling with the gamepass or walking, the ore hunt's Ewalkerite close-ups and phone messages, the rock-spot map, sprinting, how often stats are printed, and the F6/F8 keys. Saved into `config.json`, everything else in it stays as it is.
+- What the macro prints, live.
 
 | Key | What it does |
 |---|---|
@@ -85,6 +92,8 @@ Each `.bat` file just runs a command, so you can also type the command in PowerS
 | `Start recording ores.bat` | Mines as usual and saves close-ups of every yellow rock | `python forge_topdown.py --record-ores` |
 | `Test what it sees.bat` | Shows what it detects, presses nothing | `python forge_topdown.py --test` |
 | `Test selling.bat` | Does one selling trip, then stops | `python forge_topdown.py --test-sell` |
+| | One selling trip walking to Greedy Cey, even with the gamepass | `python forge_topdown.py --test-sell --walk` |
+| `Collect logs.bat` | The zip of logs to send when something's wrong | `python collect_logs.py` |
 | `Set up phone messages.bat` | Phone messages, see below | `python forge_topdown.py --setup-phone` |
 | `Update.bat` | Gets the newest version | `python update.py` |
 
@@ -220,6 +229,7 @@ Most settings don't need changing. Useful ones:
 | `example_view.jpg` | What your screen should look like. |
 | `docs/` | Pictures for this page. |
 | `update.py` | The updater behind `Update.bat`. |
+| `launcher.pyw` | The launcher window (`Forge Macro launcher.bat` opens it too). |
 | `notify.json` | Your phone-message settings (private, not shared). |
 | `runs.csv` | Your stats, one line per run. |
 | `backups/` | Files the updater replaced. |

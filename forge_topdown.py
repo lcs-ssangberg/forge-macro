@@ -3998,6 +3998,23 @@ def survey_map(scr):
     rock_map.build(os.path.join(DATA_DIR, "rock_map"), log=log)
 
 
+def listen_to_launcher():
+    """Started from the launcher window: its Pause and Stop buttons send 'toggle' / 'quit' lines
+    here (the same as pressing F6 / F8, which keep working too)."""
+    import threading
+
+    def read():
+        for line in sys.stdin:
+            cmd = line.strip().lower()
+            if cmd == "toggle":
+                fm.toggle()
+            elif cmd == "quit":
+                fm.quit_macro()
+        fm.quit_macro()  # the launcher closed: stop too, never run on unwatched
+
+    threading.Thread(target=read, daemon=True).start()
+
+
 def near_stall_screen(door, P):
     """Standing right at the stall (its roof hides the field): no use for the survey."""
     return math.hypot(door[0] - P[0], door[1] - P[1]) < 150
@@ -4010,6 +4027,8 @@ def main():
     if "--build-map" in sys.argv:  # rock_spots.json from the rocks logged while mining
         rock_map.build(os.path.join(DATA_DIR, "rock_map"), log=print)
         return
+    if "--launcher" in sys.argv:
+        listen_to_launcher()
     scr = fm.Screen()
     if "--survey-map" in sys.argv:
         survey_map(scr)
@@ -4026,6 +4045,9 @@ def main():
         return
     if "--test-sell" in sys.argv:  # one selling trip from where you stand, then stop
         start_log()  # (a tester's test sells left problem screenshots but no log to go with them)
+        if "--walk" in sys.argv:  # walk to Greedy Cey even with the gamepass (to test that walk)
+            TS["method"] = "walk"
+            print("[sell] test: walking to Greedy Cey (not using the gamepass)")
         print("[sell] test: click into Roblox (top-down camera, near the rock area)...")
         if fm.wait_for_roblox(30):
             Ctl.running = True
@@ -4046,6 +4068,8 @@ def main():
     print(f"[macro] press {CFG['hotkeys']['toggle'].upper()} to start/pause, "
           f"{CFG['hotkeys']['quit'].upper()} to quit")
     print(f"[macro] debug screenshots (last 40) go to {FRAMES_DIR}")
+    if "--all" in sys.argv:  # (the launcher's "Mine everything", whatever config.json says)
+        T["mine"] = "all"
     if "--moon-only" in sys.argv:
         T["mine"] = "moon_only"
     if T.get("mine", "all") == "moon_only":
