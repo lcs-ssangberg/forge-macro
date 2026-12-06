@@ -881,9 +881,12 @@ ORE_DIR = os.path.join(DATA_DIR, "ore_shots")
 _ore = {"dir": None, "t": 0.0, "n": 0}
 
 
-def ore_record(bgr, target, start):
-    """While mining: save a close-up of the yellow rock we're mining (about 2.5 a second)."""
-    if not (T.get("ore_record") or _ore.get("force")) or not target or not target[4]:
+def ore_record(bgr, target, start, yellow=None):
+    """While mining: save a close-up of the yellow rock we're mining (about 2.5 a second).
+    yellow: was the rock yellow when we walked up to it (a grey rock can look yellow for a moment
+    while it's hit - the sparks are yellow)."""
+    yellow = target[4] if yellow is None and target else yellow
+    if not (T.get("ore_record") or _ore.get("force")) or not target or not yellow:
         return
     _ore["last"] = bgr
     now = time.time()
@@ -921,8 +924,116 @@ def ore_record_done(bgr, result):
     bgr = _ore.pop("last", None) if bgr is None else bgr
     if bgr is not None:
         cv2.imwrite(os.path.join(_ore["dir"], f"full_end_{result}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
-    log(f"[ore] saved {_ore['n']} close-ups of this yellow rock in {_ore['dir']}")
+    where = _ore["dir"]
+    tag = _ore.pop("tag", "")
+    if tag:
+        try:
+            os.rename(where, where + tag)
+            where += tag
+        except OSError:
+            pass
+    log(f"[ore] saved {_ore['n']} close-ups of this yellow rock in {where}")
     _ore["dir"] = None
+    _ore["last_dir"] = where if result == "mined" else None
+
+
+def ore_popup_shot(scr):
+    """A yellow rock we recorded just broke: the pop-up naming its ores comes a moment later in
+    the bottom-left corner. Save it next to the close-ups, so we know what that rock really had."""
+    where = _ore.get("last_dir")
+    if not where:
+        return
+    _ore["last_dir"] = None
+    try:
+        wait(T.get("ore_popup_wait_s", 1.5))
+        _, bgr = grab(scr)
+        H, W = bgr.shape[:2]
+        cv2.imwrite(os.path.join(where, "popup.jpg"), bgr[int(0.5 * H):int(0.93 * H), :int(0.25 * W)],
+                    [cv2.IMWRITE_JPEG_QUALITY, 95])
+    except Paused:
+        raise
+    except Exception as ex:  # a missing picture must never stop the mining
+        log(f"[ore] couldn't save the pop-up picture: {ex}")
+
+
+# --- ore hunt (--ore-hunt): yellow rocks are mined to half health only. At half the rock's round
+# orange ring breaks into a jagged shell about 1.4-2x bigger (at ~5 s), and the ores show inside.
+# A rock with violet / purple / pink on it (Aidaite's fox, Fireatackkite's witch hat, Ewalkerite's
+# horns) is finished; the rest are left half-mined (they heal in ~30 s with NEW ores, so they're
+# skipped for a while and tried again later). Grey rocks are mined as usual. Every yellow rock is
+# recorded, tagged _KEPT or _LEFT, so the colour rule can be checked against the pop-ups.
+def _hunt_crop(bgr, target):
+    H, W = bgr.shape[:2]
+    s = REF_W / W
+    R = int(T.get("hunt_look_px", 80) / s)
+    x, y = int(target[0]), int(target[1])
+    x0, y0 = max(0, x - R), max(0, y - R)
+    c = bgr[y0:y + R, x0:x + R]
+    if c.size == 0:
+        return None, None
+    c = cv2.resize(c, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s != 1 else c
+    return cv2.cvtColor(c, cv2.COLOR_BGR2HSV), ((x - x0) * s, (y - y0) * s)
+
+
+def shell_shape(bgr, target):
+    """The yellow rock's orange outline: (radius, roundness 0-1) in 2000-wide px, or None."""
+    hsv, mid = _hunt_crop(bgr, target)
+    if hsv is None:
+        return None
+    h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    orange = ((h >= 8) & (h <= 35) & (sat > 120) & (v > 140)).astype(np.uint8)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(orange)
+    near = [i for i in range(1, n) if math.hypot(cen[i][0] - mid[0], cen[i][1] - mid[1])
+            < 0.6 * T.get("hunt_look_px", 80)]
+    if not near:
+        return None
+    i = max(near, key=lambda k: st[k][4])
+    if st[i][4] < T.get("hunt_min_orange_px", 120):
+        return None
+    ys, xs = np.nonzero(lab == i)
+    pts = np.column_stack([xs, ys]).astype(np.float32)
+    _, r = cv2.minEnclosingCircle(pts)
+    return r, cv2.contourArea(cv2.convexHull(pts)) / (math.pi * r * r + 1)
+
+
+def wanted_colour(bgr, target):
+    """How much violet / purple / pink is on the rock (2000-wide px). Not blue: the common blue
+    lotus is sky blue; not red: our own character and the damage numbers."""
+    hsv, _ = _hunt_crop(bgr, target)
+    if hsv is None:
+        return 0
+    h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    return int(((h >= 122) & (h <= 165) & (sat > 70) & (v > 60)).sum())
+
+
+class Hunt:
+    """Watches one yellow rock while it's mined; decide() says keep / leave / wait."""
+
+    def __init__(self, start):
+        self.start, self.base, self.hits, self.half_at, self.colour = start, [], 0, None, 0
+        self.how = ""
+
+    def decide(self, bgr, target, now):
+        el = now - self.start
+        if self.half_at is None:
+            sh = shell_shape(bgr, target)
+            if sh and el < T.get("hunt_base_s", 3.0) and sh[1] > 0.85:
+                self.base.append(sh[0])  # still round: its normal size
+            b = float(np.median(self.base)) if self.base else None
+            if sh and b and sh[0] > T.get("hunt_grow", 1.3) * b and sh[1] < 0.85:
+                self.hits += 1
+            elif sh and sh[1] > 0.85:
+                self.hits = 0  # clearly still the round ring
+            if self.hits >= 2:
+                self.half_at, self.how = now, f"its shell broke open after {el:.1f}s"
+            elif el > T.get("hunt_half_max_s", 8.0):
+                self.half_at, self.how = now, f"{el:.1f}s of mining (didn't see the shell break)"
+            return "wait"
+        if now - self.half_at >= T.get("hunt_settle_s", 0.5):  # the ores pop out a moment later
+            self.colour = max(self.colour, wanted_colour(bgr, target))
+        if now - self.half_at < T.get("hunt_look_s", 1.5):
+            return "wait"
+        return "keep" if self.colour >= T.get("hunt_violet_px", 25) else "leave"
 
 
 # --- pity: the game guarantees an ore after a set number of FULLY broken yellow rocks (shown in
@@ -1138,17 +1249,21 @@ def mine(scr, target):
     result = "stopped"
     try:
         result = _mine(scr, target)
-        return result
     finally:
         ore_record_done(None, result)
+    if result == "mined":
+        ore_popup_shot(scr)
+    return result
 
 
 def _mine(scr, target):
     """Hold left click and keep walking into the rock (so we face it and stay in reach) until
     it's gone from around the character. Returns mined / full / gave_up."""
     M = CFG["mining"]
+    first_yellow = bool(target[4])  # what we walked up to (sparks can make grey look yellow)
     target, pressed_facing = press_into(scr, target)
     start = time.time()
+    hunt = Hunt(start) if first_yellow and T.get("mine") == "ore_hunt" else None
     gone, gone_since = 0, None
     next_nudge = start  # first: a tiny step toward the rock so the character turns to face it
     first_step = True
@@ -1181,7 +1296,22 @@ def _mine(scr, target):
                 gone, gone_since = 0, None
                 # the rock we're mining = the nearby one closest to where it was
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
-                ore_record(bgr, target, start)
+                ore_record(bgr, target, start, first_yellow)
+                verdict = hunt.decide(bgr, target, now) if hunt else "wait"
+                if verdict == "keep":
+                    log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px): "
+                        "finishing it")
+                    if STATS:
+                        STATS.count("hunt_kept")
+                    _ore["tag"], hunt = "_KEPT", None
+                elif verdict == "leave":
+                    log(f"[hunt] half health ({hunt.how}) - no wanted colour ({hunt.colour}px): "
+                        "leaving it half-mined")
+                    if STATS:
+                        STATS.count("half_left")
+                    _ore["tag"] = "_LEFT"
+                    remember_mined(target, T.get("hunt_skip_s", 45), hide_all=True)
+                    return "half_left"
                 # its normal size = median while standing next to it during the first moments
                 if baseline is None:
                     if not first_step and gap(target, P) <= T["touch_px"]:
@@ -2370,7 +2500,7 @@ class Stats:
     COLUMNS = ["started", "label", "version", "mode", "active_min", "total_min", "rocks",
                "yellow", "grey", "rocks_per_hour", "avg_rock_s", "gave_up", "blocked",
                "stash_full", "sold", "sell_failed", "sell_reset", "watchdog", "reequip", "rocks_per_sale",
-               "mining_pct", "walking_pct", "searching_pct", "selling_pct"]
+               "mining_pct", "walking_pct", "searching_pct", "selling_pct", "half_left", "hunt_kept"]
     PARTS = (("mining", "mining"), ("walking", "walking to rocks"), ("searching", "looking around"),
              ("selling", "selling"))
 
@@ -2378,7 +2508,8 @@ class Stats:
         self.label, self.mode, self.version = label, mode, code_version()
         self.started = None  # set on the first F6
         self.n = {k: 0 for k in ("yellow", "grey", "gave_up", "blocked", "stash_full",
-                                 "sold", "sell_failed", "sell_reset", "watchdog", "reequip")}
+                                 "sold", "sell_failed", "sell_reset", "watchdog", "reequip",
+                                 "half_left", "hunt_kept")}
         self.t = {k: 0.0 for k, _ in self.PARTS}
         self.rock_s = 0.0  # time spent on the rocks that broke
         self.next_report = None
@@ -2434,6 +2565,9 @@ class Stats:
         print(f"[stats] stash full {r['stash_full']}x, sold {r['sold']}x"
               + (f" ({r['rocks_per_sale']} rocks per sale)" if r["rocks_per_sale"] != "" else "")
               + f", failed sales {r['sell_failed']}, resets after failed sales {r['sell_reset']}")
+        if r["half_left"] or r["hunt_kept"]:
+            print(f"[stats] ore hunt: {r['hunt_kept']} yellow rocks had a wanted colour and were finished, "
+                  f"{r['half_left']} were left half-mined")
         if r["watchdog"] or r["reequip"]:
             print(f"[stats] watchdog resets {r['watchdog']}, pickaxe taken out again {r['reequip']}x")
         print("[stats] time: " + ", ".join(f"{label} {r[k + '_pct']}%" for k, label in self.PARTS))
@@ -2739,6 +2873,9 @@ def farm_loop(scr):
                     STATS.rock(target[4], time.time() - t0)
                     progress()
                     _prev["gave_up_row"] = 0
+                elif result == "half_left":
+                    progress()  # ore hunt: a yellow rock checked and left - that's work done
+                    _prev["gave_up_row"] = 0
                 elif result == "gave_up":
                     STATS.count("gave_up")
                     _prev["gave_up_row"] = _prev.get("gave_up_row", 0) + 1
@@ -2832,6 +2969,12 @@ def main():
         print("[macro] MOON ONLY: mining only the grey Moon rocks - yellow Eclipse rocks are left for you")
     else:
         print("[macro] mining all rocks, yellow Eclipse rocks first")
+    if "--ore-hunt" in sys.argv:
+        T["mine"] = "ore_hunt"
+    if T.get("mine") == "ore_hunt":
+        T["ore_record"] = True  # every yellow rock is recorded, to check the colour rule
+        print("[macro] ORE HUNT: yellow rocks are mined to half health; ones with violet/purple/pink "
+              "on them are finished, the rest are left (grey rocks are mined as usual)")
     if "--record-ores" in sys.argv:
         T["ore_record"] = True
     if T.get("ore_record"):
