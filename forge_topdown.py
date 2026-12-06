@@ -1011,7 +1011,7 @@ class Hunt:
 
     def __init__(self, start):
         self.start, self.base, self.hits, self.half_at, self.colour = start, [], 0, None, 0
-        self.how = ""
+        self.how, self.jagged = "", 0
 
     def decide(self, bgr, target, now):
         el = now - self.start
@@ -1024,8 +1024,15 @@ class Hunt:
                 self.hits += 1
             elif sh and sh[1] > 0.85:
                 self.hits = 0  # clearly still the round ring
+            if sh and not self.base and sh[1] < 0.85:
+                self.jagged += 1  # no round ring yet, only a broken shell
             if self.hits >= 2:
                 self.half_at, self.how = now, f"its shell broke open after {el:.1f}s"
+            elif (not self.base and self.jagged >= 2
+                  and el > T.get("hunt_already_half_s", 1.0)):
+                # a broken shell from the start: someone (or we) already mined it to half health
+                # and it hasn't healed yet - look at its ores now, before it breaks
+                self.half_at, self.how = now, "it was already half-mined when we got there"
             elif el > T.get("hunt_half_max_s", 8.0):
                 self.half_at, self.how = now, f"{el:.1f}s of mining (didn't see the shell break)"
             return "wait"
