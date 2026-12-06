@@ -1918,6 +1918,14 @@ def approach(scr):
                 target = (target[0] + sx, target[1] + sy) + tuple(target[2:])
                 near = [r for r in rocks if math.hypot(r[0] - target[0], r[1] - target[1]) < T["track_px"]
                         and wanted(r)]
+                if target[4] and near:
+                    # heading for a yellow rock: a grey rock next to it isn't it. Taking the grey one
+                    # as 'the target' made the next check send us to some other yellow rock, often
+                    # across the field (going for a yellow 256px away, then off to one 703px away).
+                    # A grey rock right where ours is = ours, its yellow just not seen this frame.
+                    yel = [r for r in near if r[4]]
+                    near = yel or [r[:4] + (True,) + r[5:] for r in near
+                                   if math.hypot(r[0] - target[0], r[1] - target[1]) < T.get("track_same_px", 80)]
                 if not near and target[4]:
                     # a yellow rock: there are few, so the nearest yellow one on screen is it
                     near = [r for r in rocks if r[4]]
