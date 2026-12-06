@@ -7,7 +7,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
-Nothing yet.
+- **Collect logs** (`Collect logs.bat`): when something doesn't work, double-click it and send the zip it puts on your Desktop. It holds the newest logs, problem screenshots and debug frames, your config.json and sell_spots.json, and your screen size and Windows scaling. Your phone-message settings are not included.
 
 ## 2026-12-06 (main)
 
