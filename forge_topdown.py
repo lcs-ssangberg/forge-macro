@@ -12,6 +12,7 @@ gone -> next rock. No sound needed (from this high up the game's sounds are too 
     python forge_topdown.py          run (F6 start/pause, F8 quit); saves debug screenshots to
                                      %LOCALAPPDATA%\\ForgeMacro\\td_frames
     python forge_topdown.py --moon-only   mine only the grey Moon rocks (leave yellow ones alone)
+    python forge_topdown.py --record-ores save close-ups of each yellow rock while it's mined
     python forge_topdown.py --test   show what it detects (writes topdown_debug.png), no inputs
     python forge_topdown.py --learn-break   learn the 'rock broke' sound (mine one rock by hand)
     python forge_topdown.py --label "note"  name this run in runs.csv (the stats of each run)
@@ -202,7 +203,9 @@ def find_rocks(bgr):
     body_r = T["body_frac"] * self_r
     cv2.circle(notg, (px, py), int(T["blank_frac"] * self_r), 0, -1)
     er = T["erode_px"]
+    before_cut = notg
     notg = cv2.erode(notg, np.ones((er, er), np.uint8))  # cut thin bridges to walls/pillars
+    pre = {}  # shapes before the cut, worked out only if a small shape needs checking
 
     n, lab, stats, cent = cv2.connectedComponentsWithStats(notg)
     top, bottom = T["hud_top"] * H, T["hud_bottom"] * H
@@ -260,7 +263,16 @@ def find_rocks(bgr):
     rejected = np.zeros(n, bool)
     for i in range(1, n):
         x, y, w, h, a = stats[i]
-        r = judge(x, y, w, h, a, cent[i][0], cent[i][1], lab[y:y + h, x:x + w] == i)
+        mask = lab[y:y + h, x:x + w] == i
+        r = judge(x, y, w, h, a, cent[i][0], cent[i][1], mask)
+        if r and a < T.get("sliver_max_px", 700):
+            # a small shape that was part of something huge before the thin-bridge cut is a
+            # sliver off a terrain boulder's or a wall's edge (once mined for 45 s), not a rock
+            if not pre:
+                _, pre["lab"], pre["st"], _ = cv2.connectedComponentsWithStats(before_cut)
+            ys, xs = np.nonzero(mask)
+            if pre["st"][pre["lab"][y + ys[0], x + xs[0]]][4] > T.get("sliver_parent_px", 20000):
+                r = None
         if r:
             out.append(r)
         else:
@@ -434,6 +446,8 @@ def stall_seen(door, P):
         # sightings in a row agree, it's real drift: re-sync to them (else drift past the
         # limit could never be fixed again, and we wander off)
         now = time.time()
+        map_log("bigfix", f"{WORLD['x'] - SHED['x']:.0f},{WORLD['y'] - SHED['y']:.0f},"
+                          f"{fx - WORLD['x']:.0f}:{fy - WORLD['y']:.0f}")
         # the error itself (not our position - we keep walking between sightings)
         big = ([b for b in _prev.get("big_fix", []) if now - b[2] < 20]
                + [(fx - WORLD["x"], fy - WORLD["y"], now)])
@@ -450,6 +464,7 @@ def stall_seen(door, P):
                 _prev["big_fix"] = []
         return
     _prev["big_fix"] = []
+    map_log("fix", f"{WORLD['x'] - SHED['x']:.0f},{WORLD['y'] - SHED['y']:.0f},{fx - WORLD['x']:.0f}:{fy - WORLD['y']:.0f}")
     k = T.get("landmark_blend", 0.5)  # smooth it a bit (the door spot jitters a little)
     WORLD["x"] += (fx - WORLD["x"]) * k
     WORLD["y"] += (fy - WORLD["y"]) * k
@@ -468,6 +483,53 @@ def near_stall(r, P):
     return math.hypot(wx - SHED["x"], wy - SHED["y"]) < T.get("stall_keepout_px", 350)
 
 
+_MAP = {"f": None, "t": 0.0}
+
+
+def map_log(kind, data):
+    """Rock-map data (map_log in config.json): where every rock is seen, relative to the
+    seller's stall (it never moves, unlike 'home', which can be reset), so the fixed spawn spots
+    can be worked out afterwards; plus each stall-based position fix (= how far the tracking had
+    drifted). One CSV per run in rock_map/. Never stops the mining."""
+    if not T.get("map_log", True) or _MAP["f"] is False:
+        return
+    try:
+        if _MAP["f"] is None:
+            d = os.path.join(DATA_DIR, "rock_map")
+            os.makedirs(d, exist_ok=True)
+            _MAP["f"] = open(os.path.join(d, time.strftime("%Y-%m-%d_%H-%M-%S") + ".csv"), "a",
+                             encoding="utf-8", newline="\n")
+            _MAP["f"].write("time,kind,x,y,data\n")
+        _MAP["f"].write(f"{time.time():.2f},{kind},{data}\n")
+        _MAP["f"].flush()
+    except Exception as ex:  # (a full disk etc.) - stop logging the map, keep mining
+        _MAP["f"] = False
+        log(f"[map] couldn't write the rock-map file: {ex} - not logging it any more")
+
+
+def map_log_rocks(rocks, P, W):
+    """About once a second: our place and every rock in view, in normal-zoom px from the stall."""
+    if SHED["x"] is None or ZOOM["z"] != 1.0 or time.time() - _MAP["t"] < T.get("map_log_every_s", 1.0):
+        return
+    _MAP["t"] = time.time()
+    if time.time() - _MAP.get("self_t", 0) > 60 and SELF_SIZES:
+        # a second ruler (if no sale happens in the run): our character's size on screen
+        _MAP["self_t"] = time.time()
+        map_log("self", f"0,0,{float(np.median(SELF_SIZES)) * W / REF_W:.1f}")
+    me = (WORLD["x"] - SHED["x"], WORLD["y"] - SHED["y"])
+    rs = ";".join(f"{me[0] + r[0] - P[0]:.0f}:{me[1] + r[1] - P[1]:.0f}:{r[2]:.0f}:{int(bool(r[4]))}"
+                  for r in rocks)
+    map_log("rocks", f"{me[0]:.0f},{me[1]:.0f},{rs}")
+
+
+def camera_closeup(small_bgr):
+    """True when the camera has jumped in close (under an overhang: a pillar, the stall's eaves).
+    The picture is then nearly all one strongly coloured surface. Normal top-down pictures have a
+    median saturation of 41-79 (348 checked); the close-up under a pillar had 253."""
+    s = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2HSV)[..., 1]
+    return float(np.median(s)) > T.get("closeup_sat", 150)
+
+
 def scan(bgr):
     """find_rocks + forget leftover bases of rocks we've mined. Also measures how far everything
     shifted on screen since the last frame (= how far we walked), kept in _prev['shift']; the
@@ -484,9 +546,21 @@ def scan(bgr):
     # works even with no rocks in view
     H0, W0 = bgr.shape[:2]
     k = 0.25
-    small = cv2.cvtColor(cv2.resize(bgr[int(0.12 * H0):int(0.85 * H0), int(0.08 * W0):int(0.92 * W0)],
-                                    None, fx=k, fy=k, interpolation=cv2.INTER_AREA),
-                         cv2.COLOR_BGR2GRAY).astype(np.float32)
+    small_bgr = cv2.resize(bgr[int(0.12 * H0):int(0.85 * H0), int(0.08 * W0):int(0.92 * W0)],
+                           None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
+    if camera_closeup(small_bgr):
+        # the camera jumped in (walking under a pillar's overhang): the screen is a blur of orange
+        # rock. Nothing on it can be trusted - no rocks, and no measuring how far we walked (it
+        # read as a big jump, and the remembered spots of left rocks went with it)
+        if not _prev.get("closeup"):
+            log("[look] the camera jumped in close (under an overhang) - ignoring the screen until it's back")
+        _prev["closeup"] = _prev.get("closeup", 0) + 1
+        _prev["small"] = None
+        return []
+    if _prev.get("closeup"):
+        log(f"[look] the camera is back to normal (after {_prev['closeup']} close-up frames)")
+    _prev["closeup"] = 0
+    small = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
     prev_small = _prev.get("small")
     _prev["small"] = small
     if prev_small is not None and prev_small.shape == small.shape:
@@ -508,6 +582,7 @@ def scan(bgr):
             _prev["rocks"] = rocks
             now = time.time()
             MINED[:] = [m for m in MINED if m[2] > now]
+            map_log_rocks(rocks, player_px(bgr.shape), bgr.shape[1])
             return [r for r in rocks if not hidden(r)]
     # 2nd choice: match rocks between frames
     if prev:
@@ -533,6 +608,7 @@ def scan(bgr):
     _prev["rocks"] = rocks
     now = time.time()
     MINED[:] = [m for m in MINED if m[2] > now]
+    map_log_rocks(rocks, player_px(bgr.shape), bgr.shape[1])
     return [r for r in rocks if not hidden(r)]
 
 
@@ -862,6 +938,413 @@ def snapshot(bgr, rocks, target, note):
     _snap["i"] += 1
 
 
+# --- ore recording (--record-ores): close-ups of each yellow rock while it's mined, so the
+# half-health model change and what the ores look like from above can be measured. One folder
+# per rock in ore_shots/, pictures named by seconds since mining started. Keeps the last 80 rocks.
+ORE_DIR = os.path.join(DATA_DIR, "ore_shots")
+_ore = {"dir": None, "t": 0.0, "n": 0}
+
+
+def ore_record(bgr, target, start, yellow=None):
+    """While mining: save a close-up of the yellow rock we're mining (about 2.5 a second).
+    yellow: was the rock yellow when we walked up to it (a grey rock can look yellow for a moment
+    while it's hit - the sparks are yellow)."""
+    yellow = target[4] if yellow is None and target else yellow
+    if not (T.get("ore_record") or _ore.get("force")) or not target or not yellow:
+        return
+    _ore["last"] = bgr
+    now = time.time()
+    if now - _ore["t"] < T.get("ore_record_every_s", 0.4):
+        return
+    _ore["t"] = now
+    if _ore["dir"] is None:
+        tag = "_PITY_" + "_".join(_ore["force"]) if _ore.get("force") else ""
+        _ore["dir"] = os.path.join(ORE_DIR, time.strftime("%Y-%m-%d_%H-%M-%S") + tag)
+        os.makedirs(_ore["dir"], exist_ok=True)
+        _ore["n"] = 0
+        cv2.imwrite(os.path.join(_ore["dir"], "full_start.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
+        try:  # keep the last 80 rocks
+            old = sorted(d for d in os.listdir(ORE_DIR) if os.path.isdir(os.path.join(ORE_DIR, d)))
+            for d in old[:-80]:
+                import shutil
+                shutil.rmtree(os.path.join(ORE_DIR, d), ignore_errors=True)
+        except OSError:
+            pass
+    # a square around the rock, big enough for its name tag and health bar beside it
+    H, W = bgr.shape[:2]
+    half = int(max(T.get("ore_crop_px", 170) * W / REF_W, 3 * rock_radius(target)))
+    x, y = int(target[0]), int(target[1])
+    crop = bgr[max(0, y - half):y + half, max(0, x - half):x + half]
+    if crop.size:
+        cv2.imwrite(os.path.join(_ore["dir"], f"{now - start:05.1f}s.jpg"), crop,
+                    [cv2.IMWRITE_JPEG_QUALITY, 95])
+        _ore["n"] += 1
+
+
+def ore_record_done(bgr, result):
+    """Mining this rock ended: one last full screenshot, and a line in the log."""
+    if _ore["dir"] is None:
+        return
+    bgr = _ore.pop("last", None) if bgr is None else bgr
+    if bgr is not None:
+        cv2.imwrite(os.path.join(_ore["dir"], f"full_end_{result}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
+    where = _ore["dir"]
+    tag = _ore.pop("tag", "")
+    if tag:
+        try:
+            os.rename(where, where + tag)
+            where += tag
+        except OSError:
+            pass
+    log(f"[ore] saved {_ore['n']} close-ups of this yellow rock in {where}")
+    _ore["dir"] = None
+    _ore["last_dir"] = where if result == "mined" else None
+
+
+def ore_popup_shot(scr):
+    """A yellow rock we recorded just broke: the pop-up naming its ores comes a moment later in
+    the bottom-left corner. Save it next to the close-ups, so we know what that rock really had."""
+    where = _ore.get("last_dir")
+    _ore["popup_rows"] = _ore["popup_colours"] = None
+    if not where:
+        return
+    _ore["last_dir"] = None
+    try:
+        # look a few times: one picture at 1.5 s often missed it. Keep the one with the most rows.
+        best, best_n, unsure, same = None, -1, False, 0
+        end = time.time() + T.get("ore_popup_look_s", 2.7)
+        wait(0.3)
+        while time.time() < end:
+            _, bgr = grab(scr)
+            H, W = bgr.shape[:2]
+            crop = bgr[int(0.5 * H):int(0.93 * H), :int(0.25 * W)]
+            if camera_closeup(cv2.resize(bgr, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)):
+                unsure = True  # the camera's inside a ball: the pop-up can't be read on that
+            n = popup_rows(crop)
+            if n > best_n:
+                best, best_n, same = crop, n, 0
+            else:
+                same += 1
+                if best_n > 0 and same >= 2:
+                    break  # its rows are all up
+            wait(0.3)
+        cv2.imwrite(os.path.join(where, "popup.jpg"), best, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        _ore["popup_rows"] = None if (unsure and best_n <= 0) else best_n
+        _ore["popup_colours"] = popup_colours(best) if best_n > 0 else None
+        _ore["popup_dir"] = where
+        log(f"[ore] the pop-up showed {best_n} item row{'s' if best_n != 1 else ''}"
+            + (" (couldn't read it well: the camera was inside the rock)" if unsure and best_n <= 0 else ""))
+    except Paused:
+        raise
+    except Exception as ex:  # a missing picture must never stop the mining
+        log(f"[ore] couldn't save the pop-up picture: {ex}")
+
+
+def popup_row_spans(crop):
+    """The item rows of the pick-up pop-up, as (top, bottom) in the crop (= the bottom-left corner:
+    0.5-0.93 of the screen's height, left quarter). Each row is a near-black panel across the
+    corner; the ground is grey. None found = nothing was picked up."""
+    h, w = crop.shape[:2]
+    v = cv2.cvtColor(crop[:, int(0.25 * w):int(0.7 * w)], cv2.COLOR_BGR2HSV)[..., 2]
+    on = list((v < 70).mean(axis=1) > 0.6) + [False]
+    spans, start = [], None
+    for y, o in enumerate(on):
+        if o and start is None:
+            start = y
+        elif not o and start is not None:
+            if (y - start) >= 0.05 * h:
+                spans.append((start, y))
+            start = None
+    return spans
+
+
+def popup_rows(crop):
+    return len(popup_row_spans(crop))
+
+
+def popup_colours(crop):
+    """The colour of each row's item name = its rarity: Eclipse Stone gold (hue ~18), Uncommon
+    green (~57), Rare blue (~104), Divine purple (~134, Fireatackkite), Mythic red (Invertite)."""
+    h, w = crop.shape[:2]
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    out = []
+    for y0, y1 in popup_row_spans(crop):
+        band = hsv[y0:y1, int(0.15 * w):int(0.5 * w)].reshape(-1, 3).astype(int)
+        m = (band[:, 1] > 80) & (band[:, 2] > 120)
+        if m.sum() < 30:
+            out.append("?")
+            continue
+        hue = float(np.median(band[m, 0]))
+        out.append("red" if hue < 10 or hue >= 162 else "gold" if hue < 35 else "green" if hue < 85
+                   else "blue" if hue < 118 else "purple")
+    return out
+
+
+def hunt_verdict():
+    """A rock the hunt finished for its violet: was it worth it? Judged from the pop-up's colours,
+    logged, and added to ore_shots/hunt_results.csv - the record of right and wrong calls."""
+    px = _ore.pop("kept_px", None)
+    if px is None:
+        return
+    cols = _ore.get("popup_colours")
+    if not cols or "gold" not in cols:
+        verdict = "unknown"
+        text = "couldn't read the pop-up" if not cols else "the pop-up only had rows left from before"
+    elif "purple" in cols or "red" in cols:
+        verdict = "right"
+        text = ("a purple (Divine) ore" if "purple" in cols else "a red (Mythic) ore") + " came out - right call"
+    elif all(c == "gold" for c in cols):
+        verdict = "wrong"
+        text = "only Eclipse Stone came out - finished it for nothing"
+    else:
+        verdict = "check"
+        text = f"got {', '.join(c for c in cols if c != 'gold')} items, nothing purple or red - check the picture"
+    log(f"[hunt] check: kept for violet ({px}px) - pop-up {'/'.join(cols or ['-'])}: {text}")
+    if T.get("notify_kept", True):
+        # a phone message for every finished rock (only a few an hour): what came out
+        notify("Forge macro: " + {"right": "rare ore!", "wrong": "finished a rock for nothing",
+                                  "check": "finished a rock", "unknown": "finished a rock"}[verdict],
+               f"Kept a yellow rock for its violet ({px}px): {text}.", "default" if verdict == "right" else "low")
+    try:
+        f = os.path.join(ORE_DIR, "hunt_results.csv")
+        new = not os.path.exists(f)
+        with open(f, "a", encoding="utf-8", newline="\n") as out:
+            if new:
+                out.write("time,folder,violet_px,popup,verdict\n")
+            out.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{os.path.basename(_ore.get('popup_dir') or '')},"
+                      f"{px},{'/'.join(cols or [])},{verdict}\n")
+    except OSError as ex:
+        log(f"[hunt] couldn't write hunt_results.csv: {ex}")
+    if STATS:
+        STATS.count(f"hunt_{verdict}")
+
+
+# --- ore hunt (--ore-hunt): yellow rocks are mined to half health only. At half the rock's round
+# orange ring breaks into a jagged shell about 1.4-2x bigger (at ~5 s), and the ores show inside.
+# A rock with violet / purple / pink on it (Aidaite's fox, Fireatackkite's witch hat, Ewalkerite's
+# horns) is finished; the rest are left half-mined (they heal in ~30 s with NEW ores, so they're
+# skipped for a while and tried again later). Grey rocks are mined as usual. Every yellow rock is
+# recorded, tagged _KEPT or _LEFT, so the colour rule can be checked against the pop-ups.
+def _hunt_crop(bgr, target):
+    H, W = bgr.shape[:2]
+    s = REF_W / W
+    R = int(T.get("hunt_look_px", 80) / s)
+    x, y = int(target[0]), int(target[1])
+    x0, y0 = max(0, x - R), max(0, y - R)
+    c = bgr[y0:y + R, x0:x + R]
+    if c.size == 0:
+        return None, None
+    c = cv2.resize(c, None, fx=s, fy=s, interpolation=cv2.INTER_AREA) if s != 1 else c
+    return cv2.cvtColor(c, cv2.COLOR_BGR2HSV), ((x - x0) * s, (y - y0) * s)
+
+
+def shell_shape(bgr, target):
+    """The yellow rock's orange outline: (radius, roundness 0-1) in 2000-wide px, or None."""
+    hsv, mid = _hunt_crop(bgr, target)
+    if hsv is None:
+        return None
+    h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    # the ring is golden (hue 15-21); our character's orange shirt is redder (7-14) and, touching
+    # the ring, used to merge with it into a 'broken shell' at full health
+    lo = T.get("hunt_ring_hue_min", 15)
+    orange = ((h >= lo) & (h <= 35) & (sat > 120) & (v > 140)).astype(np.uint8)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(orange)
+    near = [i for i in range(1, n) if math.hypot(cen[i][0] - mid[0], cen[i][1] - mid[1])
+            < 0.6 * T.get("hunt_look_px", 80)]
+    if not near:
+        return None
+    i = max(near, key=lambda k: st[k][4])
+    if st[i][4] < T.get("hunt_min_orange_px", 120):
+        return None
+    ys, xs = np.nonzero(lab == i)
+    pts = np.column_stack([xs, ys]).astype(np.float32)
+    _, r = cv2.minEnclosingCircle(pts)
+    return r, cv2.contourArea(cv2.convexHull(pts)) / (math.pi * r * r + 1)
+
+
+def shell_misfit(bgr, target):
+    """How far the yellow rock's golden outline is from an ellipse (0 = a perfect one), or None.
+    A whole ball is an ellipse at any slant (far off to the side it's seen at an angle and looks
+    oval): measured 0.003-0.019 on 78 whole rocks (the highest cut off by the screen edge). A
+    half-mined rock's broken shell is angular: 0.034-0.090 on 76. So this tells a half-mined rock
+    from across the screen."""
+    hsv, mid = _hunt_crop(bgr, target)
+    if hsv is None:
+        return None
+    h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    m = ((h >= T.get("hunt_ring_hue_min", 15)) & (h <= 35) & (sat > 120) & (v > 140)).astype(np.uint8)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(m)
+    near = [i for i in range(1, n) if math.hypot(cen[i][0] - mid[0], cen[i][1] - mid[1])
+            < 0.6 * T.get("hunt_look_px", 80)]
+    if not near:
+        return None
+    i = max(near, key=lambda k: st[k][4])
+    if st[i][4] < T.get("hunt_min_orange_px", 120):
+        return None
+    ys, xs = np.nonzero(lab == i)
+    hull = cv2.convexHull(np.column_stack([xs, ys]).astype(np.float32)).reshape(-1, 2)
+    if len(hull) < 5:
+        return None
+    (cx, cy), (w, hh), ang = cv2.fitEllipse(hull)
+    if w < 2 or hh < 2:
+        return None
+    a, b, t = w / 2, hh / 2, math.radians(ang)
+    # points all along the hull's edges, measured against the ellipse
+    u = np.linspace(0, 1, 8, endpoint=False)[:, None, None]
+    nxt = np.roll(hull, -1, axis=0)
+    pts = (hull[None] + (nxt - hull)[None] * u).reshape(-1, 2) - (cx, cy)
+    x = pts[:, 0] * math.cos(t) + pts[:, 1] * math.sin(t)
+    y = -pts[:, 0] * math.sin(t) + pts[:, 1] * math.cos(t)
+    return float(np.mean(np.abs(np.sqrt((x / a) ** 2 + (y / b) ** 2) - 1)))
+
+
+def half_mined_far(bgr, r):
+    """Ore hunt: is this yellow rock already half-mined (its shell broken open), with no wanted
+    colour showing? Then don't go to it: it was usually one we left a moment ago, and walking
+    into it only made the camera go into its ball before the hunt could tell. Once it heals
+    (round again, with new ores) it's a target again."""
+    if T.get("mine") != "ore_hunt" or not r[4]:
+        return False
+    m = shell_misfit(bgr, r)
+    if m is None or m < T.get("hunt_far_broken", 0.026):
+        return False
+    return wanted_colour(bgr, r) < T.get("hunt_violet_px", 40)
+
+
+def wanted_colour(bgr, target):
+    """How much violet / purple / pink is on the rock (2000-wide px). Not blue: the common blue
+    lotus is sky blue; not red: our own character and the damage numbers."""
+    hsv, _ = _hunt_crop(bgr, target)
+    if hsv is None:
+        return 0
+    h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    # measured on potato graphics: Fireatackkite's hat 135-145, Aidaite's fox 125-135, while a
+    # blue-and-pink figure that was no wanted ore sat at 120-125 (from 122 it gave 102 px and
+    # was finished; from 127 it gives 31, the two real ones 81 and 66)
+    lo, hi = T.get("hunt_hue_min", 127), T.get("hunt_hue_max", 165)
+    return int(((h >= lo) & (h <= hi) & (sat > 70) & (v > 60)).sum())
+
+
+class Hunt:
+    """Watches one yellow rock while it's mined; decide() says keep / leave / wait."""
+
+    def __init__(self, start):
+        self.start, self.base, self.hits, self.half_at, self.colour = start, [], 0, None, 0
+        self.how, self.jagged, self.looking, self.no_ring = "", 0, False, 0
+        self.round_again = 0
+
+    def decide(self, bgr, target, now):
+        el = now - self.start
+        if self.half_at is None:
+            sh = shell_shape(bgr, target)
+            if sh and el < T.get("hunt_base_s", 3.0) and sh[1] > 0.85:
+                self.base.append(sh[0])  # still round: its normal size
+            b = float(np.median(self.base)) if self.base else None
+            # the first broken-shell frame is only ~1.25x the ring's size, but clearly not round
+            # any more (0.75-0.79, against 0.93+ for the whole ring): one such frame is enough.
+            # Waiting for 1.3x in 2 frames called it ~1.5 s late, ~3 swings from breaking.
+            if sh and b and sh[0] > T.get("hunt_grow", 1.15) * b and sh[1] < 0.85:
+                self.hits += 1
+            elif sh and sh[1] > 0.85:
+                self.hits = 0  # clearly still the round ring
+            if sh and not self.base and sh[1] < 0.85:
+                self.jagged += 1  # no round ring yet, only a broken shell
+            if sh is None and not self.base:
+                self.no_ring += 1
+            if self.hits >= T.get("hunt_hits", 1):
+                self.half_at, self.how = now, f"its shell broke open after {el:.1f}s"
+            elif (not self.base and self.jagged >= 2
+                  and el > T.get("hunt_already_half_s", 1.0)):
+                # a broken shell from the start: someone (or we) already mined it to half health
+                # and it hasn't healed yet - look at its ores now, before it breaks
+                self.half_at, self.how = now, "it was already half-mined when we got there"
+            elif (not self.base and self.no_ring >= 3 and el > T.get("hunt_no_ring_s", 3.0)):
+                # no golden ring at all: a rock mined almost to the end, or not a yellow rock (our
+                # own orange shirt read as one) - look at it now rather than at the 8 s fallback
+                self.half_at, self.how = now, "no ring seen on it"
+            elif el > T.get("hunt_half_max_s", 8.0):
+                self.half_at, self.how = now, f"{el:.1f}s of mining (didn't see the shell break)"
+            return "wait"
+        if self.base and self.how.startswith("its shell broke"):
+            # a false alarm? (our shirt touching the ring can make one look broken: 23:36:51 was
+            # left at full health.) The same round ring at its normal size twice more = still whole
+            sh = shell_shape(bgr, target)
+            b = float(np.median(self.base))
+            if sh and sh[1] > 0.9 and sh[0] < T.get("hunt_whole_grow", 1.1) * b:
+                self.round_again += 1
+                if self.round_again >= 2:
+                    log(f"[hunt] false alarm: the ring is round and whole again - mining on")
+                    self.half_at, self.hits, self.colour, self.round_again = None, 0, 0, 0
+                    return "wait"
+            else:
+                self.round_again = 0
+        if now - self.half_at >= T.get("hunt_settle_s", 0.5):  # the ores pop out a moment later
+            self.colour = max(self.colour, wanted_colour(bgr, target))
+        if now - self.half_at < T.get("hunt_look_s", 1.5):
+            return "wait"
+        return "keep" if self.colour >= T.get("hunt_violet_px", 25) else "leave"
+
+
+# --- pity: the game guarantees an ore after a set number of FULLY broken yellow rocks (shown in
+# the game's "Your pity - Eclipse rock" panel). pity.json in the macro folder holds, per ore,
+# [rocks so far, rocks for the guarantee], copied from that panel. Each fully broken yellow rock
+# adds 1 to every ore; the rock that reaches an ore's number is recorded (--record-ores or not),
+# so we get pictures of a rock we know has that ore. Half-mined rocks don't count, as in the game.
+# The macro can't see ores you get by luck (the game then starts that ore from 0): copy the
+# numbers from the panel into pity.json again now and then.
+PITY_FILE = os.path.join(fm.HERE, "pity.json")
+
+
+def pity_load():
+    try:
+        with open(PITY_FILE, encoding="utf-8-sig") as f:
+            p = json.load(f)
+        return {k: [int(v[0]), int(v[1])] for k, v in p.items()}
+    except (OSError, ValueError, TypeError, IndexError, AttributeError):
+        return None
+
+
+def pity_text(p):
+    return ", ".join(f"{k} {c}/{n}" for k, (c, n) in p.items())
+
+
+def pity_next():
+    """The ores the NEXT fully broken yellow rock is guaranteed to give (usually none)."""
+    p = pity_load()
+    return [k for k, (c, n) in p.items() if c + 1 >= n] if p else []
+
+
+def pity_start_rock(target):
+    """About to mine a yellow rock: if it's a pity rock, record it."""
+    _ore["force"] = pity_next() if target and target[4] else []
+    if _ore["force"]:
+        log(f"[pity] this yellow rock should give {' and '.join(_ore['force'])} (pity) - recording it")
+
+
+def pity_rock_mined():
+    """A yellow rock broke all the way: count it."""
+    _ore["force"] = []
+    p = pity_load()
+    if not p:
+        return
+    hit = []
+    for k in p:
+        p[k][0] += 1
+        if p[k][0] >= p[k][1]:
+            hit.append(k)
+            p[k][0] = 0  # the game starts that ore's pity again
+    try:
+        with open(PITY_FILE, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(p, f, indent=2)
+            f.write("\n")
+    except OSError as ex:
+        log(f"[pity] couldn't save {PITY_FILE}: {ex}")
+    if hit:
+        log(f"[pity] that rock hit the pity for {' and '.join(hit)} - you should have got it")
+    soon = min(p.items(), key=lambda kv: kv[1][1] - kv[1][0])
+    log(f"[pity] {pity_text(p)} (next: {soon[0]} in {soon[1][1] - soon[1][0]} yellow rocks)")
+
+
 # --------------------------------------------------------------------------- behaviours
 def approach(scr):
     """Walk (sprinting while far) to the nearest yellow Eclipse rock, or else the nearest grey
@@ -885,6 +1368,13 @@ def approach(scr):
             if target is None:
                 # only rocks within the leash of home, so we don't wander off the rock field
                 inside = [r for r in rocks if allowed_rock(r, P)]
+                half = [r for r in inside if half_mined_far(bgr, r)]
+                if half:
+                    inside = [r for r in inside if r not in half]
+                    if time.time() - _prev.get("half_far_log", 0) > 15:
+                        _prev["half_far_log"] = time.time()
+                        log(f"[hunt] {len(half)} yellow rock{'s' if len(half) > 1 else ''} in view "
+                            "already half-mined (broken shell, nothing wanted showing) - not going there")
                 if not inside:
                     snapshot(bgr, rocks, None, "no rocks near home")
                     return "none", None
@@ -921,9 +1411,14 @@ def approach(scr):
                     continue
                 misses = 0
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+                if target[4] and half_mined_far(bgr, target):
+                    # closer up it turns out to be half-mined already: pick another rock
+                    set_keys(set())
+                    log("[hunt] the yellow rock we're heading for is already half-mined - picking another")
+                    return "lost", None
                 if not target[4]:
                     # heading for a grey rock but a yellow one has come into view: yellow first
-                    eclipse = [r for r in rocks if r[4] and allowed_rock(r, P)]
+                    eclipse = [r for r in rocks if r[4] and allowed_rock(r, P) and not half_mined_far(bgr, r)]
                     if eclipse:
                         target = min(eclipse, key=lambda r: r[3])
                         log(f"[walk] a YELLOW rock came into view - going for it instead "
@@ -978,13 +1473,15 @@ def approach(scr):
         key_up("shift")
 
 
-def press_into(scr, target):
+def press_into(scr, target, swing_px=None):
     """Walk into the rock in short taps until it stops getting closer: then we're really against
     it and facing it. (Stopping at 'touching' isn't enough - a fast character can slide past the
     rock, and pickaxe swings make the character look bigger, so a rock a step away looks touched.)
-    Returns the rock and the direction we walked."""
+    With swing_px, it starts swinging (holds left click) as soon as the rock's edge is that close,
+    so the last bit of walking in happens while already mining.
+    Returns the rock, the direction we walked and when the swinging started (None = it didn't)."""
     best, still, facing, moved = float("inf"), 0, None, 0.0
-    first = None
+    first, swung = None, None
     end = time.time() + T.get("press_max_s", 1.5)
     while time.time() < end:
         _, bgr = grab(scr)
@@ -994,6 +1491,9 @@ def press_into(scr, target):
         if not near:
             break
         target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+        if swung is None and swing_px is not None and gap(target, P) <= swing_px:
+            mouse_down("left")
+            swung = time.time()
         d = math.hypot(target[0] - P[0], target[1] - P[1])
         first = d if first is None else first
         if d < best - 3:
@@ -1007,16 +1507,71 @@ def press_into(scr, target):
         wait(0.05)
     if first is not None and first - best > 10:
         log(f"[mine] walked into the rock ({first - best:.0f}px closer)")
-    return target, facing
+    return target, facing, swung
+
+
+def hunt_check(hunt, bgr, target, now):
+    """Ask the ore hunt about the rock being mined. Returns (the hunt, or None once it's decided to
+    finish the rock; 'half_left' if it's leaving the rock, else None)."""
+    verdict = hunt.decide(bgr, target, now) if hunt else "wait"
+    if hunt and hunt.half_at is not None and not hunt.looking:
+        # half health: stop hitting while we look at the ores. Swinging on through the ~2 s of
+        # looking took a rock so close to breaking that it broke anyway once we walked off.
+        mouse_up("left")
+        hunt.looking = True
+    elif hunt and hunt.looking and hunt.half_at is None:
+        hunt.looking = False  # a false alarm: it's still whole - swing again
+        mouse_down("left")
+    if verdict == "keep":
+        log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px): finishing it")
+        if STATS:
+            STATS.count("hunt_kept")
+        _ore["tag"] = "_KEPT"
+        _ore["kept_px"] = hunt.colour  # checked against the pop-up once it breaks
+        mouse_down("left")  # back to mining it
+        return None, None
+    if verdict == "leave":
+        log(f"[hunt] half health ({hunt.how}) - no wanted colour ({hunt.colour}px): leaving it half-mined")
+        if STATS:
+            STATS.count("half_left")
+        _ore["tag"] = "_LEFT"
+        remember_mined(target, T.get("hunt_skip_s", 45), hide_all=True)
+        return hunt, "half_left"
+    return hunt, None
 
 
 def mine(scr, target):
+    """Mine the rock (see _mine); with --record-ores, also closes this rock's close-up folder."""
+    result = "stopped"
+    _ore["popup_rows"] = None
+    _ore.pop("kept_px", None)
+    try:
+        result = _mine(scr, target)
+    finally:
+        ore_record_done(None, result)
+    if result == "mined":
+        ore_popup_shot(scr)
+        hunt_verdict()
+    return result
+
+
+def _mine(scr, target):
     """Hold left click and keep walking into the rock (so we face it and stay in reach) until
     it's gone from around the character. Returns mined / full / gave_up."""
     M = CFG["mining"]
-    target, pressed_facing = press_into(scr, target)
-    start = time.time()
+    first_yellow = bool(target[4])  # what we walked up to (sparks can make grey look yellow)
+    # already touching the rock: start swinging while walking the last bit into it, instead of
+    # walking in first (saves ~1.4 s a rock). swing_gap_px -1 = walk in first, then swing.
+    swing_px = T.get("swing_gap_px", 0)
+    try:
+        target, pressed_facing, swung = press_into(scr, target, swing_px if swing_px >= 0 else None)
+    except BaseException:
+        mouse_up("left")  # paused/stopped while walking in: don't leave the button held
+        raise
+    start = swung or time.time()  # mining time counts from the first swing
+    hunt = Hunt(start) if first_yellow and T.get("mine") == "ore_hunt" else None
     gone, gone_since = 0, None
+    closeups, backs = 0, 0  # frames in a row with the camera jumped in close; step-backs for it
     next_nudge = start  # first: a tiny step toward the rock so the character turns to face it
     first_step = True
     sizes, baseline, shrunk = [], None, 0  # the rock's size once we're next to it
@@ -1024,9 +1579,16 @@ def mine(scr, target):
     heard_at, heard_seen = None, start + 0.5  # a break sound waiting for the screen to confirm it
     facing = pressed_facing  # direction (0-7) of our last step = the way the character faces
     next_reface = 0.0
-    wait(T["settle_s"])  # let a fast character come to rest before deciding where the rock is
-    mouse_down("left")
-    log("[mine] mining")
+    if swung:
+        log(f"[mine] mining (swinging since {time.time() - swung:.1f}s ago, while walking in)")
+    elif _prev.get("closeup"):
+        # the camera went into the rock's ball on the way in: don't swing blind - the loop below
+        # steps back, and swings once the rock is seen again
+        log("[mine] the camera is inside the rock - not swinging until it's back out")
+    else:
+        wait(T["settle_s"])  # let a fast character come to rest before deciding where the rock is
+        mouse_down("left")
+        log("[mine] mining")
     try:
         while time.time() - start < M["max_mine_s"]:
             now = time.time()
@@ -1045,9 +1607,15 @@ def mine(scr, target):
             # gone, even with a yellow one still touching us)
             near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"] and wanted(r)]
             if near:
-                gone, gone_since = 0, None
+                gone, gone_since, closeups = 0, None, 0
+                if "left" not in fm.HELD_BUTTONS and not (hunt and hunt.looking):
+                    mouse_down("left")  # it's there after all (effects hid it): swing again
                 # the rock we're mining = the nearby one closest to where it was
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+                ore_record(bgr, target, start, first_yellow)
+                hunt, res = hunt_check(hunt, bgr, target, now)
+                if res:
+                    return res
                 # its normal size = median while standing next to it during the first moments
                 if baseline is None:
                     if not first_step and gap(target, P) <= T["touch_px"]:
@@ -1101,8 +1669,42 @@ def mine(scr, target):
                         step_toward(target[0] - P[0], target[1] - P[1], T["nudge_s"])
                         facing = want
                     next_reface = time.time() + T["reface_every_s"]
-            else:
+            elif _prev.get("closeup"):
+                # the camera jumped in close (we walked into a yellow rock's ball and the camera
+                # went through it; or under an overhang): we can't see the rock, so this is NOT
+                # the rock breaking (it used to count as 'gone', and a hit sound then as 'heard it
+                # break'). Stop swinging and step back a little, so the camera comes back out,
+                # then carry on with the same rock. Only if that keeps happening, leave it.
                 set_keys(set())
+                if "left" in fm.HELD_BUTTONS:
+                    mouse_up("left")
+                closeups += 1
+                if closeups >= T.get("closeup_back_frames", 2):
+                    closeups = 0
+                    backs += 1
+                    step_toward(P[0] - target[0], P[1] - target[1], T.get("closeup_back_s", 0.2))
+                    if backs > T.get("closeup_max_backs", 3):
+                        log("[mine] the camera keeps going into this rock - leaving it for a while")
+                        remember_mined(target, T["skip_s"], hide_all=True)
+                        if STATS:
+                            STATS.count("closeup_skip")
+                        return "closeup"
+                    log("[mine] the camera went into the rock (too close) - stepping back a little")
+            else:
+                # the ore hunt keeps watching the rock's last spot: when its shell breaks open it
+                # can stop looking like a rock for a while, and without this the hunt never got
+                # to decide and the rock was mined all the way
+                if hunt:
+                    ore_record(bgr, target, start, first_yellow)
+                    hunt, res = hunt_check(hunt, bgr, target, now)
+                    if res:
+                        return res
+                closeups = 0
+                set_keys(set())
+                # stop swinging while we make sure it's gone: after a break this used to be 2-3 s
+                # of hitting the air. If the rock shows up again, swinging starts again.
+                if "left" in fm.HELD_BUTTONS:
+                    mouse_up("left")
                 gone += 1
                 gone_since = gone_since or now
                 snapshot(bgr, rocks, None, f"rock not seen ({gone})")
@@ -1373,6 +1975,18 @@ def go_to_door(scr, on_front=None):
                     wait(0.1)
                     continue
                 blind["miss"] = 0
+                # Walking in under the stall's eaves makes the camera jump in (the eaves block
+                # its view line), so 'Greedy Cey' suddenly looks much bigger. That only happens
+                # in the right spot: stop walking and zoom in step by step from here. (Don't
+                # press E yet - the jump comes and goes, and the E prompt isn't steady.)
+                ws = blind.setdefault("widths", [])
+                if len(ws) >= 3:
+                    usual = float(np.median(ws[-6:]))
+                    if tag["w"] > TS.get("eaves_jump", 1.3) * usual:
+                        log(f"[sell] the camera jumped in ('Greedy Cey' {usual:.0f} -> {tag['w']:.0f}px wide: "
+                            "under the eaves) - in the right spot: zooming in from here")
+                        return True
+                ws.append(tag["w"])
                 # 'Greedy Cey' is right above the seller: line up under it FIRST (sideways taps
                 # only), then go up until right below it. Past it? Step back down.
                 dx, dy = tag["x"] - P[0], P[1] - tag["y"]
@@ -1388,6 +2002,20 @@ def go_to_door(scr, on_front=None):
                     return True
                 else:
                     far = left / w
+                # going back and forth (a/d or w/s, overshooting a tiny target)? Then we're as
+                # close as this gets: zoom in from here. The wiggling kept the picture moving, so
+                # it never counted as stuck and went on for the whole 25 s; zooming in from where
+                # it stood then found the E prompt within 3 s.
+                k_now = next(iter(keys))
+                k_last = blind.get("last_key")
+                close = left <= TS.get("flip_near_names", 2.0) * w  # far off, keep walking
+                if close and k_last and k_last != k_now and {k_last, k_now} in ({"a", "d"}, {"w", "s"}):
+                    blind["flips"] = blind.get("flips", 0) + 1
+                    if blind["flips"] >= TS.get("up_max_flips", 3):
+                        log(f"[sell] going back and forth below 'Greedy Cey' ({dx:+.0f} sideways, "
+                            f"{left:.0f} to go) - close enough: zooming in from here")
+                        return True
+                blind["last_key"] = k_now
                 note = f"sell: to right below 'Greedy Cey' ({dx:+.0f} sideways, {left:.0f} to go)"
                 # still getting closer: keep going, however long the walk takes
                 if left < blind["best"] - 3:
@@ -1457,6 +2085,14 @@ def go_to_door(scr, on_front=None):
                         and abs(off[1]) <= TS.get("below_y_tol_w", 0.35) * u):
                     set_keys(set())
                     log("[sell] below the stall - zooming in until 'Greedy Cey' is visible")
+                    if _shed_geo.get("normal_width") is None and ZOOM["z"] == 1.0:
+                        # how wide the roof looks at your zoom (the run's first trip): after the
+                        # sale, zoom back until it looks this wide again
+                        _shed_geo["normal_width"] = u
+                        log(f"[sell] the stall's roof is {u:.0f}px wide at your zoom")
+                        # the rock map's ruler: its positions are px at YOUR zoom, this turns
+                        # them into stall widths, the same whatever the zoom (2000-wide px)
+                        map_log("roof", f"0,0,{u * bgr.shape[1] / REF_W:.1f}")
                     if _shed_geo.get("ref_angle") is None and ZOOM["z"] == 1.0:
                         # remember which way the roof points with your camera as you set it (the
                         # first trip of the run): after selling, the camera is turned back to match
@@ -1536,6 +2172,7 @@ def go_to_door(scr, on_front=None):
                 move(v[0], v[1], tap, goal_kind=kind)
         if phase == "up":
             log("[sell] slow walk took too long - zooming in on Cey from here")
+            problem("slow_walk_to_seller", scr, "walking up to Greedy Cey took too long", phone=False)
             return True
         log("[sell] couldn't reach the seller")
         return False
@@ -1562,6 +2199,45 @@ def zoom_step(key, n=1):
         wait(TS["zoom_pause_s"])
 
 
+def match_zoom_to_stall(scr):
+    """Zooming back out by as many steps as we zoomed in can overshoot: right under the stall's
+    eaves some zoom-in steps do nothing (the camera is already as close as it goes), so after a
+    sale the camera sat ~20% further out than before. Zoom in or out a step at a time until the
+    stall's roof is as wide as it was at your zoom on the first trip."""
+    ref = _shed_geo.get("normal_width")
+    if not ref or not TS.get("zoom_match_stall", True):
+        return
+    tol = TS.get("zoom_stall_tol", 0.05)
+    for _ in range(TS.get("zoom_stall_max_steps", 4) + 1):
+        widths = []
+        for _ in range(3):
+            _, bgr = grab(scr)
+            g = shed_geometry(bgr, near_ignore_px())
+            if g is not None:
+                widths.append(g["width"])
+            wait(0.08)
+        if not widths:
+            log("[sell] can't see the whole stall roof - leaving the zoom as it is")
+            return
+        ratio = float(np.median(widths)) / ref
+        if not 0.7 <= ratio <= 1.4:
+            # far more than a few zoom steps off: a bad reading (e.g. the eaves pulling the
+            # camera in right by the door) - don't act on it
+            log(f"[sell] the roof looks {ratio:.2f}x as wide as before - not trusting that, leaving the zoom")
+            return
+        if ratio < 1 - tol:
+            log(f"[sell] zoomed out too far (roof {ratio:.2f}x as wide as before) - zooming in a step")
+            zoom_step(TS["zoom_in_key"])
+        elif ratio > 1 + tol:
+            log(f"[sell] still zoomed in a bit (roof {ratio:.2f}x as wide as before) - zooming out a step")
+            zoom_step(TS["zoom_out_key"])
+        else:
+            log(f"[sell] zoom back to how it was (roof {ratio:.2f}x as wide as before)")
+            return
+        wait(0.3)
+    log("[sell] couldn't quite match the zoom from before")
+
+
 def restore_camera(scr, zoom_steps, size_before):
     """Back to straight down, then zoom out by as many steps as we zoomed in, then fine-tune
     until the character is the same size on screen as before the trip (= the same zoom).
@@ -1574,6 +2250,9 @@ def restore_camera(scr, zoom_steps, size_before):
         key_down(TS["tilt_key"]); wait(TS["tilt_hold_s"]); key_up(TS["tilt_key"])
     zoom_step(TS["zoom_out_key"], zoom_steps)
     wait(0.5)
+    _, bgr = grab(scr)
+    set_zoom(1.0, bgr.shape)  # (before measuring the roof: the patch ignored around us scales with it)
+    match_zoom_to_stall(scr)
     if size_before and TS.get("zoom_fine_tune", False):
         for _ in range(TS["max_zoom_fix_steps"]):
             now = measure_self(scr)
@@ -1833,6 +2512,7 @@ def _sell(scr):
     against, last_along = True, float("inf")
     tries, per_try = 0, TS["max_zoom_steps"] + TS["max_zoom_steps"] // every + 2
     unclips, roof_was_seen, miss_n, nudges = 0, True, 0, 0
+    steady = 0  # frames in a row with Cey's E prompt showing
     k = -1
     while True:
         k += 1
@@ -1845,10 +2525,19 @@ def _sell(scr):
                     and found["y"] < Py):
                 n_e = e_prompt_count(gray, found)
                 if n_e <= 1 or nudges >= TS.get("max_e_nudges", 6):
-                    break  # only Cey's prompt is up: stop right here and press E
+                    # only Cey's prompt is up: press E once it stays there (the camera can jump
+                    # in and out right under the eaves, and the prompt with it)
+                    steady += 1
+                    if steady >= TS.get("ready_frames", 2):
+                        break
+                    wait(0.15)
+                    k -= 1  # looking again isn't a zoom attempt
+                    found = None
+                    continue
                 # a potion stand's E prompt is up too: E might buy a potion. Step a little
                 # closer to Cey (and under his name) until only his prompt is left.
                 nudges += 1
+                steady = 0
                 dx = found["x"] - Px
                 keys = {"w"} | ({"d" if dx > 0 else "a"} if abs(dx) > 0.2 * found["w"] else set())
                 log(f"[sell] {n_e} E prompts showing (a potion's too) - stepping closer to Cey")
@@ -1860,6 +2549,7 @@ def _sell(scr):
                 found = None
                 continue
             found = None  # not right above us: carry on zooming
+        steady = 0  # not ready this frame: start counting again
         # Right up against the stall the camera can clip into it (the screen fills with the
         # stall's wooden walls and the pink roof disappears). Then back off a tiny step - and if
         # a zoom step did it, undo that zoom step too.
@@ -2236,7 +2926,8 @@ class Stats:
     COLUMNS = ["started", "label", "version", "mode", "active_min", "total_min", "rocks",
                "yellow", "grey", "rocks_per_hour", "avg_rock_s", "gave_up", "blocked",
                "stash_full", "sold", "sell_failed", "sell_reset", "watchdog", "reequip", "rocks_per_sale",
-               "mining_pct", "walking_pct", "searching_pct", "selling_pct"]
+               "mining_pct", "walking_pct", "searching_pct", "selling_pct", "half_left", "hunt_kept",
+               "hunt_right", "hunt_wrong", "hunt_check", "hunt_unknown", "closeup_skip"]
     PARTS = (("mining", "mining"), ("walking", "walking to rocks"), ("searching", "looking around"),
              ("selling", "selling"))
 
@@ -2244,7 +2935,9 @@ class Stats:
         self.label, self.mode, self.version = label, mode, code_version()
         self.started = None  # set on the first F6
         self.n = {k: 0 for k in ("yellow", "grey", "gave_up", "blocked", "stash_full",
-                                 "sold", "sell_failed", "sell_reset", "watchdog", "reequip")}
+                                 "sold", "sell_failed", "sell_reset", "watchdog", "reequip",
+                                 "half_left", "hunt_kept", "hunt_right", "hunt_wrong", "hunt_check",
+                                 "hunt_unknown", "closeup_skip")}
         self.t = {k: 0.0 for k, _ in self.PARTS}
         self.rock_s = 0.0  # time spent on the rocks that broke
         self.next_report = None
@@ -2255,7 +2948,8 @@ class Stats:
         self.next_report = time.time() + 60 * T.get("stats_every_min", 10)
 
     def count(self, what, n=1):
-        self.n[what] += n
+        # .get: a counter missing from the list above must never stop the run (a KeyError here did)
+        self.n[what] = self.n.get(what, 0) + n
 
     @contextlib.contextmanager
     def timing(self, part):
@@ -2300,6 +2994,9 @@ class Stats:
         print(f"[stats] stash full {r['stash_full']}x, sold {r['sold']}x"
               + (f" ({r['rocks_per_sale']} rocks per sale)" if r["rocks_per_sale"] != "" else "")
               + f", failed sales {r['sell_failed']}, resets after failed sales {r['sell_reset']}")
+        if r["half_left"] or r["hunt_kept"]:
+            print(f"[stats] ore hunt: {r['hunt_kept']} yellow rocks had a wanted colour and were finished, "
+                  f"{r['half_left']} were left half-mined")
         if r["watchdog"] or r["reequip"]:
             print(f"[stats] watchdog resets {r['watchdog']}, pickaxe taken out again {r['reequip']}x")
         print("[stats] time: " + ", ".join(f"{label} {r[k + '_pct']}%" for k, label in self.PARTS))
@@ -2516,11 +3213,61 @@ def recover(scr, why):
     if TS["tilt_method"] == "drag":
         right_drag(scr, 0, int(TS["tilt_drag_px"]))  # tilt stops at its limit: straight down
     wait(0.5)
-    reequip_pickaxe("watchdog reset")
     MINED.clear()
     _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
-    walk_home(scr, T.get("watchdog_walk_s", 10.0))
+    if n >= T.get("respawn_after_resets", 2):
+        # walking home hasn't helped (lost, or wedged somewhere): start again from the spawn
+        respawn_and_run_left(scr)
+    else:
+        reequip_pickaxe("watchdog reset")
+        walk_home(scr, T.get("watchdog_walk_s", 10.0))
     _prev["progress_at"] = sum(STATS.t.values())
+
+
+def respawn_and_run_left(scr):
+    """Last resort: reset the character (Esc, R, Enter). It respawns deep in the previous area (the
+    brick tiles), and from there running straight left reaches the rock field (about 13 s with
+    sprint). The camera doesn't change and a reset costs nothing. Stops at the first rocks - the
+    boss arena is further left, so it never just keeps running. Home is set afresh from there."""
+    log("[reset] the watchdog didn't help - resetting the character (Esc, R, Enter) and running "
+        "left from the spawn to the rock field")
+    release_all()
+    fm.press("esc")
+    wait(T.get("respawn_key_gap_s", 0.7))
+    fm.press("r")
+    wait(T.get("respawn_key_gap_s", 0.7))
+    fm.press("enter")
+    wait(T.get("respawn_wait_s", 7.0))
+    _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
+    start = time.time()
+    seen, why = 0, f"ran {T.get('respawn_run_max_s', 18.0):.0f}s without seeing rocks"
+    try:
+        # held directly, not through set_keys: right after a respawn the remembered position is
+        # meaningless, so the walk-box and brick-floor rules would only get in the way here.
+        # The boss arena is still watched: it's left of the rock field.
+        fm.key_down("shift")
+        fm.key_down("a")
+        while time.time() - start < T.get("respawn_run_max_s", 18.0):
+            _, bgr = grab(scr)
+            rocks = scan(bgr)
+            check_danger(bgr)
+            snapshot(bgr, rocks, None, f"after the reset: running left ({time.time() - start:.0f}s)")
+            if DANGER["dist"] < T["arena_keep_px"] * ZOOM["z"]:
+                why = f"the boss arena came into view after {time.time() - start:.1f}s - stopped"
+                break
+            # rocks in view, twice in a row, once we've had time to leave the brick area
+            seen = seen + 1 if len(rocks) >= T.get("respawn_rocks", 2) else 0
+            if seen >= 2 and time.time() - start >= T.get("respawn_run_min_s", 9.0):
+                why = f"rocks in view after {time.time() - start:.1f}s"
+                break
+            wait(0.1)
+    finally:
+        fm.key_up("a")
+        fm.key_up("shift")
+    log(f"[reset] {why} - the next rock I mine becomes home")
+    reset_home()
+    _prev["home_unsure"] = True
+    reequip_pickaxe("respawned")
 
 
 def progress():
@@ -2594,12 +3341,32 @@ def farm_loop(scr):
                 # a blocked rock is already skipped; just pick the next one
             elif status == "arrived":
                 t0 = time.time()
+                pity_start_rock(target)
                 with STATS.timing("mining"):
                     result = mine(scr, target)
                 print(f"[macro] rock: {result}")
+                took = time.time() - t0
+                if took > T.get("long_mine_s", 20.0):
+                    # rocks take ~12 s: this long often means it was hitting terrain (a pillar's
+                    # base) - keep the pictures from before, to see what it was
+                    problem("long_mine", scr, f"{result} after {took:.0f}s", phone=False)
+                _ore["force"] = []
+                if result == "mined" and target[4]:
+                    cols = _ore.get("popup_colours")
+                    if _ore.get("popup_rows") == 0 or (cols is not None and "gold" not in cols):
+                        # nothing came out: no real yellow rock broke (e.g. our own orange shirt
+                        # was taken for one) - the game doesn't count that toward pity either.
+                        # Every real one gives Eclipse Stone (the gold row); rows without it are
+                        # still showing from the rock before (an Invertite row once was).
+                        log("[pity] no new Eclipse Stone in the pop-up - that wasn't a real rock breaking: not counting it")
+                    else:
+                        pity_rock_mined()
                 if result == "mined":
                     STATS.rock(target[4], time.time() - t0)
                     progress()
+                    _prev["gave_up_row"] = 0
+                elif result == "half_left":
+                    progress()  # ore hunt: a yellow rock checked and left - that's work done
                     _prev["gave_up_row"] = 0
                 elif result == "gave_up":
                     STATS.count("gave_up")
@@ -2694,6 +3461,20 @@ def main():
         print("[macro] MOON ONLY: mining only the grey Moon rocks - yellow Eclipse rocks are left for you")
     else:
         print("[macro] mining all rocks, yellow Eclipse rocks first")
+    if "--ore-hunt" in sys.argv:
+        T["mine"] = "ore_hunt"
+    if T.get("mine") == "ore_hunt":
+        T["ore_record"] = True  # every yellow rock is recorded, to check the colour rule
+        print("[macro] ORE HUNT: yellow rocks are mined to half health; ones with violet/purple/pink "
+              "on them are finished, the rest are left (grey rocks are mined as usual)")
+    if "--record-ores" in sys.argv:
+        T["ore_record"] = True
+    if T.get("ore_record"):
+        print(f"[macro] RECORDING ORES: close-ups of every yellow rock while it's mined go to {ORE_DIR}")
+    pity = pity_load()
+    if pity:
+        print(f"[pity] Eclipse rock pity (from pity.json): {pity_text(pity)}. Copy the numbers from "
+              "the game's pity panel into pity.json now and then: the macro can't see ores you get by luck")
     global BREAK_LISTENER, STATS
     label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv[:-1] else ""
     STATS = Stats(label, T.get("mine", "all"))
