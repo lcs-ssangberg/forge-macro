@@ -7,6 +7,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Ore hunt: close-ups for Ewalkerite.** Ewalkerite (a fully white ghost with red glasses) never got kept, because the hunt only looks for violet. Now, when a half-mined rock shows a bright-white ore (the common white ore is a little grey) or red right next to a white one, the hunt zooms the camera in 4 steps, saves a sharp picture in `%LOCALAPPDATA%\ForgeMacro\ghost_zoom`, and zooms back out by the same 4 steps. On the last 80 rocks that would have happened on 4. It doesn't change which rocks are finished yet: first we look at the pictures to learn what Ewalkerite looks like up close. Rocks it zoomed in on are tagged `_GHOST` in `ore_shots`. Turn it off with `"hunt_ghost": false`.
 - **Collect logs** (`Collect logs.bat`): when something doesn't work, double-click it and send the zip it puts on your Desktop. It holds the newest logs, problem screenshots and debug frames, your config.json and sell_spots.json, and your screen size and Windows scaling. Your phone-message settings are not included.
 
 ## 2026-12-06 (main)

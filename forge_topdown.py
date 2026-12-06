@@ -636,6 +636,8 @@ def player_px(shape):
 def grab(scr):
     if not fm.roblox_in_front():
         raise Paused  # never act on (or look at) another window; resumes when Roblox is back
+    if _prev.get("zoom_debt"):
+        pay_zoom_debt()  # a pause cut an ore close-up short: zoom back out before looking
     gray = scr.grab()
     bgr = np.ascontiguousarray(fm.LAST_FRAME[..., :3])
     check_danger(bgr)
@@ -1225,6 +1227,108 @@ def wanted_colour(bgr, target):
     return int(((h >= lo) & (h <= hi) & (sat > 70) & (v > 60)).sum())
 
 
+def _shell_inside(hsv, mid):
+    """The yellow rock's golden shell filled in (a mask), or None: where its ores are."""
+    h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    m = ((h >= T.get("hunt_ring_hue_min", 15)) & (h <= 35) & (sat > 120) & (v > 140)).astype(np.uint8)
+    m = cv2.dilate(m, np.ones((5, 5), np.uint8))
+    n, lab, st, cen = cv2.connectedComponentsWithStats(m)
+    near = [i for i in range(1, n) if math.hypot(cen[i][0] - mid[0], cen[i][1] - mid[1])
+            < 0.6 * T.get("hunt_look_px", 80)]
+    if not near:
+        return None
+    i = max(near, key=lambda k: st[k][4])
+    ys, xs = np.nonzero(lab == i)
+    inside = np.zeros(m.shape, np.uint8)
+    cv2.fillConvexPoly(inside, cv2.convexHull(np.column_stack([xs, ys]).astype(np.int32)), 1)
+    return cv2.erode(inside, np.ones((3, 3), np.uint8)).astype(bool)
+
+
+def ghost_look(hsv, mid):
+    """Ewalkerite: a FULLY white ghost, not round, with red glasses. The common white ore looks
+    alike but is round and a little grey: on 80 saved rocks its brightness (90th percentile)
+    was ~190-210, only 4 of 409 white blobs reached 240. Red right beside the white is the
+    glasses (the red damage numbers sit on the rock too, but rarely touch a white ore: 0-5 px).
+    Returns the most ghost-like white thing inside the shell - {px, bright, round, red, suspect}
+    - or None. Sizes are in 2000-wide px."""
+    if hsv is None:
+        return None
+    inside = _shell_inside(hsv, mid)
+    if inside is None:
+        return None
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    light = (inside & (s < 50) & (v > 160)).astype(np.uint8)
+    red = inside & ((h <= 6) | (h >= 172)) & (s > 120) & (v > 90)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(light)
+    best = None
+    for i in range(1, n):
+        area = int(st[i][4])
+        if area < T.get("hunt_ghost_min_px", 8):
+            continue
+        blob = lab == i
+        bright = float(np.percentile(v[blob], 90))
+        ys, xs = np.nonzero(blob)
+        _, r = cv2.minEnclosingCircle(np.column_stack([xs, ys]).astype(np.float32))
+        beside = cv2.dilate(blob.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+        g = {"px": area, "bright": int(round(bright)), "round": round(area / (math.pi * r * r + 1), 2),
+             "red": int((red & beside).sum())}
+        g["suspect"] = bool(bright >= T.get("hunt_ghost_v", 228) or g["red"] >= T.get("hunt_ghost_red_px", 4))
+        key = (g["suspect"], bright + 3 * g["red"])
+        if best is None or key > best[0]:
+            best = (key, g)
+    return best[1] if best else None
+
+
+GHOST_DIR = os.path.join(DATA_DIR, "ghost_zoom")
+
+
+def pay_zoom_debt():
+    """Zoom back out by the steps a close-up zoomed in. Never waits on a pause and never presses
+    keys into another window: if it's cut short, the next screenshot (grab) finishes it."""
+    while _prev.get("zoom_debt", 0) > 0 and Ctl.running and fm.roblox_in_front():
+        key_down(TS["zoom_out_key"]); time.sleep(TS["zoom_step_s"]); key_up(TS["zoom_out_key"])
+        time.sleep(TS["zoom_pause_s"])
+        _prev["zoom_debt"] -= 1
+    if _prev.get("zoom_debt", 0) <= 0 and _prev.pop("zoom_debt", None) is not None:
+        time.sleep(T.get("hunt_zoom_settle_s", 0.4))
+        set_zoom(1.0)  # (the same zoom as before: this only restarts the frame-to-frame tracking)
+
+
+def ghost_closeup(scr, g):
+    """The ore hunt saw a white-ghost suspect: zoom in on our character (the rock is right next
+    to us, so it stays in view), save a sharp picture, zoom back out by the same steps."""
+    steps = int(T.get("hunt_zoom_steps", 4))
+    log(f"[hunt] white-ore suspect (white {g['px']}px, brightness {g['bright']}, roundness "
+        f"{g['round']}, red beside it {g['red']}px) - zooming in {steps} steps for a close look")
+    if STATS:
+        STATS.count("ghost_zoom")
+    set_keys(set())
+    try:
+        for _ in range(steps):
+            _prev["zoom_debt"] = _prev.get("zoom_debt", 0) + 1  # before: a pause mid-press still zoomed
+            zoom_step(TS["zoom_in_key"])
+        wait(T.get("hunt_zoom_settle_s", 0.4))
+        _, bgr = grab(scr)
+        H, W = bgr.shape[:2]
+        P = player_px(bgr.shape)
+        hw, hh = int(0.22 * W), int(0.3 * H)
+        crop = bgr[max(0, int(P[1]) - hh):int(P[1]) + hh, max(0, int(P[0]) - hw):int(P[0]) + hw]
+        name = time.strftime("%Y-%m-%d_%H-%M-%S") + f"_b{g['bright']}_r{g['red']}.jpg"
+        try:
+            os.makedirs(GHOST_DIR, exist_ok=True)
+            cv2.imwrite(os.path.join(GHOST_DIR, name), crop, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            if _ore.get("dir"):
+                cv2.imwrite(os.path.join(_ore["dir"], "zoom.jpg"), crop, [cv2.IMWRITE_JPEG_QUALITY, 92])
+            old = sorted(os.listdir(GHOST_DIR))
+            for f in old[:-T.get("hunt_ghost_keep", 400)]:
+                os.remove(os.path.join(GHOST_DIR, f))
+            log(f"[hunt] close-up saved: {os.path.join(GHOST_DIR, name)}")
+        except OSError as ex:
+            log(f"[hunt] couldn't save the close-up: {ex}")
+    finally:
+        pay_zoom_debt()
+
+
 class Hunt:
     """Watches one yellow rock while it's mined; decide() says keep / leave / wait."""
 
@@ -1232,6 +1336,7 @@ class Hunt:
         self.start, self.base, self.hits, self.half_at, self.colour = start, [], 0, None, 0
         self.how, self.jagged, self.looking, self.no_ring = "", 0, False, 0
         self.round_again = 0
+        self.ghost, self.zoomed = None, False  # white-ghost (Ewalkerite) suspect; close-up taken
 
     def decide(self, bgr, target, now):
         el = now - self.start
@@ -1280,8 +1385,15 @@ class Hunt:
                 self.round_again = 0
         if now - self.half_at >= T.get("hunt_settle_s", 0.5):  # the ores pop out a moment later
             self.colour = max(self.colour, wanted_colour(bgr, target))
+            if T.get("hunt_ghost", True) and not self.zoomed and bgr is not None:
+                g = ghost_look(*_hunt_crop(bgr, target))
+                if g and (self.ghost is None or (g["suspect"], g["bright"] + 3 * g["red"])
+                          > (self.ghost["suspect"], self.ghost["bright"] + 3 * self.ghost["red"])):
+                    self.ghost = g
         if now - self.half_at < T.get("hunt_look_s", 1.5):
             return "wait"
+        if self.ghost and self.ghost["suspect"] and not self.zoomed:
+            return "zoom"  # a closer look first (hunt_check zooms in, saves it, zooms out)
         return "keep" if self.colour >= T.get("hunt_violet_px", 25) else "leave"
 
 
@@ -1510,10 +1622,17 @@ def press_into(scr, target, swing_px=None):
     return target, facing, swung
 
 
-def hunt_check(hunt, bgr, target, now):
+def hunt_check(hunt, bgr, target, now, scr=None):
     """Ask the ore hunt about the rock being mined. Returns (the hunt, or None once it's decided to
     finish the rock; 'half_left' if it's leaving the rock, else None)."""
     verdict = hunt.decide(bgr, target, now) if hunt else "wait"
+    if verdict == "zoom":
+        # a white-ghost (Ewalkerite) suspect: a sharp close-up for now; the keep rule stays the
+        # colour one until we've seen what a real one looks like up close
+        hunt.zoomed = True
+        if scr is not None:
+            ghost_closeup(scr, hunt.ghost)
+        return hunt, None
     if hunt and hunt.half_at is not None and not hunt.looking:
         # half health: stop hitting while we look at the ores. Swinging on through the ~2 s of
         # looking took a rock so close to breaking that it broke anyway once we walked off.
@@ -1526,7 +1645,7 @@ def hunt_check(hunt, bgr, target, now):
         log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px): finishing it")
         if STATS:
             STATS.count("hunt_kept")
-        _ore["tag"] = "_KEPT"
+        _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_KEPT"
         _ore["kept_px"] = hunt.colour  # checked against the pop-up once it breaks
         mouse_down("left")  # back to mining it
         return None, None
@@ -1534,7 +1653,7 @@ def hunt_check(hunt, bgr, target, now):
         log(f"[hunt] half health ({hunt.how}) - no wanted colour ({hunt.colour}px): leaving it half-mined")
         if STATS:
             STATS.count("half_left")
-        _ore["tag"] = "_LEFT"
+        _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_LEFT"
         remember_mined(target, T.get("hunt_skip_s", 45), hide_all=True)
         return hunt, "half_left"
     return hunt, None
@@ -1613,7 +1732,7 @@ def _mine(scr, target):
                 # the rock we're mining = the nearby one closest to where it was
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
                 ore_record(bgr, target, start, first_yellow)
-                hunt, res = hunt_check(hunt, bgr, target, now)
+                hunt, res = hunt_check(hunt, bgr, target, now, scr)
                 if res:
                     return res
                 # its normal size = median while standing next to it during the first moments
@@ -1696,7 +1815,7 @@ def _mine(scr, target):
                 # to decide and the rock was mined all the way
                 if hunt:
                     ore_record(bgr, target, start, first_yellow)
-                    hunt, res = hunt_check(hunt, bgr, target, now)
+                    hunt, res = hunt_check(hunt, bgr, target, now, scr)
                     if res:
                         return res
                 closeups = 0
@@ -2927,7 +3046,7 @@ class Stats:
                "yellow", "grey", "rocks_per_hour", "avg_rock_s", "gave_up", "blocked",
                "stash_full", "sold", "sell_failed", "sell_reset", "watchdog", "reequip", "rocks_per_sale",
                "mining_pct", "walking_pct", "searching_pct", "selling_pct", "half_left", "hunt_kept",
-               "hunt_right", "hunt_wrong", "hunt_check", "hunt_unknown", "closeup_skip"]
+               "hunt_right", "hunt_wrong", "hunt_check", "hunt_unknown", "closeup_skip", "ghost_zoom"]
     PARTS = (("mining", "mining"), ("walking", "walking to rocks"), ("searching", "looking around"),
              ("selling", "selling"))
 
@@ -2937,7 +3056,7 @@ class Stats:
         self.n = {k: 0 for k in ("yellow", "grey", "gave_up", "blocked", "stash_full",
                                  "sold", "sell_failed", "sell_reset", "watchdog", "reequip",
                                  "half_left", "hunt_kept", "hunt_right", "hunt_wrong", "hunt_check",
-                                 "hunt_unknown", "closeup_skip")}
+                                 "hunt_unknown", "closeup_skip", "ghost_zoom")}
         self.t = {k: 0.0 for k, _ in self.PARTS}
         self.rock_s = 0.0  # time spent on the rocks that broke
         self.next_report = None
