@@ -89,7 +89,7 @@ Also:
 - **Graphics: potato** (the lowest graphics quality). The macro was made with it, and less detail on the ground means fewer things that look like rocks.
 - **Pickaxe skin: yin-yang**, if you have it. The macro watches the rock while you mine, and a different pickaxe looks different while it swings.
 - **Hide all armour pieces**, so your character is just your avatar. Armour changes your character's shape and colour.
-- **A black avatar if you can**, like the character in `example_view.jpg` below. The macro was made with a dark character, so a dark one is the least likely to be mistaken for a rock or an ore.
+- **A black avatar if you can.** The macro was made with a dark character, so a dark one is the least likely to be mistaken for a rock or an ore.
 
 ### Where to stand and the camera
 
@@ -103,7 +103,7 @@ Your screen should look like this (`example_view.jpg` in this folder):
 
 ![The game set up for the macro: camera straight down over the rock field, character in the middle](example_view.jpg)
 
-**Turn Dungeon Guides off** (*Settings > Gameplay*). The orange arrow with a distance ("64m") on the left of this picture is the Dungeon Guide: with it off, you won't see it.
+**Turn Dungeon Guides off** (*Settings > Gameplay*). The orange arrow with a distance ("60m") on the left of this picture is the Dungeon Guide: with it off, you won't see it.
 
 ## 3. Check what it sees (no keys pressed)
 
