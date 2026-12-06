@@ -961,19 +961,54 @@ def ore_popup_shot(scr):
     """A yellow rock we recorded just broke: the pop-up naming its ores comes a moment later in
     the bottom-left corner. Save it next to the close-ups, so we know what that rock really had."""
     where = _ore.get("last_dir")
+    _ore["popup_rows"] = None
     if not where:
         return
     _ore["last_dir"] = None
     try:
-        wait(T.get("ore_popup_wait_s", 1.5))
-        _, bgr = grab(scr)
-        H, W = bgr.shape[:2]
-        cv2.imwrite(os.path.join(where, "popup.jpg"), bgr[int(0.5 * H):int(0.93 * H), :int(0.25 * W)],
-                    [cv2.IMWRITE_JPEG_QUALITY, 95])
+        # look a few times: one picture at 1.5 s often missed it. Keep the one with the most rows.
+        best, best_n, unsure, same = None, -1, False, 0
+        end = time.time() + T.get("ore_popup_look_s", 2.7)
+        wait(0.3)
+        while time.time() < end:
+            _, bgr = grab(scr)
+            H, W = bgr.shape[:2]
+            crop = bgr[int(0.5 * H):int(0.93 * H), :int(0.25 * W)]
+            if camera_closeup(cv2.resize(bgr, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)):
+                unsure = True  # the camera's inside a ball: the pop-up can't be read on that
+            n = popup_rows(crop)
+            if n > best_n:
+                best, best_n, same = crop, n, 0
+            else:
+                same += 1
+                if best_n > 0 and same >= 2:
+                    break  # its rows are all up
+            wait(0.3)
+        cv2.imwrite(os.path.join(where, "popup.jpg"), best, [cv2.IMWRITE_JPEG_QUALITY, 95])
+        _ore["popup_rows"] = None if (unsure and best_n <= 0) else best_n
+        log(f"[ore] the pop-up showed {best_n} item row{'s' if best_n != 1 else ''}"
+            + (" (couldn't read it well: the camera was inside the rock)" if unsure and best_n <= 0 else ""))
     except Paused:
         raise
     except Exception as ex:  # a missing picture must never stop the mining
         log(f"[ore] couldn't save the pop-up picture: {ex}")
+
+
+def popup_rows(crop):
+    """How many item rows the pick-up pop-up shows (crop = the bottom-left corner: 0.5-0.93 of the
+    screen's height, left quarter). Each row is a near-black panel across the corner; the ground
+    is grey. 0 = nothing was picked up."""
+    h, w = crop.shape[:2]
+    v = cv2.cvtColor(crop[:, int(0.25 * w):int(0.7 * w)], cv2.COLOR_BGR2HSV)[..., 2]
+    on = list((v < 70).mean(axis=1) > 0.6) + [False]
+    n, start = 0, None
+    for y, o in enumerate(on):
+        if o and start is None:
+            start = y
+        elif not o and start is not None:
+            n += (y - start) >= 0.05 * h
+            start = None
+    return n
 
 
 # --- ore hunt (--ore-hunt): yellow rocks are mined to half health only. At half the rock's round
@@ -1026,7 +1061,11 @@ def wanted_colour(bgr, target):
     if hsv is None:
         return 0
     h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
-    return int(((h >= 122) & (h <= 165) & (sat > 70) & (v > 60)).sum())
+    # measured on potato graphics: Fireatackkite's hat 135-145, Aidaite's fox 125-135, while a
+    # blue-and-pink figure that was no wanted ore sat at 120-125 (from 122 it gave 102 px and
+    # was finished; from 127 it gives 31, the two real ones 81 and 66)
+    lo, hi = T.get("hunt_hue_min", 127), T.get("hunt_hue_max", 165)
+    return int(((h >= lo) & (h <= hi) & (sat > 70) & (v > 60)).sum())
 
 
 class Hunt:
@@ -1317,6 +1356,7 @@ def hunt_check(hunt, bgr, target, now):
 def mine(scr, target):
     """Mine the rock (see _mine); with --record-ores, also closes this rock's close-up folder."""
     result = "stopped"
+    _ore["popup_rows"] = None
     try:
         result = _mine(scr, target)
     finally:
@@ -3113,7 +3153,12 @@ def farm_loop(scr):
                     problem("long_mine", scr, f"{result} after {took:.0f}s", phone=False)
                 _ore["force"] = []
                 if result == "mined" and target[4]:
-                    pity_rock_mined()
+                    if _ore.get("popup_rows") == 0:
+                        # nothing came out: no real yellow rock broke (e.g. our own orange shirt
+                        # was taken for one) - the game doesn't count that toward pity either
+                        log("[pity] the pop-up showed nothing - that wasn't a real rock breaking: not counting it")
+                    else:
+                        pity_rock_mined()
                 if result == "mined":
                     STATS.rock(target[4], time.time() - t0)
                     progress()
