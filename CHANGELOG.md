@@ -9,6 +9,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 Nothing yet.
 
+## 2026-12-06, third update (main)
+
+- **Fixed: a false "boss arena" alarm while walking up to Greedy Cey** (from a tester's log, 1920×1080 screen). After zooming the camera in below the stall, the safety reported the boss arena 552 px away and walked the character off. It then lost sight of Cey and took that to mean it was right under him, so it zoomed in on empty ground until it gave up. The arena test looks for big teal patches, and zoomed in everything looks bigger, so a rock's light-blue glints could pass. The size limits for the arena floor and the orange brick floor now grow with the zoom. If the safety moved the character just before Cey went out of view, the walk-up no longer counts that as being under Cey. At normal zoom nothing changes. Not tried in the game yet: the tester's export didn't keep the screenshot of the moment.
+
 ## 2026-12-06, second update (main)
 
 - **Launcher window** (`launcher.pyw`, or `Forge Macro launcher.bat`): no more .bat files or typed commands. Pick a mode (Mine everything, Ore hunt, Moon rocks only, Mine + record ores), press Start, and Run / Pause brings Roblox to the front for you. What the macro prints shows in the window. F6 and F8 still work. The Tools tab has the tests, Export logs (the zip for whoever is helping you, shown in Explorer when it's made), Update, and a desktop shortcut. The Settings tab changes the main settings in `config.json` without touching anything else in it. Closing the window stops the macro.

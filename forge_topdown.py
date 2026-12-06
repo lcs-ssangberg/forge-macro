@@ -891,7 +891,8 @@ def check_brick(f, s):
     m[int(T["hud_bottom"] * H):] = 0
     m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(m)
-    big = [i for i in range(1, n) if st[i][4] >= T.get("brick_min_px", 12000)]
+    # zoomed in (selling), everything looks z^2 bigger: so must the patch
+    big = [i for i in range(1, n) if st[i][4] >= T.get("brick_min_px", 12000) * ZOOM["z"] ** 2]
     if not big:
         BRICK.update(dist=float("inf"), dir=(0.0, 0.0))
         return
@@ -925,9 +926,12 @@ def check_danger(bgr):
     arena = np.zeros_like(teal)
     # how much REAL teal is in each area (the enlarging above makes rock glints look bigger)
     real = np.bincount(lab.ravel(), weights=raw.ravel(), minlength=n)
+    # zoomed in (selling), glints look z^2 bigger: on a tester's screen a rock's glints by the
+    # stall passed for the arena at 1.39x and the safety walked them away from Cey
+    z2 = ZOOM["z"] ** 2
     for i in range(1, n):
         # only big teal areas; glints on rocks' edges don't count
-        if stats[i][4] >= T["arena_min_px"] and real[i] >= T.get("arena_min_raw_px", 500):
+        if stats[i][4] >= T["arena_min_px"] * z2 and real[i] >= T.get("arena_min_raw_px", 500) * z2:
             arena[lab == i] = 1
     DANGER["s"] = s
     if not arena.any():
@@ -968,6 +972,8 @@ def safe_keys(wanted):
         if wanted != away and time.time() - _prev.get("arena_log", 0) > 2:
             _prev["arena_log"] = time.time()
             log(f"[safety] boss arena only {d:.0f}px away - backing off")
+        if wanted != away:
+            _prev["safety_moved"] = time.time()
         return set(away)
     if d < T["arena_keep_px"] * ZOOM["z"]:
         wanted = {k for k in wanted if KEY_DIR[k][0] * ax + KEY_DIR[k][1] * ay <= 0.3}
@@ -978,6 +984,8 @@ def safe_keys(wanted):
             if wanted != {"a"} and time.time() - _prev.get("brick_log", 0) > 5:
                 _prev["brick_log"] = time.time()
                 log(f"[safety] previous area only {BRICK['dist']:.0f}px away - turning back left")
+            if wanted != {"a"}:
+                _prev["safety_moved"] = time.time()
             return {"a"}
         wanted = {k for k in wanted if KEY_DIR[k][0] * bx + KEY_DIR[k][1] * by <= 0.3}
     # stay inside the box: at an edge, refuse to go further out; well past it, step back in.
@@ -2503,6 +2511,11 @@ def go_to_door(scr, on_front=None):
                     # while after seeing it = we're right under it: go zoom in and interact.
                     blind["miss"] = blind.get("miss", 0) + 1
                     if blind["miss"] >= TS.get("lost_frames", 4):
+                        if time.time() - _prev.get("safety_moved", 0) < TS.get("safety_lost_s", 4):
+                            # the safety walked us off (a tester's arena false alarm): we're not
+                            # under Cey, we're somewhere else - zooming in there finds nothing
+                            log("[sell] lost sight of 'Greedy Cey' after the safety moved us - not at the stall")
+                            return False
                         log("[sell] lost sight of 'Greedy Cey' - must be right below it: zooming in")
                         return True
                     wait(0.1)
