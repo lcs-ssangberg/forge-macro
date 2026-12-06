@@ -34,6 +34,7 @@ import keyboard
 import numpy as np
 
 import forge_macro as fm
+import rock_map
 from forge_macro import (CFG, Ctl, Paused, key_down, key_up, log, mouse_down, mouse_up,
                          release_all, wait)
 
@@ -406,6 +407,8 @@ def allowed_rock(r, P):
     left-of-home limit. (One rule, used both for picking and for 'is there anything to mine'.)"""
     if not wanted(r):
         return False
+    if not map_allows(r):
+        return False
     # home not trusted (just moved away from the arena): any rock in view that's safely away
     # from the arena will do - mining it is what sets the new home
     rb = stall_box("rock_box")
@@ -522,6 +525,159 @@ def map_log_rocks(rocks, P, W):
     map_log("rocks", f"{me[0]:.0f},{me[1]:.0f},{rs}")
 
 
+def stall_ground(door, P):
+    """The door's spot on the ground: the roof is high up, so seen from the camera above us it
+    looks pushed out from the screen centre - pull it back in (same as stall_seen)."""
+    par = 1.0 + T.get("roof_parallax", 0.15)
+    return P[0] + (door[0] - P[0]) / par, P[1] + (door[1] - P[1]) / par
+
+
+def map_log_from_stall(rocks, door, P, W):
+    """Rocks measured straight from the stall's door in the SAME picture (no walking drift at
+    all), in map units: 2000-wide px at normal zoom. These make the spot map (--build-map)."""
+    if ZOOM["z"] != 1.0 or not rocks:
+        return
+    g = stall_ground(door, P)
+    u = REF_W / W
+    rs = ";".join(f"{(r[0] - g[0]) * u:.0f}:{(r[1] - g[1]) * u:.0f}:{r[2] * u * u:.0f}:{int(bool(r[4]))}"
+                  for r in rocks)
+    me = f"{(P[0] - g[0]) * u:.0f},{(P[1] - g[1]) * u:.0f}"
+    geo = _shed_geo.get("last")
+    if geo is None:
+        return
+    # the ruler for the zoom: the roof's width (the character's measured size jumps when it
+    # touches a rock, which once halved a whole survey); and which way the roof points: the
+    # camera's turn differs a little after each sale, and a rock 1000px away moves ~17px per
+    # degree - the map builder turns every look back by this
+    ang = math.degrees(math.atan2(geo["out"][1], geo["out"][0]))
+    map_log("srocks2", f"{me},{geo['width'] * u:.1f};{ang:.1f}|{rs}")
+
+
+# --- the rock-spot map (rock_map.py, rock_spots.json): where rocks can spawn, from the stall
+MAPS = {"m": None, "ang": None, "fix_t": 0.0, "scr": None, "scale": 1.0, "left": {}}
+
+
+def map_load():
+    if not T.get("use_map", True):
+        return
+    try:  # rebuilt from everything logged so far: the map grows with every run
+        rock_map.build(os.path.join(DATA_DIR, "rock_map"), log=log)
+    except Exception as ex:  # (never stops the mining: the last good map is used)
+        log(f"[map] couldn't rebuild the rock-spot map: {ex}")
+    MAPS["m"] = rock_map.load()
+    if MAPS["m"]:
+        log(f"[map] rock-spot map loaded: {len(MAPS['m']['xy'])} spots "
+            f"(built {MAPS['m'].get('built', '?')} from {MAPS['m'].get('looks', '?')} looks)")
+
+
+def map_trusted():
+    """Is our place known well enough to judge rocks by the map? (A stall sighting or a map
+    match within the last map_trust_s seconds.)"""
+    return MAPS["scr"] is not None and time.time() - MAPS["fix_t"] < T.get("map_trust_s", 20)
+
+
+def map_update(rocks, P, W):
+    """Once a frame: where every spot is on screen now (MAPS['scr']), and - when at least
+    map_fix_min_rocks full-size rocks in view sit on spots after one small shift - correct our
+    place by it. That keeps the place right between stall sightings."""
+    m = MAPS["m"]
+    MAPS["scr"] = None
+    if m is None or SHED["x"] is None or MAPS["ang"] is None or not MAPS.get("roof_w") or ZOOM["z"] != 1.0:
+        return
+    u = REF_W / W
+    scale = MAPS["roof_w"] / m["unit_roof_px"]      # screen px per map unit (the roof is the ruler)
+    turn = rock_map.wrap180(MAPS["ang"] - m["ref_angle"])
+    z = ZOOM["z"]
+    me_map = rock_map.to_map(m, [((WORLD["x"] - SHED["x"]) * z, (WORLD["y"] - SHED["y"]) * z)], scale, turn)[0]
+    scr = rock_map.to_screen(m, me_map, P, scale, turn)
+    MAPS["scr"], MAPS["scale"] = scr, scale
+    big = [r for r in rocks if r[2] >= T.get("map_min_area", 1000) * scale ** 2 and not near_stall(r, P)]
+    if len(big) < T.get("map_fix_min_rocks", 3):
+        return
+    shift, n, tot = rock_map.match(scr, [(r[0], r[1]) for r in big],
+                                   T.get("map_max_shift", 220) * scale, T.get("map_tol", 35) * scale)
+    if n < T.get("map_fix_min_rocks", 3) or n < 0.7 * tot:
+        return
+    if n >= 0.8 * tot and time.time() - _MAP.get("m_t", 0) > T.get("map_log_every_s", 1.0):
+        # this picture's place is pinned down by its own rocks: log every rock in it in map units,
+        # so the map can grow past where the stall is in view (the far end of the field)
+        _MAP["m_t"] = time.time()
+        me_true = me_map + rock_map.to_map(m, [shift], scale, turn)[0]
+        rel = rock_map.to_map(m, [(r[0] - P[0], r[1] - P[1]) for r in rocks], scale, turn) + me_true
+        rs = ";".join(f"{x:.0f}:{y:.0f}:{r[2] / scale ** 2:.0f}:{int(bool(r[4]))}" for (x, y), r in zip(rel, rocks))
+        map_log("mrocks", f"{me_true[0]:.0f},{me_true[1]:.0f},{m['unit_roof_px']};{m['ref_angle']}|{rs}")
+    # the rocks show up shifted from where the map says: we're somewhere else by that much
+    k = T.get("map_blend", 0.5)
+    WORLD["x"] += shift[0] * k / z
+    WORLD["y"] += shift[1] * k / z
+    MAPS["scr"] = scr - shift * k
+    MAPS["fix_t"] = time.time()
+    off = float(np.hypot(*shift))
+    if off > 4:
+        map_log("mapfix", f"{WORLD['x'] - SHED['x']:.0f},{WORLD['y'] - SHED['y']:.0f},"
+                          f"{shift[0] / z:.0f}:{shift[1] / z:.0f}:{n}:{tot}")
+    if off > 120 and time.time() - _prev.get("mapfix_log", 0) > 10:
+        _prev["mapfix_log"] = time.time()
+        log(f"[map] position corrected by {off:.0f}px from {n} rocks on their spots")
+
+
+def map_spot(r):
+    """(spot index, how far the rock is from it in map units) - or (None, None) without a map."""
+    if MAPS["scr"] is None:
+        return None, None
+    i, d = rock_map.nearest(MAPS["scr"], (r[0], r[1]))
+    return i, d / MAPS["scale"]
+
+
+def map_allows(r):
+    """False for a 'rock' the map says can't be one (off every spot) or that sits on a spot we
+    left half-mined a moment ago. Only while our place is trusted; else everything goes."""
+    if not map_trusted():
+        return True
+    i, d = map_spot(r)
+    if i is None:
+        return True
+    if d > T.get("map_off_spot", 70):
+        # off the map's area altogether (a part of the field it has never seen)? Then no opinion
+        S = MAPS["scr"]
+        pad = 200 * MAPS["scale"]
+        if not (S[:, 0].min() - pad <= r[0] <= S[:, 0].max() + pad and S[:, 1].min() - pad <= r[1] <= S[:, 1].max() + pad):
+            return True
+        if time.time() - _prev.get("offspot_log", 0) > 30:
+            _prev["offspot_log"] = time.time()
+            log(f"[map] ignoring a 'rock' that isn't on any rock spot ({d:.0f} from the nearest)")
+        return False
+    if MAPS["left"].get(i, 0) > time.time():
+        return False  # left half-mined: healing, tried again later
+    return True
+
+
+def map_unseen_spot(shape, P):
+    """The nearest rock spot that's out of view (screen point), not left half-mined a moment ago
+    and inside the rock field box - or None (no map, place not trusted, all in view)."""
+    if not map_trusted():
+        return None
+    H, W = shape[:2]
+    now = time.time()
+    best = None
+    for i, (x, y) in enumerate(MAPS["scr"]):
+        inside = 0.12 * W < x < 0.88 * W and T["hud_top"] * H < y < T["hud_bottom"] * H
+        if inside or MAPS["left"].get(i, 0) > now:
+            continue
+        if not allowed_rock((x, y, 1e9, 0.0, False), P):
+            continue  # outside the rock field / by the arena / by the stall
+        d = math.hypot(x - P[0], y - P[1])
+        if best is None or d < best[0]:
+            best = (d, (x, y))
+    return best[1] if best else None
+
+
+def map_remember_left(r, secs):
+    i, d = map_spot(r)
+    if i is not None and map_trusted() and d <= T.get("map_off_spot", 70):
+        MAPS["left"][i] = time.time() + secs
+
+
 def camera_closeup(small_bgr):
     """True when the camera has jumped in close (under an overhang: a pillar, the stall's eaves).
     The picture is then nearly all one strongly coloured surface. Normal top-down pictures have a
@@ -542,6 +698,13 @@ def scan(bgr):
         door = find_shed(bgr)
         if door:
             stall_seen(door, player_px(bgr.shape))
+            map_log_from_stall(rocks, door, player_px(bgr.shape), bgr.shape[1])
+            geo = _shed_geo.get("last")
+            if geo is not None:  # the camera's turn and zoom right now; our place is known from the stall
+                MAPS["ang"] = math.degrees(math.atan2(geo["out"][1], geo["out"][0]))
+                w = geo["width"]
+                MAPS["roof_w"] = w if not MAPS.get("roof_w") else 0.7 * MAPS["roof_w"] + 0.3 * w
+                MAPS["fix_t"] = time.time()
     # 1st choice: how the whole picture (mostly the ground's texture) slid since last frame -
     # works even with no rocks in view
     H0, W0 = bgr.shape[:2]
@@ -556,6 +719,7 @@ def scan(bgr):
             log("[look] the camera jumped in close (under an overhang) - ignoring the screen until it's back")
         _prev["closeup"] = _prev.get("closeup", 0) + 1
         _prev["small"] = None
+        MAPS["scr"] = None
         return []
     if _prev.get("closeup"):
         log(f"[look] the camera is back to normal (after {_prev['closeup']} close-up frames)")
@@ -583,6 +747,7 @@ def scan(bgr):
             now = time.time()
             MINED[:] = [m for m in MINED if m[2] > now]
             map_log_rocks(rocks, player_px(bgr.shape), bgr.shape[1])
+            map_update(rocks, player_px(bgr.shape), bgr.shape[1])
             return [r for r in rocks if not hidden(r)]
     # 2nd choice: match rocks between frames
     if prev:
@@ -609,6 +774,7 @@ def scan(bgr):
     now = time.time()
     MINED[:] = [m for m in MINED if m[2] > now]
     map_log_rocks(rocks, player_px(bgr.shape), bgr.shape[1])
+    map_update(rocks, player_px(bgr.shape), bgr.shape[1])
     return [r for r in rocks if not hidden(r)]
 
 
@@ -1732,6 +1898,7 @@ def hunt_check(hunt, bgr, target, now, scr=None):
             STATS.count("half_left")
         _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_LEFT"
         remember_mined(target, T.get("hunt_skip_s", 45), hide_all=True)
+        map_remember_left(target, T.get("hunt_skip_s", 45))  # (by spot: doesn't drift)
         return hunt, "half_left"
     return hunt, None
 
@@ -2980,6 +3147,19 @@ def search_near_home(scr, i):
                 _prev["search_msg"] = None
                 return  # something to mine
             moved = True
+            spot = map_unseen_spot(bgr.shape, P)
+            if spot is not None:
+                # the map knows rock spots out of view: walk toward the nearest one instead of home
+                sx, sy = spot[0] - P[0], spot[1] - P[1]
+                want = set(SECTOR_KEYS[sector_toward(sx, sy)])
+                if safe_keys(want) & want:
+                    if _prev.get("search_msg") != "[map]":
+                        log(f"[map] no rocks to mine in view - walking toward a rock spot out of view "
+                            f"({math.hypot(sx, sy):.0f}px away)")
+                        _prev["search_msg"] = "[map]"
+                    set_keys(want)
+                    wait(0.05)
+                    continue
             hp = home_point()
             hx, hy = hp[0] - WORLD["x"], hp[1] - WORLD["y"]  # home is this way on screen
             if math.hypot(hx, hy) > T["home_radius_px"]:
@@ -3618,11 +3798,54 @@ def test_loop(scr):
         time.sleep(1.0)
 
 
+def survey_map(scr):
+    """--survey-map: stand still on the rock field with the stall in view; for survey_s seconds
+    every rock is measured from the stall's door in each picture (no walking, so no drift), then
+    the map is built. Moving around a little during it (WASD by hand) fills in spots hidden
+    behind the pillar."""
+    secs = T.get("survey_s", 60)
+    print(f"[map] survey: click into Roblox, with the seller's stall and the rocks in view. "
+          f"Looking for {secs}s (F8 stops)...")
+    if not fm.wait_for_roblox(30):
+        return
+    start_log()
+    Ctl.running = True
+    n, end = 0, time.time() + secs
+    try:
+        while time.time() < end and Ctl.running:
+            _, bgr = grab(scr)
+            rocks = find_rocks(bgr)
+            door = find_shed(bgr)
+            P = player_px(bgr.shape)
+            if door and SELF_SIZES and not near_stall_screen(door, P):
+                map_log_from_stall([r for r in rocks if math.hypot(r[0] - door[0], r[1] - door[1])
+                                    > T.get("stall_keepout_px", 350)], door, P, bgr.shape[1])
+                n += 1
+                if n % 25 == 0:
+                    print(f"[map] {n} looks so far ({end - time.time():.0f}s left)")
+            wait(0.1)
+    except Paused:
+        print("[map] stopped (Roblox left the front)")
+    print(f"[map] {n} looks with the stall in view")
+    rock_map.build(os.path.join(DATA_DIR, "rock_map"), log=log)
+
+
+def near_stall_screen(door, P):
+    """Standing right at the stall (its roof hides the field): no use for the survey."""
+    return math.hypot(door[0] - P[0], door[1] - P[1]) < 150
+
+
 def main():
     if "--setup-phone" in sys.argv:
         setup_phone()
         return
+    if "--build-map" in sys.argv:  # rock_spots.json from the rocks logged while mining
+        rock_map.build(os.path.join(DATA_DIR, "rock_map"), log=print)
+        return
     scr = fm.Screen()
+    if "--survey-map" in sys.argv:
+        survey_map(scr)
+        return
     fm.bind_key(CFG["hotkeys"]["quit"], fm.quit_macro)
     if "--test" in sys.argv:
         test_loop(scr)
@@ -3648,6 +3871,7 @@ def main():
         make_break_profile(fm.load_wav(os.path.join(fm.HERE, "learn_break.wav")))
         return
     start_log()
+    map_load()
     fm.bind_key(CFG["hotkeys"]["toggle"], fm.toggle)
     print("[macro] TOP-DOWN mode: camera zoomed out looking straight down, shift lock OFF.")
     print(f"[macro] press {CFG['hotkeys']['toggle'].upper()} to start/pause, "
