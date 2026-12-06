@@ -97,7 +97,7 @@ Also:
 - **Shift lock OFF.**
 - Camera **looking straight down** and zoomed out, so your character is small in the middle of the screen and you can see the rocks around you. Turn the camera so it matches the picture below: the stall is up and to the right of you with its roof at an angle, the long stone beam runs across the top right corner, and a big column comes down from the top middle.
 - **Pickaxe in hotbar slot 1** and equipped (another slot: change `mining.equip_key` in `config.json`).
-- Roblox **full screen** is best (F11), but a window works too. The macro only looks at the Roblox window and finds it by itself. When it starts, it prints `[screen] watching the Roblox window: …`, with the size it sees and whether that's full screen. Make the window big: the smaller it is, the smaller the rocks look.
+- Roblox **full screen** (F11) or a **maximized window** (the square button at the top right of the window). Not a smaller window: there the game's buttons and hotbar don't shrink with the window, so the macro can't find the sale buttons. The macro only looks at the Roblox window and finds it by itself. When it starts, it prints `[screen] watching the Roblox window: …`, with the size it sees and whether that's full screen.
 - **Close panels you don't need**, like the quest list and the players list (TAB). They sit on top of the rock field.
 
 Your screen should look like this (`example_view.jpg` in this folder):
