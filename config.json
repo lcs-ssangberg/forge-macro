@@ -21,6 +21,8 @@
     "ore_record": false,
     "hunt_violet_px": 40,
     "hunt_hue_min": 127,
+    "hunt_far_broken": 0.026,
+    "notify_kept": true,
     "hunt_hue_max": 165,
     "hunt_half_max_s": 8.0,
     "hunt_grow": 1.15,

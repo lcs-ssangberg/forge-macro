@@ -1005,7 +1005,7 @@ def ore_popup_shot(scr):
     """A yellow rock we recorded just broke: the pop-up naming its ores comes a moment later in
     the bottom-left corner. Save it next to the close-ups, so we know what that rock really had."""
     where = _ore.get("last_dir")
-    _ore["popup_rows"] = None
+    _ore["popup_rows"] = _ore["popup_colours"] = None
     if not where:
         return
     _ore["last_dir"] = None
@@ -1030,6 +1030,8 @@ def ore_popup_shot(scr):
             wait(0.3)
         cv2.imwrite(os.path.join(where, "popup.jpg"), best, [cv2.IMWRITE_JPEG_QUALITY, 95])
         _ore["popup_rows"] = None if (unsure and best_n <= 0) else best_n
+        _ore["popup_colours"] = popup_colours(best) if best_n > 0 else None
+        _ore["popup_dir"] = where
         log(f"[ore] the pop-up showed {best_n} item row{'s' if best_n != 1 else ''}"
             + (" (couldn't read it well: the camera was inside the rock)" if unsure and best_n <= 0 else ""))
     except Paused:
@@ -1038,21 +1040,83 @@ def ore_popup_shot(scr):
         log(f"[ore] couldn't save the pop-up picture: {ex}")
 
 
-def popup_rows(crop):
-    """How many item rows the pick-up pop-up shows (crop = the bottom-left corner: 0.5-0.93 of the
-    screen's height, left quarter). Each row is a near-black panel across the corner; the ground
-    is grey. 0 = nothing was picked up."""
+def popup_row_spans(crop):
+    """The item rows of the pick-up pop-up, as (top, bottom) in the crop (= the bottom-left corner:
+    0.5-0.93 of the screen's height, left quarter). Each row is a near-black panel across the
+    corner; the ground is grey. None found = nothing was picked up."""
     h, w = crop.shape[:2]
     v = cv2.cvtColor(crop[:, int(0.25 * w):int(0.7 * w)], cv2.COLOR_BGR2HSV)[..., 2]
     on = list((v < 70).mean(axis=1) > 0.6) + [False]
-    n, start = 0, None
+    spans, start = [], None
     for y, o in enumerate(on):
         if o and start is None:
             start = y
         elif not o and start is not None:
-            n += (y - start) >= 0.05 * h
+            if (y - start) >= 0.05 * h:
+                spans.append((start, y))
             start = None
-    return n
+    return spans
+
+
+def popup_rows(crop):
+    return len(popup_row_spans(crop))
+
+
+def popup_colours(crop):
+    """The colour of each row's item name = its rarity: Eclipse Stone gold (hue ~18), Uncommon
+    green (~57), Rare blue (~104), Divine purple (~134, Fireatackkite), Mythic red (Invertite)."""
+    h, w = crop.shape[:2]
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    out = []
+    for y0, y1 in popup_row_spans(crop):
+        band = hsv[y0:y1, int(0.15 * w):int(0.5 * w)].reshape(-1, 3).astype(int)
+        m = (band[:, 1] > 80) & (band[:, 2] > 120)
+        if m.sum() < 30:
+            out.append("?")
+            continue
+        hue = float(np.median(band[m, 0]))
+        out.append("red" if hue < 10 or hue >= 162 else "gold" if hue < 35 else "green" if hue < 85
+                   else "blue" if hue < 118 else "purple")
+    return out
+
+
+def hunt_verdict():
+    """A rock the hunt finished for its violet: was it worth it? Judged from the pop-up's colours,
+    logged, and added to ore_shots/hunt_results.csv - the record of right and wrong calls."""
+    px = _ore.pop("kept_px", None)
+    if px is None:
+        return
+    cols = _ore.get("popup_colours")
+    if not cols or "gold" not in cols:
+        verdict = "unknown"
+        text = "couldn't read the pop-up" if not cols else "the pop-up only had rows left from before"
+    elif "purple" in cols or "red" in cols:
+        verdict = "right"
+        text = ("a purple (Divine) ore" if "purple" in cols else "a red (Mythic) ore") + " came out - right call"
+    elif all(c == "gold" for c in cols):
+        verdict = "wrong"
+        text = "only Eclipse Stone came out - finished it for nothing"
+    else:
+        verdict = "check"
+        text = f"got {', '.join(c for c in cols if c != 'gold')} items, nothing purple or red - check the picture"
+    log(f"[hunt] check: kept for violet ({px}px) - pop-up {'/'.join(cols or ['-'])}: {text}")
+    if T.get("notify_kept", True):
+        # a phone message for every finished rock (only a few an hour): what came out
+        notify("Forge macro: " + {"right": "rare ore!", "wrong": "finished a rock for nothing",
+                                  "check": "finished a rock", "unknown": "finished a rock"}[verdict],
+               f"Kept a yellow rock for its violet ({px}px): {text}.", "default" if verdict == "right" else "low")
+    if STATS:
+        STATS.count(f"hunt_{verdict}")
+    try:
+        f = os.path.join(ORE_DIR, "hunt_results.csv")
+        new = not os.path.exists(f)
+        with open(f, "a", encoding="utf-8", newline="\n") as out:
+            if new:
+                out.write("time,folder,violet_px,popup,verdict\n")
+            out.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')},{os.path.basename(_ore.get('popup_dir') or '')},"
+                      f"{px},{'/'.join(cols or [])},{verdict}\n")
+    except OSError as ex:
+        log(f"[hunt] couldn't write hunt_results.csv: {ex}")
 
 
 # --- ore hunt (--ore-hunt): yellow rocks are mined to half health only. At half the rock's round
@@ -1098,6 +1162,55 @@ def shell_shape(bgr, target):
     return r, cv2.contourArea(cv2.convexHull(pts)) / (math.pi * r * r + 1)
 
 
+def shell_misfit(bgr, target):
+    """How far the yellow rock's golden outline is from an ellipse (0 = a perfect one), or None.
+    A whole ball is an ellipse at any slant (far off to the side it's seen at an angle and looks
+    oval): measured 0.003-0.019 on 78 whole rocks (the highest cut off by the screen edge). A
+    half-mined rock's broken shell is angular: 0.034-0.090 on 76. So this tells a half-mined rock
+    from across the screen."""
+    hsv, mid = _hunt_crop(bgr, target)
+    if hsv is None:
+        return None
+    h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    m = ((h >= T.get("hunt_ring_hue_min", 15)) & (h <= 35) & (sat > 120) & (v > 140)).astype(np.uint8)
+    n, lab, st, cen = cv2.connectedComponentsWithStats(m)
+    near = [i for i in range(1, n) if math.hypot(cen[i][0] - mid[0], cen[i][1] - mid[1])
+            < 0.6 * T.get("hunt_look_px", 80)]
+    if not near:
+        return None
+    i = max(near, key=lambda k: st[k][4])
+    if st[i][4] < T.get("hunt_min_orange_px", 120):
+        return None
+    ys, xs = np.nonzero(lab == i)
+    hull = cv2.convexHull(np.column_stack([xs, ys]).astype(np.float32)).reshape(-1, 2)
+    if len(hull) < 5:
+        return None
+    (cx, cy), (w, hh), ang = cv2.fitEllipse(hull)
+    if w < 2 or hh < 2:
+        return None
+    a, b, t = w / 2, hh / 2, math.radians(ang)
+    # points all along the hull's edges, measured against the ellipse
+    u = np.linspace(0, 1, 8, endpoint=False)[:, None, None]
+    nxt = np.roll(hull, -1, axis=0)
+    pts = (hull[None] + (nxt - hull)[None] * u).reshape(-1, 2) - (cx, cy)
+    x = pts[:, 0] * math.cos(t) + pts[:, 1] * math.sin(t)
+    y = -pts[:, 0] * math.sin(t) + pts[:, 1] * math.cos(t)
+    return float(np.mean(np.abs(np.sqrt((x / a) ** 2 + (y / b) ** 2) - 1)))
+
+
+def half_mined_far(bgr, r):
+    """Ore hunt: is this yellow rock already half-mined (its shell broken open), with no wanted
+    colour showing? Then don't go to it: it was usually one we left a moment ago, and walking
+    into it only made the camera go into its ball before the hunt could tell. Once it heals
+    (round again, with new ores) it's a target again."""
+    if T.get("mine") != "ore_hunt" or not r[4]:
+        return False
+    m = shell_misfit(bgr, r)
+    if m is None or m < T.get("hunt_far_broken", 0.026):
+        return False
+    return wanted_colour(bgr, r) < T.get("hunt_violet_px", 40)
+
+
 def wanted_colour(bgr, target):
     """How much violet / purple / pink is on the rock (2000-wide px). Not blue: the common blue
     lotus is sky blue; not red: our own character and the damage numbers."""
@@ -1118,6 +1231,7 @@ class Hunt:
     def __init__(self, start):
         self.start, self.base, self.hits, self.half_at, self.colour = start, [], 0, None, 0
         self.how, self.jagged, self.looking, self.no_ring = "", 0, False, 0
+        self.round_again = 0
 
     def decide(self, bgr, target, now):
         el = now - self.start
@@ -1151,6 +1265,19 @@ class Hunt:
             elif el > T.get("hunt_half_max_s", 8.0):
                 self.half_at, self.how = now, f"{el:.1f}s of mining (didn't see the shell break)"
             return "wait"
+        if self.base and self.how.startswith("its shell broke"):
+            # a false alarm? (our shirt touching the ring can make one look broken: 23:36:51 was
+            # left at full health.) The same round ring at its normal size twice more = still whole
+            sh = shell_shape(bgr, target)
+            b = float(np.median(self.base))
+            if sh and sh[1] > 0.9 and sh[0] < T.get("hunt_whole_grow", 1.1) * b:
+                self.round_again += 1
+                if self.round_again >= 2:
+                    log(f"[hunt] false alarm: the ring is round and whole again - mining on")
+                    self.half_at, self.hits, self.colour, self.round_again = None, 0, 0, 0
+                    return "wait"
+            else:
+                self.round_again = 0
         if now - self.half_at >= T.get("hunt_settle_s", 0.5):  # the ores pop out a moment later
             self.colour = max(self.colour, wanted_colour(bgr, target))
         if now - self.half_at < T.get("hunt_look_s", 1.5):
@@ -1241,6 +1368,13 @@ def approach(scr):
             if target is None:
                 # only rocks within the leash of home, so we don't wander off the rock field
                 inside = [r for r in rocks if allowed_rock(r, P)]
+                half = [r for r in inside if half_mined_far(bgr, r)]
+                if half:
+                    inside = [r for r in inside if r not in half]
+                    if time.time() - _prev.get("half_far_log", 0) > 15:
+                        _prev["half_far_log"] = time.time()
+                        log(f"[hunt] {len(half)} yellow rock{'s' if len(half) > 1 else ''} in view "
+                            "already half-mined (broken shell, nothing wanted showing) - not going there")
                 if not inside:
                     snapshot(bgr, rocks, None, "no rocks near home")
                     return "none", None
@@ -1277,9 +1411,14 @@ def approach(scr):
                     continue
                 misses = 0
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+                if target[4] and half_mined_far(bgr, target):
+                    # closer up it turns out to be half-mined already: pick another rock
+                    set_keys(set())
+                    log("[hunt] the yellow rock we're heading for is already half-mined - picking another")
+                    return "lost", None
                 if not target[4]:
                     # heading for a grey rock but a yellow one has come into view: yellow first
-                    eclipse = [r for r in rocks if r[4] and allowed_rock(r, P)]
+                    eclipse = [r for r in rocks if r[4] and allowed_rock(r, P) and not half_mined_far(bgr, r)]
                     if eclipse:
                         target = min(eclipse, key=lambda r: r[3])
                         log(f"[walk] a YELLOW rock came into view - going for it instead "
@@ -1380,11 +1519,15 @@ def hunt_check(hunt, bgr, target, now):
         # looking took a rock so close to breaking that it broke anyway once we walked off.
         mouse_up("left")
         hunt.looking = True
+    elif hunt and hunt.looking and hunt.half_at is None:
+        hunt.looking = False  # a false alarm: it's still whole - swing again
+        mouse_down("left")
     if verdict == "keep":
         log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px): finishing it")
         if STATS:
             STATS.count("hunt_kept")
         _ore["tag"] = "_KEPT"
+        _ore["kept_px"] = hunt.colour  # checked against the pop-up once it breaks
         mouse_down("left")  # back to mining it
         return None, None
     if verdict == "leave":
@@ -1401,12 +1544,14 @@ def mine(scr, target):
     """Mine the rock (see _mine); with --record-ores, also closes this rock's close-up folder."""
     result = "stopped"
     _ore["popup_rows"] = None
+    _ore.pop("kept_px", None)
     try:
         result = _mine(scr, target)
     finally:
         ore_record_done(None, result)
     if result == "mined":
         ore_popup_shot(scr)
+        hunt_verdict()
     return result
 
 
@@ -1436,6 +1581,10 @@ def _mine(scr, target):
     next_reface = 0.0
     if swung:
         log(f"[mine] mining (swinging since {time.time() - swung:.1f}s ago, while walking in)")
+    elif _prev.get("closeup"):
+        # the camera went into the rock's ball on the way in: don't swing blind - the loop below
+        # steps back, and swings once the rock is seen again
+        log("[mine] the camera is inside the rock - not swinging until it's back out")
     else:
         wait(T["settle_s"])  # let a fast character come to rest before deciding where the rock is
         mouse_down("left")
@@ -3200,10 +3349,13 @@ def farm_loop(scr):
                     problem("long_mine", scr, f"{result} after {took:.0f}s", phone=False)
                 _ore["force"] = []
                 if result == "mined" and target[4]:
-                    if _ore.get("popup_rows") == 0:
+                    cols = _ore.get("popup_colours")
+                    if _ore.get("popup_rows") == 0 or (cols is not None and "gold" not in cols):
                         # nothing came out: no real yellow rock broke (e.g. our own orange shirt
-                        # was taken for one) - the game doesn't count that toward pity either
-                        log("[pity] the pop-up showed nothing - that wasn't a real rock breaking: not counting it")
+                        # was taken for one) - the game doesn't count that toward pity either.
+                        # Every real one gives Eclipse Stone (the gold row); rows without it are
+                        # still showing from the rock before (an Invertite row once was).
+                        log("[pity] no new Eclipse Stone in the pop-up - that wasn't a real rock breaking: not counting it")
                     else:
                         pity_rock_mined()
                 if result == "mined":
