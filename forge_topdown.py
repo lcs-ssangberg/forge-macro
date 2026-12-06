@@ -778,6 +778,7 @@ def scan(bgr):
     shifted on screen since the last frame (= how far we walked), kept in _prev['shift']; the
     remembered mined spots move along with it."""
     rocks = not_by_pillar(bgr, find_rocks(bgr))
+    _prev["screen_w"] = bgr.shape[1]
     prev = _prev["rocks"]
     _prev["shift"] = (0.0, 0.0)
     _prev["n"] = _prev.get("n", 0) + 1
@@ -881,12 +882,69 @@ def remember_mined(rock, secs=None, size=None, hide_all=False):
                   None if hide_all else (size or rock[2])])
 
 
+def remember_left(rock):
+    """Ore hunt: a yellow rock left half-mined resets (heals, with new ores) hunt_reset_s after we
+    leave it (33 s, from the user). It's hidden until hunt_head_early_s before that, so we can
+    already be on our way, and arrive about when it resets."""
+    now = time.time()
+    reset = now + T.get("hunt_reset_s", 33.0)
+    MINED.append([rock[0], rock[1], reset + 20.0, None, reset])
+    map_remember_left(rock, T.get("hunt_reset_s", 33.0) - T.get("hunt_head_early_s", 3.0))
+
+
+def reset_in(r):
+    """Seconds until this rock (one we left half-mined) resets: < 0 = it has; None = not one of ours."""
+    best = None
+    for m in MINED:
+        if len(m) > 4 and math.hypot(r[0] - m[0], r[1] - m[1]) < T["mined_radius_px"]:
+            s = m[4] - time.time()
+            best = s if best is None else min(best, s)
+    return best
+
+
 def hidden(r):
     for m in MINED:
         if math.hypot(r[0] - m[0], r[1] - m[1]) < T["mined_radius_px"]:
+            if len(m) > 4:  # left half-mined: hidden until shortly before it resets
+                if time.time() < m[4] - T.get("hunt_head_early_s", 3.0):
+                    return True
+                continue
             if m[3] is None or r[2] < T["base_area_frac"] * m[3]:
                 return True
     return False
+
+
+def wait_for_reset(target):
+    """Got to a yellow rock we left half-mined before it reset: hitting it now would only mine it
+    further. Wait the last moment (at most hunt_head_early_s and a bit), then it's whole again."""
+    if not target or not target[4] or T.get("mine") != "ore_hunt":
+        return
+    left = reset_in(target)
+    if left is not None and left > 0:
+        log(f"[hunt] here {left:.1f}s before this rock resets - waiting for it")
+        wait(min(left, T.get("hunt_head_early_s", 3.0) + 2.0) + T.get("hunt_reset_margin_s", 0.3))
+
+
+def walk_s(edge_px):
+    """About how long walking to a rock this far away (edge, screen px) takes. Measured on 3386
+    walks on a 2880-wide screen: 0.94 s + 3.24 s per 1000 px (scaled for other screen sizes)."""
+    W = _prev.get("screen_w") or 2880
+    return T.get("walk_base_s", 0.94) + T.get("walk_s_per_px", 0.00324) * edge_px * 2880.0 / W
+
+
+def rock_cost(r):
+    """Ore hunt: about how long going to this rock and mining it takes - walking there, waiting for
+    it to reset (one we left half-mined), and mining it: a grey rock all the way (12.8 s median),
+    a yellow one to half health and a look at its ores (7.0 s). None = don't go yet (it won't
+    have reset by the time we get there)."""
+    w = walk_s(gap(r, None))
+    mine = T.get("yellow_half_s", 7.0) if r[4] else T.get("grey_mine_s", 12.8)
+    left = reset_in(r) if r[4] else None
+    if left is not None and left > 0:
+        if left > w + 0.5:
+            return None
+        w = max(w, left)
+    return w + mine
 
 
 def player_px(shape):
@@ -1520,6 +1578,9 @@ def half_mined_far(bgr, r):
     (round again, with new ores) it's a target again."""
     if T.get("mine") != "ore_hunt" or not r[4]:
         return False
+    left = reset_in(r)
+    if left is not None and left <= T.get("hunt_head_early_s", 3.0):
+        return False  # one we left: it resets about when we get there (its shell still looks broken)
     m = shell_misfit(bgr, r)
     if m is None or m < T.get("hunt_far_broken", 0.026):
         return False
@@ -1903,14 +1964,27 @@ def approach(scr):
                 if not inside:
                     snapshot(bgr, rocks, None, "no rocks near home")
                     return "none", None
-                # yellow rocks first; among them (or the grey ones) simply the closest - the
-                # field boxes already keep us on the rock field
-                eclipse = [r for r in inside if r[4]]
-                pool = eclipse or inside
-                target = min(pool, key=lambda r: r[3])
+                note = ""
+                if T.get("mine") == "ore_hunt":
+                    # the rock that takes the least time all in: walking there (and waiting for one
+                    # we left to reset), then a grey rock mined all the way or a yellow one to half
+                    costs = [(c, r) for r in inside for c in [rock_cost(r)] if c is not None]
+                    if not costs:
+                        snapshot(bgr, rocks, None, "rocks in view not reset yet")
+                        return "none", None
+                    cost, target = min(costs, key=lambda cr: cr[0])
+                    left = reset_in(target) if target[4] else None
+                    note = f", about {cost:.0f}s all in" + (
+                        f" (it resets in {left:.0f}s)" if left is not None and left > 0 else "")
+                else:
+                    # yellow rocks first; among them (or the grey ones) simply the closest - the
+                    # field boxes already keep us on the rock field
+                    eclipse = [r for r in inside if r[4]]
+                    pool = eclipse or inside
+                    target = min(pool, key=lambda r: r[3])
                 log(f"[walk] going to {'YELLOW ' if target[4] else ''}rock at "
                     f"({target[0]:.0f},{target[1]:.0f}), edge {gap(target, P):.0f}px away, "
-                    f"{from_home(target, P):.0f}px from home")
+                    f"{from_home(target, P):.0f}px from home{note}")
             else:
                 # keep following the same rock: it moved on screen by as much as everything else
                 # did (we measure that shift in scan), so look for it there
@@ -1952,6 +2026,12 @@ def approach(scr):
                 if not target[4]:
                     # heading for a grey rock but a yellow one has come into view: yellow first
                     eclipse = [r for r in rocks if r[4] and allowed_rock(r, P) and not half_mined_far(bgr, r)]
+                    if eclipse and T.get("mine") == "ore_hunt":
+                        # only if it takes less time all in than the grey rock we're heading for
+                        mine_grey = rock_cost(target)
+                        costs = [(c, r) for r in eclipse for c in [rock_cost(r)]
+                                 if c is not None and mine_grey is not None and c < mine_grey]
+                        eclipse = [min(costs, key=lambda cr: cr[0])[1]] if costs else []
                     if eclipse:
                         target = min(eclipse, key=lambda r: r[3])
                         log(f"[walk] a YELLOW rock came into view - going for it instead "
@@ -1963,6 +2043,7 @@ def approach(scr):
             if g <= T["touch_px"]:
                 set_keys(set())
                 log(f"[walk] touching the rock (gap {g:.0f}px)")
+                wait_for_reset(target)
                 return "arrived", target
             if best < T["slow_zone_px"] and g > best + T.get("overshoot_px", 25):
                 # it got close and is now further away again: we went past it (logged to find out
@@ -1980,6 +2061,7 @@ def approach(scr):
                 # walking straight at it but it stopped getting closer: we've bumped into it
                 set_keys(set())
                 log(f"[walk] bumped into the rock (gap {g:.0f}px) - mining")
+                wait_for_reset(target)
                 return "arrived", target
             elif time.time() - last_better > T["stuck_s"]:
                 set_keys(set())
@@ -2097,8 +2179,7 @@ def hunt_check(hunt, bgr, target, now, scr=None):
         if STATS:
             STATS.count("half_left")
         _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_LEFT"
-        remember_mined(target, T.get("hunt_skip_s", 45), hide_all=True)
-        map_remember_left(target, T.get("hunt_skip_s", 45))  # (by spot: doesn't drift)
+        remember_left(target)  # (also by its map spot: doesn't drift)
         return hunt, "half_left"
     return hunt, None
 
