@@ -990,11 +990,22 @@ def walk_s(edge_px):
     return T.get("walk_base_s", 0.94) + T.get("walk_s_per_px", 0.00324) * edge_px * 2880.0 / W
 
 
-def rock_cost(r):
+def yellow_spots(rocks):
+    """Where the yellow rocks we know of are (screen px): the ones in view, and the ones we left
+    half-mined (hidden from view until they reset, but still there)."""
+    return [(r[0], r[1]) for r in rocks if r[4]] + [(m[0], m[1]) for m in MINED if len(m) > 4]
+
+
+def rock_cost(r, yellows=None):
     """Ore hunt: about how long going to this rock and mining it takes - walking there, waiting for
     it to reset (one we left half-mined), and mining it: a grey rock all the way (12.8 s median),
     a yellow one to half health and a look at its ores (7.0 s). None = don't go yet (it won't
-    have reset by the time we get there)."""
+    have reset by the time we get there).
+    A grey rock is worth more than its time, though (from the user): clearing its spot lets a new
+    rock spawn there, maybe a yellow one, and with only 1-3 yellow rocks around there's nothing to
+    cycle between. So a grey rock's cost is lowered by hunt_grey_bonus_s, and raised by the walk
+    from it back to the nearest yellow rock (yellows): clearing spots near the yellow ones makes
+    new yellow ones spawn close together, instead of across the field."""
     w = walk_s(gap(r, None))
     mine = T.get("yellow_half_s", 7.0) if r[4] else T.get("grey_mine_s", 12.8)
     left = reset_in(r) if r[4] else None
@@ -1002,6 +1013,12 @@ def rock_cost(r):
         if left > w + 0.5:
             return None
         w = max(w, left)
+    if not r[4]:
+        mine -= T.get("hunt_grey_bonus_s", 4.0)
+        if yellows:
+            W = _prev.get("screen_w") or 2880
+            d = min(math.hypot(r[0] - x, r[1] - y) for x, y in yellows)
+            mine += T.get("hunt_cluster_w", 1.0) * T.get("walk_s_per_px", 0.00324) * d * 2880.0 / W
     return w + mine
 
 
@@ -2091,13 +2108,16 @@ def approach(scr):
                 if T.get("mine") == "ore_hunt":
                     # the rock that takes the least time all in: walking there (and waiting for one
                     # we left to reset), then a grey rock mined all the way or a yellow one to half
-                    costs = [(c, r) for r in inside for c in [rock_cost(r)] if c is not None]
+                    yel = yellow_spots(rocks)
+                    costs = [(c, r) for r in inside for c in [rock_cost(r, yel)] if c is not None]
                     if not costs:
                         snapshot(bgr, rocks, None, "rocks in view not reset yet")
                         return "none", None
                     cost, target = min(costs, key=lambda cr: cr[0])
                     left = reset_in(target) if target[4] else None
-                    note = f", about {cost:.0f}s all in" + (
+                    # (a grey rock's score is its time less the value of clearing its spot, plus
+                    # the walk back to the yellow rocks)
+                    note = f", score {cost:.0f}s" + (
                         f" (it resets in {left:.0f}s)" if left is not None and left > 0 else "")
                 else:
                     # yellow rocks first; among them (or the grey ones) simply the closest - the
@@ -2151,8 +2171,9 @@ def approach(scr):
                     eclipse = [r for r in rocks if r[4] and allowed_rock(r, P) and not half_mined_far(bgr, r)]
                     if eclipse and T.get("mine") == "ore_hunt":
                         # only if it takes less time all in than the grey rock we're heading for
-                        mine_grey = rock_cost(target)
-                        costs = [(c, r) for r in eclipse for c in [rock_cost(r)]
+                        yel = yellow_spots(rocks)
+                        mine_grey = rock_cost(target, yel)
+                        costs = [(c, r) for r in eclipse for c in [rock_cost(r, yel)]
                                  if c is not None and mine_grey is not None and c < mine_grey]
                         eclipse = [min(costs, key=lambda cr: cr[0])[1]] if costs else []
                     if eclipse:
