@@ -7,7 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
-Nothing yet.
+- **Fixed: mining the big pillar's base.** The base of the big pillar by the stall looks like a grey rock from above, and the macro swung at it for 20–45 s at a time (6 times in one afternoon). A grey "rock" standing against something big and dark brown (the pillar, or the edge of a big boulder) is now ignored. Real grey rocks have plain ground around them. On 181 saved screenshots it dropped 27 pillar bases and 6 boulder edges and no real rock. Yellow rocks are never dropped this way.
+- **Timing notes in the log** (nothing changes yet): after each rock, a `[timing]` line says when a new line came up in the pick-up pop-up (bottom-left) compared with when the rock disappeared. If the pop-up comes first, it can tell the macro a rock broke sooner, without the break sound set up.
 
 ## 2026-12-06, second update (main)
 

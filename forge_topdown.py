@@ -737,11 +737,47 @@ def camera_closeup(small_bgr):
     return float(np.median(s)) > T.get("closeup_sat", 150)
 
 
+def dark_ring(bgr, r):
+    """How much of the ring around a 'rock' (1.5-3x its radius) is dark brown. The big pillar's
+    base looks like a grey rock, but it stands against the pillar's dark-brown body: 0.29-0.63,
+    and the edges of the big boulders 0.29-0.38. Real grey rocks have ground around them: at most
+    0.17 on 400+ of them (a yellow rock under a cliff reached 0.27, so yellow rocks aren't judged)."""
+    H, W = bgr.shape[:2]
+    rad = max(rock_radius(r), 8.0)
+    R = int(3 * rad) + 1
+    x0, y0 = max(0, int(r[0]) - R), max(0, int(r[1]) - R)
+    x1, y1 = min(W, int(r[0]) + R + 1), min(H, int(r[1]) + R + 1)
+    if x1 <= x0 or y1 <= y0:
+        return 0.0
+    hsv = cv2.cvtColor(bgr[y0:y1, x0:x1], cv2.COLOR_BGR2HSV)
+    yy, xx = np.ogrid[y0:y1, x0:x1]
+    d = np.hypot(xx - r[0], yy - r[1])
+    ring = (d > 1.5 * rad) & (d < 3.0 * rad)
+    if not ring.any():
+        return 0.0
+    dark = (hsv[..., 2] < 75) & (hsv[..., 1] > 60)
+    return float(dark[ring].mean())
+
+
+def not_by_pillar(bgr, rocks):
+    """Drop grey 'rocks' standing against something big and dark (the pillar's base): it never
+    breaks, and up to 45 s went into swinging at it, several times an hour."""
+    out = []
+    for r in rocks:
+        if not r[4] and dark_ring(bgr, r) >= T.get("dark_ring_max", 0.25):
+            if time.time() - _prev.get("pillar_log", 0) > 60:
+                _prev["pillar_log"] = time.time()
+                log("[look] ignoring a grey 'rock' against something big and dark (the pillar's base)")
+            continue
+        out.append(r)
+    return out
+
+
 def scan(bgr):
     """find_rocks + forget leftover bases of rocks we've mined. Also measures how far everything
     shifted on screen since the last frame (= how far we walked), kept in _prev['shift']; the
     remembered mined spots move along with it."""
-    rocks = find_rocks(bgr)
+    rocks = not_by_pillar(bgr, find_rocks(bgr))
     prev = _prev["rocks"]
     _prev["shift"] = (0.0, 0.0)
     _prev["n"] = _prev.get("n", 0) + 1
@@ -1243,8 +1279,7 @@ def ore_popup_shot(scr):
         wait(0.3)
         while time.time() < end:
             _, bgr = grab(scr)
-            H, W = bgr.shape[:2]
-            crop = bgr[int(0.5 * H):int(0.93 * H), :int(0.25 * W)]
+            crop = popup_crop(bgr)
             if camera_closeup(cv2.resize(bgr, None, fx=0.25, fy=0.25, interpolation=cv2.INTER_AREA)):
                 unsure = True  # the camera's inside a ball: the pop-up can't be read on that
             n = popup_rows(crop)
@@ -1265,6 +1300,50 @@ def ore_popup_shot(scr):
         raise
     except Exception as ex:  # a missing picture must never stop the mining
         log(f"[ore] couldn't save the pop-up picture: {ex}")
+
+
+def popup_crop(bgr):
+    """The bottom-left corner, where the pick-up pop-up shows what was picked up."""
+    H, W = bgr.shape[:2]
+    return bgr[int(0.5 * H):int(0.93 * H), :int(0.25 * W)]
+
+
+def pop_watch(pop, bgr, t, near, target, baseline):
+    """Timing only, nothing acts on it yet: note when a new line comes up in the pick-up pop-up
+    while mining (the gold one = an Eclipse Stone), to compare with when the rock counts as gone.
+    If it's early and reliable, it can become the break signal without the sound set up."""
+    try:
+        crop = popup_crop(bgr)
+        n = popup_rows(crop)
+        if pop["prev"] is not None and n > pop["prev"]:
+            size = None
+            if near and baseline:
+                r = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+                size = r[2] / baseline
+            pop["new"].append((t, n, "/".join(popup_colours(crop)), bool(near), size))
+        pop["prev"] = n
+    except Exception:
+        pass  # a timing note must never stop the mining
+
+
+def pop_log(pop, start, gone_since, heard_at):
+    """One [timing] line at the end of each rock: pop-up lines vs. the rock disappearing."""
+    try:
+        notes = []
+        for t, n, cols, seen, size in pop["new"][:4]:
+            rock = ("rock still seen" + (f" at {size:.0%} of its size" if size else "")) if seen else "rock not seen"
+            notes.append(f"new line at {t:.1f}s ({n} now: {cols}; {rock})")
+        bits = ["pop-up " + ("; ".join(notes) if notes else "no new line")]
+        if pop.get("shrink") is not None:
+            bits.append(f"shrank from {pop['shrink']:.1f}s")
+        if gone_since:
+            bits.append(f"unseen from {gone_since - start:.1f}s")
+        if heard_at:
+            bits.append(f"heard at {heard_at - start:.1f}s")
+        bits.append(f"done at {time.time() - start:.1f}s")
+        log("[timing] " + " | ".join(bits))
+    except Exception:
+        pass
 
 
 def popup_row_spans(crop):
@@ -2051,6 +2130,7 @@ def _mine(scr, target):
     next_nudge = start  # first: a tiny step toward the rock so the character turns to face it
     first_step = True
     sizes, baseline, shrunk = [], None, 0  # the rock's size once we're next to it
+    pop = {"prev": None, "new": [], "shrink": None}  # pick-up pop-up lines, for the [timing] line
     blocked, last_gap = 0, float("inf")
     heard_at, heard_seen = None, start + 0.5  # a break sound waiting for the screen to confirm it
     facing = pressed_facing  # direction (0-7) of our last step = the way the character faces
@@ -2082,6 +2162,7 @@ def _mine(scr, target):
             # (in moon-only mode a yellow rock next to ours doesn't count: once ours breaks, it's
             # gone, even with a yellow one still touching us)
             near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"] and wanted(r)]
+            pop_watch(pop, bgr, now - start, near, target, baseline)
             if near:
                 gone, gone_since, closeups = 0, None, 0
                 if "left" not in fm.HELD_BUTTONS and not (hunt and hunt.looking):
@@ -2101,6 +2182,8 @@ def _mine(scr, target):
                 else:
                     # broken but its base is left behind: the 'rock' got much smaller
                     shrunk = shrunk + 1 if target[2] < T["base_area_frac"] * baseline else 0
+                    if shrunk == 1:
+                        pop["shrink"] = now - start
                     if shrunk >= (2 if heard_at else 3):
                         how = "heard it break and it shrank to its base" if heard_at else "rock shrank to its base"
                         log(f"[mine] {how} - broken after {now - start:.1f}s")
@@ -2202,6 +2285,7 @@ def _mine(scr, target):
     finally:
         set_keys(set())
         mouse_up("left")
+        pop_log(pop, start, gone_since, heard_at)
 
 
 # --------------------------------------------------------------------------- selling
