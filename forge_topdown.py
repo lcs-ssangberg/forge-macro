@@ -1342,7 +1342,7 @@ def _mine(scr, target):
     start = swung or time.time()  # mining time counts from the first swing
     hunt = Hunt(start) if first_yellow and T.get("mine") == "ore_hunt" else None
     gone, gone_since = 0, None
-    closeups = 0  # frames in a row with the camera jumped in close
+    closeups, backs = 0, 0  # frames in a row with the camera jumped in close; step-backs for it
     next_nudge = start  # first: a tiny step toward the rock so the character turns to face it
     first_step = True
     sizes, baseline, shrunk = [], None, 0  # the rock's size once we're next to it
@@ -1437,22 +1437,26 @@ def _mine(scr, target):
                         facing = want
                     next_reface = time.time() + T["reface_every_s"]
             elif _prev.get("closeup"):
-                # the camera jumped in close (the rock is under a pillar's overhang): we can't see
-                # the rock, so this is NOT the rock breaking (it used to count as 'gone', and a hit
-                # sound then as 'heard it break'). Stop, and if it stays like that, step back out
-                # from under the overhang and leave this rock for a while.
+                # the camera jumped in close (we walked into a yellow rock's ball and the camera
+                # went through it; or under an overhang): we can't see the rock, so this is NOT
+                # the rock breaking (it used to count as 'gone', and a hit sound then as 'heard it
+                # break'). Stop swinging and step back a little, so the camera comes back out,
+                # then carry on with the same rock. Only if that keeps happening, leave it.
                 set_keys(set())
                 if "left" in fm.HELD_BUTTONS:
                     mouse_up("left")
                 closeups += 1
-                if closeups >= T.get("closeup_leave_frames", 4):
-                    log("[mine] the camera stays close-up here (the rock is under an overhang) - "
-                        "stepping back out and leaving this rock for a while")
-                    step_toward(P[0] - target[0], P[1] - target[1], T.get("closeup_back_s", 0.4))
-                    remember_mined(target, T["skip_s"], hide_all=True)
-                    if STATS:
-                        STATS.count("closeup_skip")
-                    return "closeup"
+                if closeups >= T.get("closeup_back_frames", 2):
+                    closeups = 0
+                    backs += 1
+                    step_toward(P[0] - target[0], P[1] - target[1], T.get("closeup_back_s", 0.2))
+                    if backs > T.get("closeup_max_backs", 3):
+                        log("[mine] the camera keeps going into this rock - leaving it for a while")
+                        remember_mined(target, T["skip_s"], hide_all=True)
+                        if STATS:
+                            STATS.count("closeup_skip")
+                        return "closeup"
+                    log("[mine] the camera went into the rock (too close) - stepping back a little")
             else:
                 # the ore hunt keeps watching the rock's last spot: when its shell breaks open it
                 # can stop looking like a rock for a while, and without this the hunt never got
@@ -1765,6 +1769,20 @@ def go_to_door(scr, on_front=None):
                     return True
                 else:
                     far = left / w
+                # going back and forth (a/d or w/s, overshooting a tiny target)? Then we're as
+                # close as this gets: zoom in from here. The wiggling kept the picture moving, so
+                # it never counted as stuck and went on for the whole 25 s; zooming in from where
+                # it stood then found the E prompt within 3 s.
+                k_now = next(iter(keys))
+                k_last = blind.get("last_key")
+                close = left <= TS.get("flip_near_names", 2.0) * w  # far off, keep walking
+                if close and k_last and k_last != k_now and {k_last, k_now} in ({"a", "d"}, {"w", "s"}):
+                    blind["flips"] = blind.get("flips", 0) + 1
+                    if blind["flips"] >= TS.get("up_max_flips", 3):
+                        log(f"[sell] going back and forth below 'Greedy Cey' ({dx:+.0f} sideways, "
+                            f"{left:.0f} to go) - close enough: zooming in from here")
+                        return True
+                blind["last_key"] = k_now
                 note = f"sell: to right below 'Greedy Cey' ({dx:+.0f} sideways, {left:.0f} to go)"
                 # still getting closer: keep going, however long the walk takes
                 if left < blind["best"] - 3:
@@ -1834,6 +1852,11 @@ def go_to_door(scr, on_front=None):
                         and abs(off[1]) <= TS.get("below_y_tol_w", 0.35) * u):
                     set_keys(set())
                     log("[sell] below the stall - zooming in until 'Greedy Cey' is visible")
+                    if _shed_geo.get("normal_width") is None and ZOOM["z"] == 1.0:
+                        # how wide the roof looks at your zoom (the run's first trip): after the
+                        # sale, zoom back until it looks this wide again
+                        _shed_geo["normal_width"] = u
+                        log(f"[sell] the stall's roof is {u:.0f}px wide at your zoom")
                     if _shed_geo.get("ref_angle") is None and ZOOM["z"] == 1.0:
                         # remember which way the roof points with your camera as you set it (the
                         # first trip of the run): after selling, the camera is turned back to match
@@ -1939,6 +1962,45 @@ def zoom_step(key, n=1):
         wait(TS["zoom_pause_s"])
 
 
+def match_zoom_to_stall(scr):
+    """Zooming back out by as many steps as we zoomed in can overshoot: right under the stall's
+    eaves some zoom-in steps do nothing (the camera is already as close as it goes), so after a
+    sale the camera sat ~20% further out than before. Zoom in or out a step at a time until the
+    stall's roof is as wide as it was at your zoom on the first trip."""
+    ref = _shed_geo.get("normal_width")
+    if not ref or not TS.get("zoom_match_stall", True):
+        return
+    tol = TS.get("zoom_stall_tol", 0.05)
+    for _ in range(TS.get("zoom_stall_max_steps", 4) + 1):
+        widths = []
+        for _ in range(3):
+            _, bgr = grab(scr)
+            g = shed_geometry(bgr, near_ignore_px())
+            if g is not None:
+                widths.append(g["width"])
+            wait(0.08)
+        if not widths:
+            log("[sell] can't see the whole stall roof - leaving the zoom as it is")
+            return
+        ratio = float(np.median(widths)) / ref
+        if not 0.7 <= ratio <= 1.4:
+            # far more than a few zoom steps off: a bad reading (e.g. the eaves pulling the
+            # camera in right by the door) - don't act on it
+            log(f"[sell] the roof looks {ratio:.2f}x as wide as before - not trusting that, leaving the zoom")
+            return
+        if ratio < 1 - tol:
+            log(f"[sell] zoomed out too far (roof {ratio:.2f}x as wide as before) - zooming in a step")
+            zoom_step(TS["zoom_in_key"])
+        elif ratio > 1 + tol:
+            log(f"[sell] still zoomed in a bit (roof {ratio:.2f}x as wide as before) - zooming out a step")
+            zoom_step(TS["zoom_out_key"])
+        else:
+            log(f"[sell] zoom back to how it was (roof {ratio:.2f}x as wide as before)")
+            return
+        wait(0.3)
+    log("[sell] couldn't quite match the zoom from before")
+
+
 def restore_camera(scr, zoom_steps, size_before):
     """Back to straight down, then zoom out by as many steps as we zoomed in, then fine-tune
     until the character is the same size on screen as before the trip (= the same zoom).
@@ -1951,6 +2013,9 @@ def restore_camera(scr, zoom_steps, size_before):
         key_down(TS["tilt_key"]); wait(TS["tilt_hold_s"]); key_up(TS["tilt_key"])
     zoom_step(TS["zoom_out_key"], zoom_steps)
     wait(0.5)
+    _, bgr = grab(scr)
+    set_zoom(1.0, bgr.shape)  # (before measuring the roof: the patch ignored around us scales with it)
+    match_zoom_to_stall(scr)
     if size_before and TS.get("zoom_fine_tune", False):
         for _ in range(TS["max_zoom_fix_steps"]):
             now = measure_self(scr)
