@@ -636,7 +636,7 @@ def player_px(shape):
 def grab(scr):
     if not fm.roblox_in_front():
         raise Paused  # never act on (or look at) another window; resumes when Roblox is back
-    if _prev.get("zoom_debt"):
+    if _prev.get("zoom_debt") and not _prev.get("zooming"):
         pay_zoom_debt()  # a pause cut an ore close-up short: zoom back out before looking
     gray = scr.grab()
     bgr = np.ascontiguousarray(fm.LAST_FRAME[..., :3])
@@ -1296,28 +1296,71 @@ def pay_zoom_debt():
     keys into another window: if it's cut short, the next screenshot (grab) finishes it."""
     while _prev.get("zoom_debt", 0) > 0 and Ctl.running and fm.roblox_in_front():
         key_down(TS["zoom_out_key"]); time.sleep(TS["zoom_step_s"]); key_up(TS["zoom_out_key"])
-        time.sleep(TS["zoom_pause_s"])
+        time.sleep(TS["zoom_pause_s"] + T.get("hunt_zoom_gap_s", 0.1))  # the same pace as zooming in
         _prev["zoom_debt"] -= 1
     if _prev.get("zoom_debt", 0) <= 0 and _prev.pop("zoom_debt", None) is not None:
         time.sleep(T.get("hunt_zoom_settle_s", 0.4))
         set_zoom(1.0)  # (the same zoom as before: this only restarts the frame-to-frame tracking)
 
 
+def zoom_ratio(before, after):
+    """How many times bigger 'after' shows things than 'before' (the camera zooms about our
+    character): the patch around the character in 'after' compared with the patch around it in
+    'before' blown up by each candidate factor. About 1.0 = the same zoom."""
+    P = player_px(before.shape)
+    half = int(0.06 * before.shape[1])
+    x, y = int(P[0]), int(P[1])
+    if y - half < 0 or x - half < 0:
+        return None
+    g1 = cv2.cvtColor(after[y - half:y + half, x - half:x + half], cv2.COLOR_BGR2GRAY)
+    g1 = cv2.resize(g1, (160, 160), interpolation=cv2.INTER_AREA).astype(np.float32)
+    g0 = cv2.cvtColor(before, cv2.COLOR_BGR2GRAY)
+    best, best_s = -2.0, None
+    for s in np.arange(0.6, 4.01, 0.05):
+        hs = max(4, int(half / s))
+        p = g0[max(0, y - hs):y + hs, max(0, x - hs):x + hs]
+        if p.shape[0] < 8 or p.shape[1] < 8:
+            continue
+        p = cv2.resize(p, (160, 160), interpolation=cv2.INTER_LINEAR).astype(np.float32)
+        a, b = p - p.mean(), g1 - g1.mean()
+        c = float((a * b).sum() / (np.sqrt((a * a).sum() * (b * b).sum()) + 1e-6))
+        if c > best:
+            best, best_s = c, float(s)
+    return round(best_s, 2) if best > 0.3 else None
+
+
 def ghost_closeup(scr, g):
     """The ore hunt saw a white-ghost suspect: zoom in on our character (the rock is right next
-    to us, so it stays in view), save a sharp picture, zoom back out by the same steps."""
-    steps = int(T.get("hunt_zoom_steps", 4))
+    to us, so it stays in view) until things look about hunt_zoom_target times bigger (measured,
+    not guessed: in the game 12 quick steps gave only ~1.6x), save a sharp picture, zoom back
+    out by the same steps and check the zoom is as before."""
+    steps = int(T.get("hunt_zoom_steps", 12))
     log(f"[hunt] white-ore suspect (white {g['px']}px, brightness {g['bright']}, roundness "
-        f"{g['round']}, red beside it {g['red']}px) - zooming in {steps} steps for a close look")
+        f"{g['round']}, red beside it {g['red']}px) - zooming in for a close look")
     if STATS:
         STATS.count("ghost_zoom")
     set_keys(set())
-    try:
-        for _ in range(steps):
+    _, before = grab(scr)
+
+    def zoom_in(n):
+        for _ in range(n):
             _prev["zoom_debt"] = _prev.get("zoom_debt", 0) + 1  # before: a pause mid-press still zoomed
             zoom_step(TS["zoom_in_key"])
-        wait(T.get("hunt_zoom_settle_s", 0.4))
+            wait(T.get("hunt_zoom_gap_s", 0.1))
+        wait(T.get("hunt_zoom_settle_s", 0.8))  # the camera eases into its new zoom
+
+    _prev["zooming"] = True  # (grab must not zoom back out while the close-up is being taken)
+    try:
+        zoom_in(steps)
         _, bgr = grab(scr)
+        z = zoom_ratio(before, bgr)
+        # (only while the zoom can be measured: zooming in blind could go all the way to first person)
+        while z is not None and z < T.get("hunt_zoom_target", 2.3) and \
+                _prev.get("zoom_debt", 0) < T.get("hunt_zoom_max_steps", 20):
+            zoom_in(3)
+            _, bgr = grab(scr)
+            z = zoom_ratio(before, bgr)
+        log(f"[hunt] zoomed in {_prev.get('zoom_debt', 0)} steps = {z}x")
         H, W = bgr.shape[:2]
         P = player_px(bgr.shape)
         hw, hh = int(0.22 * W), int(0.3 * H)
@@ -1335,7 +1378,14 @@ def ghost_closeup(scr, g):
         except OSError as ex:
             log(f"[hunt] couldn't save the close-up: {ex}")
     finally:
+        _prev["zooming"] = False
         pay_zoom_debt()
+    _, after = grab(scr)
+    back = zoom_ratio(before, after)
+    if back is None or abs(back - 1) > T.get("hunt_zoom_back_tol", 0.08):
+        log(f"[hunt] after zooming back out things look {back}x the size they were - the zoom may be off")
+    else:
+        log(f"[hunt] zoomed back out ({back}x the size from before)")
 
 
 class Hunt:
