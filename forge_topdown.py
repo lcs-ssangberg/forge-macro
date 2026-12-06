@@ -1637,6 +1637,18 @@ def go_to_door(scr, on_front=None):
                     wait(0.1)
                     continue
                 blind["miss"] = 0
+                # Walking in under the stall's eaves makes the camera jump in (the eaves block
+                # its view line), so 'Greedy Cey' suddenly looks much bigger. That only happens
+                # in the right spot: stop walking and zoom in step by step from here. (Don't
+                # press E yet - the jump comes and goes, and the E prompt isn't steady.)
+                ws = blind.setdefault("widths", [])
+                if len(ws) >= 3:
+                    usual = float(np.median(ws[-6:]))
+                    if tag["w"] > TS.get("eaves_jump", 1.3) * usual:
+                        log(f"[sell] the camera jumped in ('Greedy Cey' {usual:.0f} -> {tag['w']:.0f}px wide: "
+                            "under the eaves) - in the right spot: zooming in from here")
+                        return True
+                ws.append(tag["w"])
                 # 'Greedy Cey' is right above the seller: line up under it FIRST (sideways taps
                 # only), then go up until right below it. Past it? Step back down.
                 dx, dy = tag["x"] - P[0], P[1] - tag["y"]
@@ -2097,6 +2109,7 @@ def _sell(scr):
     against, last_along = True, float("inf")
     tries, per_try = 0, TS["max_zoom_steps"] + TS["max_zoom_steps"] // every + 2
     unclips, roof_was_seen, miss_n, nudges = 0, True, 0, 0
+    steady = 0  # frames in a row with Cey's E prompt showing
     k = -1
     while True:
         k += 1
@@ -2109,10 +2122,19 @@ def _sell(scr):
                     and found["y"] < Py):
                 n_e = e_prompt_count(gray, found)
                 if n_e <= 1 or nudges >= TS.get("max_e_nudges", 6):
-                    break  # only Cey's prompt is up: stop right here and press E
+                    # only Cey's prompt is up: press E once it stays there (the camera can jump
+                    # in and out right under the eaves, and the prompt with it)
+                    steady += 1
+                    if steady >= TS.get("ready_frames", 2):
+                        break
+                    wait(0.15)
+                    k -= 1  # looking again isn't a zoom attempt
+                    found = None
+                    continue
                 # a potion stand's E prompt is up too: E might buy a potion. Step a little
                 # closer to Cey (and under his name) until only his prompt is left.
                 nudges += 1
+                steady = 0
                 dx = found["x"] - Px
                 keys = {"w"} | ({"d" if dx > 0 else "a"} if abs(dx) > 0.2 * found["w"] else set())
                 log(f"[sell] {n_e} E prompts showing (a potion's too) - stepping closer to Cey")
@@ -2124,6 +2146,7 @@ def _sell(scr):
                 found = None
                 continue
             found = None  # not right above us: carry on zooming
+        steady = 0  # not ready this frame: start counting again
         # Right up against the stall the camera can clip into it (the screen fills with the
         # stall's wooden walls and the pink roof disappears). Then back off a tiny step - and if
         # a zoom step did it, undo that zoom step too.
