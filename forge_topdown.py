@@ -1011,7 +1011,7 @@ class Hunt:
 
     def __init__(self, start):
         self.start, self.base, self.hits, self.half_at, self.colour = start, [], 0, None, 0
-        self.how, self.jagged = "", 0
+        self.how, self.jagged, self.looking = "", 0, False
 
     def decide(self, bgr, target, now):
         el = now - self.start
@@ -1260,11 +1260,17 @@ def hunt_check(hunt, bgr, target, now):
     """Ask the ore hunt about the rock being mined. Returns (the hunt, or None once it's decided to
     finish the rock; 'half_left' if it's leaving the rock, else None)."""
     verdict = hunt.decide(bgr, target, now) if hunt else "wait"
+    if hunt and hunt.half_at is not None and not hunt.looking:
+        # half health: stop hitting while we look at the ores. Swinging on through the ~2 s of
+        # looking took a rock so close to breaking that it broke anyway once we walked off.
+        mouse_up("left")
+        hunt.looking = True
     if verdict == "keep":
         log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px): finishing it")
         if STATS:
             STATS.count("hunt_kept")
         _ore["tag"] = "_KEPT"
+        mouse_down("left")  # back to mining it
         return None, None
     if verdict == "leave":
         log(f"[hunt] half health ({hunt.how}) - no wanted colour ({hunt.colour}px): leaving it half-mined")
