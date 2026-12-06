@@ -7,6 +7,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Fixed: stuck inside a rock that spawned on the character.** Rocks spawn on fixed spots, and once one spawned right where the character stood. The camera then sits right on top of the character: everything looks 4–5 times bigger, the macro chased bits of its own rock, and the safety saw the "boss arena" and the "brick floor" in the rock's colours. Now it notices (the character's black head fills the middle of the screen: 77–95% of a circle around it is dark, never more than 30% on 528 normal screenshots) and mines its way out, turning now and then, until the view is back to normal (at most 30 s). A screenshot goes to `problems` as `inside_rock`. The safety checks ignore those frames.
+- **Walking round rocks in the way.** On the way to a rock, another one (often a half-mined rock it isn't going to) could stand on the straight line. The macro walked into its side, waited 2 s to see it was blocked, and stepped aside: 43 of 441 walks took 2+ s longer, 161 s in all. Now it aims beside a rock in the way and goes round it, keeping to the same side while passing it ("a rock in the way - going round it" in the log). Not in the last 100 px, where bumping into the target is how it arrives.
+- **A slightly faster loop.** The debug picture saved every second (`td_frames`) is now a JPG instead of a full-size PNG: 12 ms instead of ~150 ms, which was about a sixth of the mining loop's time.
+- **Ore hunt: when the wanted colour shows.** A kept rock's log line now says how soon after half health its violet/pink first showed, to see whether the 1.5 s look at each half-mined rock could be shorter.
+
 - **Fixed: false "boss arena" alarms under a pillar's overhang.** Walking under an overhang makes the camera jump in close for a moment. The macro already ignores the screen then for rocks and walking, but the arena check still read it, and the blown-up glints passed for the arena ("boss arena only 73px away - backing off" in the middle of the field). While the camera is jumped in, the arena and brick-floor checks now keep what they saw just before. Checked on 309 saved screenshots: the same frames count as a jump as before.
 
 ## 2026-12-06, third update (main)

@@ -737,6 +737,56 @@ def camera_closeup(small_bgr):
     return float(np.median(s)) > T.get("closeup_sat", 150)
 
 
+def inside_rock(bgr):
+    """True when we're standing INSIDE a rock (one spawned right where we stood): the camera then
+    sits right on top of the character, and its black head fills the middle of the screen. Share
+    of a circle around the character (100 px on a 2000-wide screen) that's dark: 0.77-0.95 on the
+    9 frames of the first time (2026-12-06 15:16), at most 0.30 on 528 normal screenshots (the
+    pillar's dark base right next to us included)."""
+    H, W = bgr.shape[:2]
+    R = max(4, int(T.get("inside_rock_r", 100) * W / 2000))
+    px, py = int(T["player_xy"][0] * W), int(T["player_xy"][1] * H)
+    if py - R < 0 or px - R < 0 or py + R > H or px + R > W:
+        return False
+    v = bgr[py - R:py + R + 1, px - R:px + R + 1].max(axis=2)
+    yy, xx = np.ogrid[-R:R + 1, -R:R + 1]
+    disk = xx * xx + yy * yy <= R * R
+    return float((v[disk] < T.get("inside_rock_v", 75)).mean()) >= T.get("inside_rock_dark", 0.6)
+
+
+def dig_out(scr):
+    """Stuck inside a rock that spawned on us: walking doesn't get out, and nothing on screen can be
+    trusted (the camera sits right on us - the first time the 'arena' and the brick floor showed
+    up in the rock's colours, and the macro chased bits of its own rock for 15 s). Mine our way
+    out: swing until the view is back to normal, turning now and then so we face some of it."""
+    log("[mine] standing inside a rock (it spawned on us) - mining our way out")
+    problem("inside_rock", scr, "stuck inside a rock that spawned on us", phone=False)
+    start, clear, turn = time.time(), 0, 0
+    set_keys(set())
+    mouse_down("left")
+    try:
+        while time.time() - start < T.get("dig_out_max_s", 30.0):
+            _, bgr = grab(scr)
+            scan(bgr)
+            if not _prev.get("inside_rock"):
+                clear += 1
+                if clear >= 3:
+                    log(f"[mine] out of the rock after {time.time() - start:.1f}s")
+                    return True
+            else:
+                clear = 0
+            if time.time() - start > T.get("dig_out_turn_s", 3.0) * (turn + 1):
+                # face another way (a tap): some of the rock is all around us
+                step_toward(*((1, 0), (0, 1), (-1, 0), (0, -1))[turn % 4], T["nudge_s"])
+                turn += 1
+            wait(0.1)
+        log(f"[mine] still inside the rock after {time.time() - start:.0f}s - carrying on")
+        return False
+    finally:
+        mouse_up("left")
+        set_keys(set())
+
+
 def dark_ring(bgr, r):
     """How much of the ring around a 'rock' (1.5-3x its radius) is dark brown. The big pillar's
     base looks like a grey rock, but it stands against the pillar's dark-brown body: 0.29-0.63,
@@ -818,6 +868,14 @@ def scan(bgr):
     if _prev.get("closeup"):
         log(f"[look] the camera is back to normal (after {_prev['closeup']} close-up frames)")
     _prev["closeup"] = 0
+    if inside_rock(bgr):
+        # a rock spawned on us and the camera sits right on top of us: nothing here is a rock
+        # we could walk to, and nothing measures how far we walked (dig_out gets us out)
+        _prev["inside_rock"] = _prev.get("inside_rock", 0) + 1
+        _prev["small"] = None
+        MAPS["scr"] = None
+        return []
+    _prev["inside_rock"] = 0
     small = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
     prev_small = _prev.get("small")
     _prev["small"] = small
@@ -1013,8 +1071,8 @@ def check_danger(bgr):
     # times bigger, and glints passed for the arena ('73px away' while mining, 2026-12-06). Keep
     # the readings from before the jump until the view is back (the same test scan() uses)
     mid = hsv[int(0.12 * H):int(0.85 * H), int(0.08 * W):int(0.92 * W), 1]
-    if float(np.median(mid)) > T.get("closeup_sat", 150):
-        return
+    if float(np.median(mid)) > T.get("closeup_sat", 150) or inside_rock(bgr):
+        return  # (inside a rock that spawned on us: the same - its colours read as arena and brick)
     check_brick(f, s)
     teal = ((hsv[..., 0] >= 78) & (hsv[..., 0] <= 105) & (hsv[..., 1] > 35)
             & (hsv[..., 2] > 110)).astype(np.uint8)
@@ -1239,6 +1297,43 @@ def gap(rock, P):
     return rock[3]  # measured from the rock's nearest pixel (see find_rocks)
 
 
+def steer_around(rocks, target, P, screen_w):
+    """Another rock (a half-mined one we're not going to, say) on the straight line to the target:
+    a point beside it to walk toward instead, so we go round it rather than into its side (that
+    cost 43 walks out of 441 about 4 s each: 'blocked', then a sidestep). Returns
+    ((x, y), side) or None. side: +1/-1 = which way round, kept for the same rock while we pass it."""
+    tx, ty = target[0] - P[0], target[1] - P[1]
+    dist = math.hypot(tx, ty)
+    if dist < 1:
+        return None
+    ux, uy = tx / dist, ty / dist
+    nx, ny = -uy, ux  # to the right of the way we're going (screen y points down)
+    margin = T.get("avoid_margin_px", 70) * screen_w / 2880  # our half-width + room to spare
+    best = None
+    for o in rocks:
+        if math.hypot(o[0] - target[0], o[1] - target[1]) < T.get("track_same_px", 80):
+            continue  # the target itself
+        vx, vy = o[0] - P[0], o[1] - P[1]
+        along = vx * ux + vy * uy
+        if along <= 0 or along >= dist - rock_radius(target):
+            continue  # behind us, or past the target
+        side = vx * nx + vy * ny
+        clear = rock_radius(o) + margin
+        if abs(side) < clear and (best is None or along < best[0]):
+            best = (along, o, side, clear)
+    if best is None:
+        _prev.pop("avoid", None)
+        return None
+    _, o, side, clear = best
+    sgn = -1 if side > 0 else 1  # pass it on the side the line is already on
+    old = _prev.get("avoid")
+    if old and math.hypot(o[0] - old[0], o[1] - old[1]) < T.get("avoid_same_px", 120):
+        sgn = old[2]  # the same rock as last frame: don't switch sides halfway round
+    _prev["avoid"] = (o[0], o[1], sgn)
+    k = clear + T.get("avoid_extra_px", 10) * screen_w / 2880
+    return (o[0] + sgn * nx * k, o[1] + sgn * ny * k), sgn
+
+
 # --- debug snapshots: the last 40 marked-up screenshots go to td_frames/ (one per second).
 # They're big and rewritten every second, so they go on this PC only, outside OneDrive or any
 # other synced folder (which would try to upload them nonstop and fall behind on everything else).
@@ -1268,8 +1363,15 @@ def snapshot(bgr, rocks, target, note):
     name = f"{_snap['i'] % 40:02d}"
     cv2.imwrite(os.path.join(out, name + ".jpg"), cv2.resize(dbg, None, fx=0.5, fy=0.5),
                 [cv2.IMWRITE_JPEG_QUALITY, 80])
-    # the same frame without markings, full size, for tuning the detection later
-    cv2.imwrite(os.path.join(out, name + "_clean.png"), bgr)
+    # the same frame without markings, full size, for tuning the detection later. A JPG (12 ms):
+    # the PNG took ~150 ms, once a second - about a sixth of the time the mining loop had
+    cv2.imwrite(os.path.join(out, name + "_clean.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    old_png = os.path.join(out, name + "_clean.png")
+    if os.path.exists(old_png):  # left from an older version: it would look newer than it is
+        try:
+            os.remove(old_png)
+        except OSError:
+            pass
     _snap["i"] += 1
 
 
@@ -1825,6 +1927,7 @@ class Hunt:
         self.how, self.jagged, self.looking, self.no_ring = "", 0, False, 0
         self.round_again = 0
         self.ghost, self.zoomed = None, False  # white-ghost (Ewalkerite) suspect; close-up taken
+        self.colour_at = None  # seconds after half health the wanted colour first showed
 
     def decide(self, bgr, target, now):
         el = now - self.start
@@ -1868,11 +1971,15 @@ class Hunt:
                 if self.round_again >= 2:
                     log(f"[hunt] false alarm: the ring is round and whole again - mining on")
                     self.half_at, self.hits, self.colour, self.round_again = None, 0, 0, 0
+                    self.colour_at = None
                     return "wait"
             else:
                 self.round_again = 0
         if now - self.half_at >= T.get("hunt_settle_s", 0.5):  # the ores pop out a moment later
             self.colour = max(self.colour, wanted_colour(bgr, target))
+            if self.colour >= T.get("hunt_violet_px", 25) and getattr(self, "colour_at", None) is None:
+                # when the wanted colour first showed (to see if hunt_look_s could be shorter)
+                self.colour_at = now - self.half_at
             if T.get("hunt_ghost", True) and not self.zoomed and bgr is not None:
                 g = ghost_look(*_hunt_crop(bgr, target))
                 if g and (self.ghost is None or (g["suspect"], g["bright"] + 3 * g["red"])
@@ -1955,6 +2062,8 @@ def approach(scr):
     sector = None
     sidesteps = 0
     misses = 0
+    going_round = None  # which way round a rock in the way we're going (logged once per rock)
+    _prev.pop("avoid", None)
     best, last_better = float("inf"), time.time()
     try:
         while True:
@@ -2096,6 +2205,18 @@ def approach(scr):
                 key_down("shift")
             elif not T["sprint"] or g < T["sprint_off_px"]:
                 key_up("shift")
+            # another rock in the way: aim beside it instead (not in the last stretch: there the
+            # bump/blocked handling already copes, and the target is right there)
+            if g >= T["slow_zone_px"] and T.get("avoid_rocks", True):
+                way = steer_around(rocks, target, P, bgr.shape[1])
+                if way is not None:
+                    if going_round != way[1]:
+                        going_round = way[1]
+                        log(f"[walk] a rock in the way - going round it "
+                            f"(passing it on our {'right' if way[1] > 0 else 'left'})")
+                    dx, dy = way[0][0] - P[0], way[0][1] - P[1]
+                else:
+                    going_round = None
             # near the rock: always the direction closest to it. Keeping the old one until it's 30
             # degrees off (fine from afar, stops W/A/S/D flickering) made it slide past the rock's side.
             sector = sector_toward(dx, dy, sector if g >= T["slow_zone_px"] else None)
@@ -2181,7 +2302,9 @@ def hunt_check(hunt, bgr, target, now, scr=None):
         hunt.looking = False  # a false alarm: it's still whole - swing again
         mouse_down("left")
     if verdict == "keep":
-        log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px): finishing it")
+        seen = getattr(hunt, "colour_at", None)
+        log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px"
+            + (f", first seen {seen:.1f}s after half health" if seen is not None else "") + "): finishing it")
         if STATS:
             STATS.count("hunt_kept")
         _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_KEPT"
@@ -3503,6 +3626,8 @@ def search_near_home(scr, i):
             if stash_full(gray):
                 return
             rocks = scan(bgr)
+            if _prev.get("inside_rock", 0) >= T.get("inside_rock_frames", 2):
+                return  # standing inside a rock: the main loop mines us out
             P = player_px(bgr.shape)
             # same rule as picking a rock, so the two can never disagree and loop in place
             if moved and any(allowed_rock(r, P) for r in rocks):
@@ -4069,6 +4194,10 @@ def farm_loop(scr):
             if time.time() - _prev.get("potion_check", 0) > TS.get("potion_prompt", {}).get("check_every_s", 10):
                 _prev["potion_check"] = time.time()
                 close_potion_prompt(scr, look_s=0)
+            if _prev.get("inside_rock", 0) >= T.get("inside_rock_frames", 2):
+                with STATS.timing("mining"):
+                    dig_out(scr)
+                continue
             with STATS.timing("walking"):
                 status, target = approach(scr)
             if status == "full":
