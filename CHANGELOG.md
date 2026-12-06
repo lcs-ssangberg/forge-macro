@@ -7,6 +7,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+Nothing yet.
+
+## 2026-12-06 (main)
+
 - **Fixed: the ore hunt stopped right after a good rock.** Counting a correct "right call" in the run summary crashed the macro, because that count had never been set up. All the new counts are set up now, and a missing count can no longer stop a run.
 - **No more mining the terrain.** A thin sliver off the edge of the big boulders at the bottom of the field could look like a small rock, and the macro swung at it for 45 seconds. Small shapes that are really the edge of something huge are now ignored.
 - **Recording ores** (`Start recording ores.bat` or `--record-ores`): mines as usual, and saves close-ups of every yellow rock while it's mined, in `%LOCALAPPDATA%\ForgeMacro\ore_shots`. It's the first step toward an ore-hunting mode that half-mines yellow rocks and only finishes the ones with the ore you want.
