@@ -3884,7 +3884,11 @@ def respawn_and_run_left(scr):
             rocks = scan(bgr)
             check_danger(bgr)
             snapshot(bgr, rocks, None, f"after the reset: running left ({time.time() - start:.0f}s)")
-            if DANGER["dist"] < T["arena_keep_px"] * ZOOM["z"]:
+            # (not in the first seconds: the spawn's orange brick floor reads as the arena - the first
+            # in-game try stopped after 1.5 s, still deep in the brick area. The real arena is past
+            # the rock field, and the rocks stop us before it.)
+            if DANGER["dist"] < T["arena_keep_px"] * ZOOM["z"] and \
+                    time.time() - start >= T.get("respawn_run_min_s", 9.0):
                 why = f"the boss arena came into view after {time.time() - start:.1f}s - stopped"
                 break
             # rocks in view, twice in a row, once we've had time to leave the brick area
