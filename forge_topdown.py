@@ -1342,6 +1342,8 @@ def _mine(scr, target):
             near = [r for r in rocks if gap(r, P) <= 2 * T["touch_px"] and wanted(r)]
             if near:
                 gone, gone_since = 0, None
+                if "left" not in fm.HELD_BUTTONS and not (hunt and hunt.looking):
+                    mouse_down("left")  # it's there after all (effects hid it): swing again
                 # the rock we're mining = the nearby one closest to where it was
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
                 ore_record(bgr, target, start, first_yellow)
@@ -1411,6 +1413,10 @@ def _mine(scr, target):
                     if res:
                         return res
                 set_keys(set())
+                # stop swinging while we make sure it's gone: after a break this used to be 2-3 s
+                # of hitting the air. If the rock shows up again, swinging starts again.
+                if "left" in fm.HELD_BUTTONS:
+                    mouse_up("left")
                 gone += 1
                 gone_since = gone_since or now
                 snapshot(bgr, rocks, None, f"rock not seen ({gone})")
