@@ -2413,6 +2413,8 @@ def sell_from_stash(scr):
         hit = seen(name, timeout)
         if not hit:
             log(f"[sell] didn't see the inventory's {name} button")
+            # a picture of what was on screen instead (for fixing the button pictures)
+            problem(f"stash_no_{name}", scr, f"didn't see the inventory's {name} button", phone=False)
             return False
         wait(SS.get("settle_s", 0.4))  # windows slide into place: find it again for its exact spot
         gray, _ = grab(scr)
