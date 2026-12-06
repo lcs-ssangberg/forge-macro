@@ -1249,6 +1249,26 @@ def press_into(scr, target, swing_px=None):
     return target, facing, swung
 
 
+def hunt_check(hunt, bgr, target, now):
+    """Ask the ore hunt about the rock being mined. Returns (the hunt, or None once it's decided to
+    finish the rock; 'half_left' if it's leaving the rock, else None)."""
+    verdict = hunt.decide(bgr, target, now) if hunt else "wait"
+    if verdict == "keep":
+        log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px): finishing it")
+        if STATS:
+            STATS.count("hunt_kept")
+        _ore["tag"] = "_KEPT"
+        return None, None
+    if verdict == "leave":
+        log(f"[hunt] half health ({hunt.how}) - no wanted colour ({hunt.colour}px): leaving it half-mined")
+        if STATS:
+            STATS.count("half_left")
+        _ore["tag"] = "_LEFT"
+        remember_mined(target, T.get("hunt_skip_s", 45), hide_all=True)
+        return hunt, "half_left"
+    return hunt, None
+
+
 def mine(scr, target):
     """Mine the rock (see _mine); with --record-ores, also closes this rock's close-up folder."""
     result = "stopped"
@@ -1312,21 +1332,9 @@ def _mine(scr, target):
                 # the rock we're mining = the nearby one closest to where it was
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
                 ore_record(bgr, target, start, first_yellow)
-                verdict = hunt.decide(bgr, target, now) if hunt else "wait"
-                if verdict == "keep":
-                    log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px): "
-                        "finishing it")
-                    if STATS:
-                        STATS.count("hunt_kept")
-                    _ore["tag"], hunt = "_KEPT", None
-                elif verdict == "leave":
-                    log(f"[hunt] half health ({hunt.how}) - no wanted colour ({hunt.colour}px): "
-                        "leaving it half-mined")
-                    if STATS:
-                        STATS.count("half_left")
-                    _ore["tag"] = "_LEFT"
-                    remember_mined(target, T.get("hunt_skip_s", 45), hide_all=True)
-                    return "half_left"
+                hunt, res = hunt_check(hunt, bgr, target, now)
+                if res:
+                    return res
                 # its normal size = median while standing next to it during the first moments
                 if baseline is None:
                     if not first_step and gap(target, P) <= T["touch_px"]:
@@ -1381,6 +1389,14 @@ def _mine(scr, target):
                         facing = want
                     next_reface = time.time() + T["reface_every_s"]
             else:
+                # the ore hunt keeps watching the rock's last spot: when its shell breaks open it
+                # can stop looking like a rock for a while, and without this the hunt never got
+                # to decide and the rock was mined all the way
+                if hunt:
+                    ore_record(bgr, target, start, first_yellow)
+                    hunt, res = hunt_check(hunt, bgr, target, now)
+                    if res:
+                        return res
                 set_keys(set())
                 gone += 1
                 gone_since = gone_since or now
