@@ -7,6 +7,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+Nothing yet.
+
+## 2026-12-05, evening (main)
+
 **Instructions**
 - **New example picture** (`example_view.jpg`): the character in the middle of the rock field, with the camera turned the way the macro expects.
 - **Hide all armour pieces** is added to the in-game settings.
