@@ -1329,9 +1329,9 @@ def zoom_ratio(before, after):
     return round(best_s, 2) if best > 0.3 else None
 
 
-def ghost_closeup(scr, g):
+def ghost_closeup(scr, g, target=None):
     """The ore hunt saw a white-ghost suspect: zoom in on our character (the rock is right next
-    to us, so it stays in view) until things look about hunt_zoom_target times bigger (measured,
+    to us, so it stays in view; the picture is cut around the rock at target) until things look about hunt_zoom_target times bigger (measured,
     not guessed: in the game 12 quick steps gave only ~1.6x), save a sharp picture, zoom back
     out by the same steps and check the zoom is as before."""
     steps = int(T.get("hunt_zoom_steps", 12))
@@ -1363,8 +1363,16 @@ def ghost_closeup(scr, g):
         log(f"[hunt] zoomed in {_prev.get('zoom_debt', 0)} steps = {z}x")
         H, W = bgr.shape[:2]
         P = player_px(bgr.shape)
+        cx, cy = P
+        if target is not None:
+            # the camera zooms around our character, so the rock moved out from it by the zoom
+            # (the first test, centred on the character, cut the rock off at the edge)
+            zz = z if z is not None else T.get("hunt_zoom_per_step", 1.08) ** _prev.get("zoom_debt", 0)
+            cx, cy = P[0] + (target[0] - P[0]) * zz, P[1] + (target[1] - P[1]) * zz
         hw, hh = int(0.22 * W), int(0.3 * H)
-        crop = bgr[max(0, int(P[1]) - hh):int(P[1]) + hh, max(0, int(P[0]) - hw):int(P[0]) + hw]
+        x0 = int(min(max(0, cx - hw), max(0, W - 2 * hw)))  # kept inside the screen
+        y0 = int(min(max(0, cy - hh), max(0, H - 2 * hh)))
+        crop = bgr[y0:y0 + 2 * hh, x0:x0 + 2 * hw]
         name = time.strftime("%Y-%m-%d_%H-%M-%S") + f"_b{g['bright']}_r{g['red']}.jpg"
         try:
             os.makedirs(GHOST_DIR, exist_ok=True)
@@ -1690,7 +1698,7 @@ def hunt_check(hunt, bgr, target, now, scr=None):
         # colour one until we've seen what a real one looks like up close
         hunt.zoomed = True
         if scr is not None:
-            ghost_closeup(scr, hunt.ghost)
+            ghost_closeup(scr, hunt.ghost, target)
         return hunt, None
     if hunt and hunt.half_at is not None and not hunt.looking:
         # half health: stop hitting while we look at the ores. Swinging on through the ~2 s of
