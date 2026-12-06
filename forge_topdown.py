@@ -1001,7 +1001,10 @@ def shell_shape(bgr, target):
     if hsv is None:
         return None
     h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
-    orange = ((h >= 8) & (h <= 35) & (sat > 120) & (v > 140)).astype(np.uint8)
+    # the ring is golden (hue 15-21); our character's orange shirt is redder (7-14) and, touching
+    # the ring, used to merge with it into a 'broken shell' at full health
+    lo = T.get("hunt_ring_hue_min", 15)
+    orange = ((h >= lo) & (h <= 35) & (sat > 120) & (v > 140)).astype(np.uint8)
     n, lab, st, cen = cv2.connectedComponentsWithStats(orange)
     near = [i for i in range(1, n) if math.hypot(cen[i][0] - mid[0], cen[i][1] - mid[1])
             < 0.6 * T.get("hunt_look_px", 80)]
@@ -1031,7 +1034,7 @@ class Hunt:
 
     def __init__(self, start):
         self.start, self.base, self.hits, self.half_at, self.colour = start, [], 0, None, 0
-        self.how, self.jagged, self.looking = "", 0, False
+        self.how, self.jagged, self.looking, self.no_ring = "", 0, False, 0
 
     def decide(self, bgr, target, now):
         el = now - self.start
@@ -1040,19 +1043,28 @@ class Hunt:
             if sh and el < T.get("hunt_base_s", 3.0) and sh[1] > 0.85:
                 self.base.append(sh[0])  # still round: its normal size
             b = float(np.median(self.base)) if self.base else None
-            if sh and b and sh[0] > T.get("hunt_grow", 1.3) * b and sh[1] < 0.85:
+            # the first broken-shell frame is only ~1.25x the ring's size, but clearly not round
+            # any more (0.75-0.79, against 0.93+ for the whole ring): one such frame is enough.
+            # Waiting for 1.3x in 2 frames called it ~1.5 s late, ~3 swings from breaking.
+            if sh and b and sh[0] > T.get("hunt_grow", 1.15) * b and sh[1] < 0.85:
                 self.hits += 1
             elif sh and sh[1] > 0.85:
                 self.hits = 0  # clearly still the round ring
             if sh and not self.base and sh[1] < 0.85:
                 self.jagged += 1  # no round ring yet, only a broken shell
-            if self.hits >= 2:
+            if sh is None and not self.base:
+                self.no_ring += 1
+            if self.hits >= T.get("hunt_hits", 1):
                 self.half_at, self.how = now, f"its shell broke open after {el:.1f}s"
             elif (not self.base and self.jagged >= 2
                   and el > T.get("hunt_already_half_s", 1.0)):
                 # a broken shell from the start: someone (or we) already mined it to half health
                 # and it hasn't healed yet - look at its ores now, before it breaks
                 self.half_at, self.how = now, "it was already half-mined when we got there"
+            elif (not self.base and self.no_ring >= 3 and el > T.get("hunt_no_ring_s", 3.0)):
+                # no golden ring at all: a rock mined almost to the end, or not a yellow rock (our
+                # own orange shirt read as one) - look at it now rather than at the 8 s fallback
+                self.half_at, self.how = now, "no ring seen on it"
             elif el > T.get("hunt_half_max_s", 8.0):
                 self.half_at, self.how = now, f"{el:.1f}s of mining (didn't see the shell break)"
             return "wait"
