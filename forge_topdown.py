@@ -1516,6 +1516,30 @@ def ghost_look(hsv, mid):
 GHOST_DIR = os.path.join(DATA_DIR, "ghost_zoom")
 
 
+def ewalkerite_seen(crop):
+    """Does a zoomed close-up show Ewalkerite: a white ghost with violet-pink horns (and red
+    glasses)? Up close the horns are plain to see. Far out they were 11 px, under the colour
+    rule. Measured on the first confirmed one (12:24 on 2026-12-06): 498 px of violet-pink and
+    252 px of red touching the white body. On 20 other close-ups (white disks, round white
+    blobs) no pink touched white at all. Returns {"pink", "red"} or None."""
+    if crop is None or crop.size == 0:
+        return None
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    h, s, v = (hsv[..., i].astype(np.int16) for i in range(3))
+    white = ((s < 45) & (v > 200)).astype(np.uint8)
+    white = cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(white)
+    keep = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= T.get("hunt_horn_white_px", 1500)]
+    if not keep:
+        return None
+    near = cv2.dilate(np.isin(lab, keep).astype(np.uint8), np.ones((41, 41), np.uint8)).astype(bool)
+    pink = int(((h >= 125) & (h <= 170) & (s > 70) & (v > 110) & near).sum())
+    red = int((((h <= 6) | (h >= 172)) & (s > 110) & (v > 110) & near).sum())
+    if pink >= T.get("hunt_horn_px", 150):
+        return {"pink": pink, "red": red}
+    return None
+
+
 def pay_zoom_debt():
     """Zoom back out by the steps a close-up zoomed in. Never waits on a pause and never presses
     keys into another window: if it's cut short, the next screenshot (grab) finishes it."""
@@ -1575,6 +1599,7 @@ def ghost_closeup(scr, g, target=None):
         wait(T.get("hunt_zoom_settle_s", 0.8))  # the camera eases into its new zoom
 
     _prev["zooming"] = True  # (grab must not zoom back out while the close-up is being taken)
+    crop = None
     try:
         zoom_in(steps)
         _, bgr = grab(scr)
@@ -1619,6 +1644,7 @@ def ghost_closeup(scr, g, target=None):
         log(f"[hunt] after zooming back out things look {back}x the size they were - the zoom may be off")
     else:
         log(f"[hunt] zoomed back out ({back}x the size from before)")
+    return crop
 
 
 class Hunt:
@@ -1929,11 +1955,21 @@ def hunt_check(hunt, bgr, target, now, scr=None):
     finish the rock; 'half_left' if it's leaving the rock, else None)."""
     verdict = hunt.decide(bgr, target, now) if hunt else "wait"
     if verdict == "zoom":
-        # a white-ghost (Ewalkerite) suspect: a sharp close-up for now; the keep rule stays the
-        # colour one until we've seen what a real one looks like up close
+        # a white-ghost (Ewalkerite) suspect: a sharp close-up. Its violet-pink horns are plain up
+        # close (far out they're a few px, under the colour rule): if they're there, finish it
         hunt.zoomed = True
-        if scr is not None:
-            ghost_closeup(scr, hunt.ghost, target)
+        crop = ghost_closeup(scr, hunt.ghost, target) if scr is not None else None
+        horns = ewalkerite_seen(crop)
+        if horns:
+            log(f"[hunt] the close-up shows a white ghost with violet-pink horns ({horns['pink']}px, "
+                f"red {horns['red']}px) - Ewalkerite: finishing it")
+            if STATS:
+                STATS.count("hunt_kept")
+                STATS.count("ewalkerite")
+            _ore["tag"] = "_GHOST_KEPT"
+            _ore["kept_px"] = horns["pink"]  # checked against the pop-up once it breaks
+            mouse_down("left")  # (in case it had stopped to look at half health)
+            return None, None
         return hunt, None
     if hunt and hunt.half_at is not None and not hunt.looking:
         # half health: stop hitting while we look at the ores. Swinging on through the ~2 s of
