@@ -1530,6 +1530,12 @@ def ewalkerite_seen(crop):
     blobs) no pink touched white at all. Returns {"pink", "red", "blue"} or None."""
     if crop is None or crop.size == 0:
         return None
+    # the numbers were measured on a 2880-wide screen, where the close-up is 1267 px wide: any
+    # other screen's close-up is scaled to that first (a 1366-wide one would show a quarter the px)
+    ref = T.get("hunt_closeup_ref_w", 1267)
+    if abs(crop.shape[1] - ref) > 4:
+        crop = cv2.resize(crop, None, fx=ref / crop.shape[1], fy=ref / crop.shape[1],
+                          interpolation=cv2.INTER_AREA if crop.shape[1] > ref else cv2.INTER_LINEAR)
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
     h, s, v = (hsv[..., i].astype(np.int16) for i in range(3))
     white = ((s < 45) & (v > 200)).astype(np.uint8)
