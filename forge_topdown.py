@@ -754,6 +754,20 @@ def inside_rock(bgr):
     return float((v[disk] < T.get("inside_rock_v", 75)).mean()) >= T.get("inside_rock_dark", 0.6)
 
 
+_MENU_X = {}
+
+
+def menu_open(bgr):
+    """A game window (the stash, the shop...) is open: its close X is on screen. Its dark panel in
+    the middle of the screen reads like our character's head seen from right on top (inside a
+    rock) - and digging out swings, i.e. clicks, into the window. Only looked for when needed."""
+    if "find" not in _MENU_X:
+        _MENU_X["find"] = fm.template_finder(TS["stash"]["close"]) if TS.get("stash", {}).get("close") else None
+    if _MENU_X["find"] is None:
+        return False
+    return bool(_MENU_X["find"](cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)))
+
+
 def dig_out(scr):
     """Stuck inside a rock that spawned on us: walking doesn't get out, and nothing on screen can be
     trusted (the camera sits right on us - the first time the 'arena' and the brick floor showed
@@ -767,6 +781,9 @@ def dig_out(scr):
     try:
         while time.time() - start < T.get("dig_out_max_s", 30.0):
             _, bgr = grab(scr)
+            if menu_open(bgr):  # a game window came up: never click into it
+                log("[mine] a game window is open - stopped swinging")
+                return False
             scan(bgr)
             if not _prev.get("inside_rock"):
                 clear += 1
@@ -868,7 +885,7 @@ def scan(bgr):
     if _prev.get("closeup"):
         log(f"[look] the camera is back to normal (after {_prev['closeup']} close-up frames)")
     _prev["closeup"] = 0
-    if inside_rock(bgr):
+    if inside_rock(bgr) and not menu_open(bgr):
         # a rock spawned on us and the camera sits right on top of us: nothing here is a rock
         # we could walk to, and nothing measures how far we walked (dig_out gets us out)
         _prev["inside_rock"] = _prev.get("inside_rock", 0) + 1
@@ -1088,7 +1105,7 @@ def check_danger(bgr):
     # times bigger, and glints passed for the arena ('73px away' while mining, 2026-12-06). Keep
     # the readings from before the jump until the view is back (the same test scan() uses)
     mid = hsv[int(0.12 * H):int(0.85 * H), int(0.08 * W):int(0.92 * W), 1]
-    if float(np.median(mid)) > T.get("closeup_sat", 150) or inside_rock(bgr):
+    if float(np.median(mid)) > T.get("closeup_sat", 150) or (inside_rock(bgr) and not menu_open(bgr)):
         return  # (inside a rock that spawned on us: the same - its colours read as arena and brick)
     check_brick(f, s)
     teal = ((hsv[..., 0] >= 78) & (hsv[..., 0] <= 105) & (hsv[..., 1] > 35)
@@ -1824,7 +1841,9 @@ def ewalkerite_seen(crop):
     # into the horns' 130-150: on its rocks about 2 blue-violet pixels for every pink one. The
     # horns had none below 125
     blue = int(((h >= 112) & (h <= 124) & (s > 70) & (v > 110) & near).sum())
-    if pink >= T.get("hunt_horn_px", 150) and blue <= T.get("hunt_horn_blue_ratio", 0.5) * pink:
+    # 60, not 150: the second one (15:47, mostly behind the shell, a side view) had 169 px in the
+    # saved picture and under 150 live, and was left. On 57 other close-ups no pink touched white.
+    if pink >= T.get("hunt_horn_px", 60) and blue <= T.get("hunt_horn_blue_ratio", 0.5) * pink:
         return {"pink": pink, "red": red, "blue": blue}
     return None
 
