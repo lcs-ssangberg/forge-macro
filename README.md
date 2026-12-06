@@ -97,7 +97,7 @@ Each `.bat` file just runs a command, so you can also type the command in PowerS
 | `Set up phone messages.bat` | Phone messages, see below | `python forge_topdown.py --setup-phone` |
 | `Update.bat` | Gets the newest version | `python update.py` |
 
-**Sell-anywhere gamepass** (not tested in the game yet): set `"method": "stash"` in the `topdown_sell` part of `config.json`. It then sells from the inventory (T) wherever it stands, and walks to Greedy Cey only if that fails. Favourited items are never sold.
+**Sell-anywhere gamepass:** choose *Stash gamepass* in the launcher's Settings, or set `"method": "stash"` in the `topdown_sell` part of `config.json`. It then sells from the inventory (T) wherever it stands, and walks to Greedy Cey only if that fails. Favourited items are never sold.
 
 ## Phone messages
 
