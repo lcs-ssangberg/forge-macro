@@ -91,6 +91,7 @@
     "push_while_mining": false,
     "gone_checks": 3,
     "press_max_s": 1.5,
+    "swing_gap_px": 0,
     "track_px": 300,
     "track_misses": 3,
     "stuck_s": 2.0,

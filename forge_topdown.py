@@ -1212,13 +1212,15 @@ def approach(scr):
         key_up("shift")
 
 
-def press_into(scr, target):
+def press_into(scr, target, swing_px=None):
     """Walk into the rock in short taps until it stops getting closer: then we're really against
     it and facing it. (Stopping at 'touching' isn't enough - a fast character can slide past the
     rock, and pickaxe swings make the character look bigger, so a rock a step away looks touched.)
-    Returns the rock and the direction we walked."""
+    With swing_px, it starts swinging (holds left click) as soon as the rock's edge is that close,
+    so the last bit of walking in happens while already mining.
+    Returns the rock, the direction we walked and when the swinging started (None = it didn't)."""
     best, still, facing, moved = float("inf"), 0, None, 0.0
-    first = None
+    first, swung = None, None
     end = time.time() + T.get("press_max_s", 1.5)
     while time.time() < end:
         _, bgr = grab(scr)
@@ -1228,6 +1230,9 @@ def press_into(scr, target):
         if not near:
             break
         target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+        if swung is None and swing_px is not None and gap(target, P) <= swing_px:
+            mouse_down("left")
+            swung = time.time()
         d = math.hypot(target[0] - P[0], target[1] - P[1])
         first = d if first is None else first
         if d < best - 3:
@@ -1241,7 +1246,7 @@ def press_into(scr, target):
         wait(0.05)
     if first is not None and first - best > 10:
         log(f"[mine] walked into the rock ({first - best:.0f}px closer)")
-    return target, facing
+    return target, facing, swung
 
 
 def mine(scr, target):
@@ -1261,8 +1266,15 @@ def _mine(scr, target):
     it's gone from around the character. Returns mined / full / gave_up."""
     M = CFG["mining"]
     first_yellow = bool(target[4])  # what we walked up to (sparks can make grey look yellow)
-    target, pressed_facing = press_into(scr, target)
-    start = time.time()
+    # already touching the rock: start swinging while walking the last bit into it, instead of
+    # walking in first (saves ~1.4 s a rock). swing_gap_px -1 = walk in first, then swing.
+    swing_px = T.get("swing_gap_px", 0)
+    try:
+        target, pressed_facing, swung = press_into(scr, target, swing_px if swing_px >= 0 else None)
+    except BaseException:
+        mouse_up("left")  # paused/stopped while walking in: don't leave the button held
+        raise
+    start = swung or time.time()  # mining time counts from the first swing
     hunt = Hunt(start) if first_yellow and T.get("mine") == "ore_hunt" else None
     gone, gone_since = 0, None
     next_nudge = start  # first: a tiny step toward the rock so the character turns to face it
@@ -1272,9 +1284,12 @@ def _mine(scr, target):
     heard_at, heard_seen = None, start + 0.5  # a break sound waiting for the screen to confirm it
     facing = pressed_facing  # direction (0-7) of our last step = the way the character faces
     next_reface = 0.0
-    wait(T["settle_s"])  # let a fast character come to rest before deciding where the rock is
-    mouse_down("left")
-    log("[mine] mining")
+    if swung:
+        log(f"[mine] mining (swinging since {time.time() - swung:.1f}s ago, while walking in)")
+    else:
+        wait(T["settle_s"])  # let a fast character come to rest before deciding where the rock is
+        mouse_down("left")
+        log("[mine] mining")
     try:
         while time.time() - start < M["max_mine_s"]:
             now = time.time()
