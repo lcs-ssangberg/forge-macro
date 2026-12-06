@@ -21,3 +21,6 @@ old third-person/
 
 # each person's own pity numbers (copied from the game's pity panel)
 pity.json
+
+# the rock-spot map, rebuilt from each PC's own looks at every start
+rock_spots.json

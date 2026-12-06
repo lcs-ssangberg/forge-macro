@@ -9,7 +9,8 @@ build() turns those into rock_spots.json; the macro then uses the map to:
   - remember half-mined yellow rocks by spot (doesn't drift like a screen position),
   - walk toward spots that aren't in view when nothing is.
 
-Map units: px on a 2000-wide screen, at the zoom where the stall's roof is unit_roof_px wide,
+Map units: px on a 2000-wide screen, at the zoom where the stall's roof is unit_roof_px wide
+(readings within 15% count as that zoom: the roof's width varies that much with where you stand),
 with the camera turned so the roof points at ref_angle degrees. Origin = the stall's door
 (on the ground), x right, y down."""
 import glob, json, math, os
@@ -55,8 +56,30 @@ def read_looks(folder):
                 continue
             if size <= 0 or ang > 360:
                 continue
-            looks.append((np.array([float(mx), float(my)]), size, ang, rocks))
-    return looks
+            looks.append((np.array([float(mx), float(my)]), size, ang, rocks, (f, p[1])))
+    # The roof's width and direction measured in one picture depend a little on where we stand
+    # (perspective: 100-121px and +-3 degrees in one run at one zoom), so one look's own reading
+    # would bend that look. The zoom and the camera's turn stay put through a run: use the run's
+    # median reading for all its looks.
+    runs = {}
+    for l in looks:
+        runs.setdefault(l[4], []).append(l)
+    out = []
+    for key, ls in runs.items():
+        w = float(np.median([l[1] for l in ls]))
+        a0 = ls[0][2]
+        a = float(np.median([a0 + wrap180(l[2] - a0) for l in ls]))
+        out += [(l[0], w, a, l[3]) for l in ls]
+    return out
+
+
+ZOOM_TOL = 0.15  # roof readings closer than this to the map's are the same zoom (perspective)
+
+
+def zoom_ratio(ruler, unit):
+    """How much bigger things look than at the map's zoom - 1.0 unless clearly a different zoom."""
+    r = ruler / unit
+    return 1.0 if abs(r - 1.0) <= ZOOM_TOL else r
 
 
 def build(folder, out=MAP_FILE, min_area=1200, radius=45, min_seen=6, min_occ=0.4,
@@ -71,7 +94,7 @@ def build(folder, out=MAP_FILE, min_area=1200, radius=45, min_seen=6, min_occ=0.
     ref = float(np.median([ref + wrap180(l[2] - ref) for l in looks]))
     norm = []  # each look: us and its full-size rocks, in map units
     for me, ruler, ang, rocks in looks:
-        k = unit / ruler
+        k = 1.0 / zoom_ratio(ruler, unit)
         turn = wrap180(ref - ang)
         big = rocks[rocks[:, 2] * k * k >= min_area]
         norm.append((rot(me, turn)[0] * k, rot(big[:, :2], turn) * k, big[:, 3]))
@@ -124,7 +147,25 @@ def build(folder, out=MAP_FILE, min_area=1200, radius=45, min_seen=6, min_occ=0.
     occ = hits / np.maximum(inview, 1)
     keep = (spots[:, 2] >= min_seen) & (inview >= 5) & (occ >= min_occ)
     S = spots[keep]
+    # where the map has looked, and how often (a coarse grid): only rocks in well-seen parts can
+    # be judged by it - a part it has never seen may well have spots it doesn't know about
+    cell = 50.0
+    allme = np.array([n[0] for n in norm])
+    cx0, cy0 = allme.min(axis=0) - np.array(view) - cell
+    cw = int((allme[:, 0].max() + view[0] + cell - cx0) / cell) + 1
+    ch = int((allme[:, 1].max() + view[1] + cell - cy0) / cell) + 1
+    cov = np.zeros((ch, cw), np.int32)
+    for me, _, _ in norm:
+        a0, b0 = int((me[0] - view[0] - cx0) / cell), int((me[1] - view[1] - cy0) / cell)
+        a1, b1 = int((me[0] + view[0] - cx0) / cell), int((me[1] + view[1] - cy0) / cell)
+        cov[max(0, b0):b1 + 1, max(0, a0):a1 + 1] += 1
+    # every place a full-size rock was seen a few times (spots, plus rarer ones that didn't make
+    # the cut): a 'rock' is only ignored when it's far from ALL of these
+    cands = spots[spots[:, 2] >= 3]
     m = {"unit_roof_px": round(unit, 2), "ref_angle": round(ref, 1), "looks": len(looks),
+         "seen_rocks": [[round(float(c[0])), round(float(c[1]))] for c in cands],
+         "seen": {"x0": round(float(cx0)), "y0": round(float(cy0)), "cell": cell,
+                  "counts": [[int(v) for v in row] for row in np.minimum(cov, 999)]},
          "built": __import__("time").strftime("%Y-%m-%d %H:%M"),
          "spots": [{"x": round(float(s[0])), "y": round(float(s[1])), "seen": int(s[2]),
                     "filled": round(float(o), 2), "yellow": round(float(s[3]), 2), "spread": round(float(s[4]))}
@@ -142,16 +183,33 @@ def load(path=MAP_FILE):
         with open(path, encoding="utf-8") as f:
             m = json.load(f)
         m["xy"] = np.array([[s["x"], s["y"]] for s in m["spots"]], float).reshape(-1, 2)
+        m["any_xy"] = np.array(m.get("seen_rocks") or m["xy"].tolist(), float).reshape(-1, 2)
         float(m["unit_roof_px"]), float(m["ref_angle"])  # (an old-format map: not used)
         return m if len(m["xy"]) >= 3 else None
     except (OSError, ValueError, KeyError):
         return None
 
 
+def seen_count(m, xy):
+    """How many looks had map point xy in view (0 outside the surveyed area)."""
+    s = m.get("seen")
+    if not s:
+        return 0
+    i = int((xy[1] - s["y0"]) / s["cell"])
+    j = int((xy[0] - s["x0"]) / s["cell"])
+    c = s["counts"]
+    return c[i][j] if 0 <= i < len(c) and 0 <= j < len(c[0]) else 0
+
+
 def to_screen(m, me_map, P, scale, turn):
     """Where each spot is on screen: me_map = us in map units, P = us on screen,
     scale = screen px per map unit, turn = current roof angle minus the map's (degrees)."""
     return np.asarray(P, float) + rot(m["xy"] - me_map, turn) * scale
+
+
+def any_to_screen(m, me_map, P, scale, turn):
+    """Like to_screen, for every place a rock has been seen a few times."""
+    return np.asarray(P, float) + rot(m["any_xy"] - me_map, turn) * scale
 
 
 def to_map(m, rel_screen, scale, turn):

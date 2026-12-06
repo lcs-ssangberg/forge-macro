@@ -571,9 +571,11 @@ def map_load():
 
 
 def map_trusted():
-    """Is our place known well enough to judge rocks by the map? (A stall sighting or a map
-    match within the last map_trust_s seconds.)"""
-    return MAPS["scr"] is not None and time.time() - MAPS["fix_t"] < T.get("map_trust_s", 20)
+    """Is our place pinned down well enough to judge rocks by the map? Only right after the map
+    was matched to map_pin_rocks+ rocks in view (then the spots are fitted to the very rocks on
+    screen). 'Within 20s of a stall sighting' wasn't enough: the place drifted 260px in that time
+    and real rocks were ignored as 'off every spot'."""
+    return MAPS["scr"] is not None and time.time() - MAPS["fix_t"] < T.get("map_trust_s", 1.5)
 
 
 def map_update(rocks, P, W):
@@ -585,19 +587,27 @@ def map_update(rocks, P, W):
     if m is None or SHED["x"] is None or MAPS["ang"] is None or not MAPS.get("roof_w") or ZOOM["z"] != 1.0:
         return
     u = REF_W / W
-    scale = MAPS["roof_w"] / m["unit_roof_px"]      # screen px per map unit (the roof is the ruler)
+    # screen px per map unit: map units are 2000-wide px at the map's zoom; the roof only tells
+    # us when the zoom is clearly different (it varies ~10% with where we stand)
+    scale = rock_map.zoom_ratio(MAPS["roof_w"], m["unit_roof_px"]) / u
     turn = rock_map.wrap180(MAPS["ang"] - m["ref_angle"])
     z = ZOOM["z"]
     me_map = rock_map.to_map(m, [((WORLD["x"] - SHED["x"]) * z, (WORLD["y"] - SHED["y"]) * z)], scale, turn)[0]
     scr = rock_map.to_screen(m, me_map, P, scale, turn)
-    MAPS["scr"], MAPS["scale"] = scr, scale
-    big = [r for r in rocks if r[2] >= T.get("map_min_area", 1000) * scale ** 2 and not near_stall(r, P)]
+    any_scr = rock_map.any_to_screen(m, me_map, P, scale, turn)
+    MAPS.update(scr=scr, any_scr=any_scr, scale=scale, me_map=me_map, turn=turn, P=P)
+    # only rocks in parts of the field the map has seen well: one from a part it hasn't seen
+    # got matched to the nearest known spot and pulled our place 240px the wrong way
+    big = [r for r in rocks if r[2] >= T.get("map_min_area", 1000) * scale ** 2 and not near_stall(r, P)
+           and map_seen(r)]
     if len(big) < T.get("map_fix_min_rocks", 3):
         return
     shift, n, tot = rock_map.match(scr, [(r[0], r[1]) for r in big],
-                                   T.get("map_max_shift", 220) * scale, T.get("map_tol", 35) * scale)
+                                   T.get("map_max_shift", 350) * scale, T.get("map_tol", 35) * scale)
     if n < T.get("map_fix_min_rocks", 3) or n < 0.7 * tot:
         return
+    if np.hypot(*shift) > T.get("map_far_shift", 120) * scale and n < T.get("map_far_min_rocks", 4):
+        return  # a big jump from only 3 rocks could be the pattern locking on one spot over
     if n >= 0.8 * tot and time.time() - _MAP.get("m_t", 0) > T.get("map_log_every_s", 1.0):
         # this picture's place is pinned down by its own rocks: log every rock in it in map units,
         # so the map can grow past where the stall is in view (the far end of the field)
@@ -610,8 +620,13 @@ def map_update(rocks, P, W):
     k = T.get("map_blend", 0.5)
     WORLD["x"] += shift[0] * k / z
     WORLD["y"] += shift[1] * k / z
-    MAPS["scr"] = scr - shift * k
-    MAPS["fix_t"] = time.time()
+    # this frame's spots: fitted to its own rocks (our remembered place moves only part way,
+    # to smooth out one-frame jitter, but this picture is pinned by the full shift)
+    MAPS["scr"] = scr - shift
+    MAPS["any_scr"] = any_scr - shift
+    MAPS["me_map"] = me_map + rock_map.to_map(m, [shift], scale, turn)[0]
+    if n >= T.get("map_pin_rocks", 4):
+        MAPS["fix_t"] = time.time()
     off = float(np.hypot(*shift))
     if off > 4:
         map_log("mapfix", f"{WORLD['x'] - SHED['x']:.0f},{WORLD['y'] - SHED['y']:.0f},"
@@ -619,6 +634,15 @@ def map_update(rocks, P, W):
     if off > 120 and time.time() - _prev.get("mapfix_log", 0) > 10:
         _prev["mapfix_log"] = time.time()
         log(f"[map] position corrected by {off:.0f}px from {n} rocks on their spots")
+
+
+def map_seen(r):
+    """Has the map looked at this rock's part of the field often enough to judge it?"""
+    if MAPS["scr"] is None:
+        return False
+    xy = MAPS["me_map"] + rock_map.to_map(MAPS["m"], [(r[0] - MAPS["P"][0], r[1] - MAPS["P"][1])],
+                                          MAPS["scale"], MAPS["turn"])[0]
+    return rock_map.seen_count(MAPS["m"], xy) >= T.get("map_min_seen", 20)
 
 
 def map_spot(r):
@@ -638,18 +662,45 @@ def map_allows(r):
     if i is None:
         return True
     if d > T.get("map_off_spot", 70):
-        # off the map's area altogether (a part of the field it has never seen)? Then no opinion
-        S = MAPS["scr"]
-        pad = 200 * MAPS["scale"]
-        if not (S[:, 0].min() - pad <= r[0] <= S[:, 0].max() + pad and S[:, 1].min() - pad <= r[1] <= S[:, 1].max() + pad):
+        # in a part of the field the map hasn't seen well? It may have spots the map doesn't
+        # know about: no opinion
+        if not map_seen(r):
+            return True
+        # near a place where a rock has been seen a few times (a rarer spot that didn't make the
+        # map)? Then it's a rock too
+        da = rock_map.nearest(MAPS["any_scr"], (r[0], r[1]))[1] / MAPS["scale"]
+        if da <= T.get("map_off_spot", 70):
             return True
         if time.time() - _prev.get("offspot_log", 0) > 30:
             _prev["offspot_log"] = time.time()
-            log(f"[map] ignoring a 'rock' that isn't on any rock spot ({d:.0f} from the nearest)")
+            log(f"[map] ignoring a 'rock' that isn't on any rock spot ({da:.0f} from the nearest)")
+            map_snapshot(r, f"off every spot ({da:.0f})")
         return False
     if MAPS["left"].get(i, 0) > time.time():
         return False  # left half-mined: healing, tried again later
     return True
+
+
+def map_snapshot(r, note):
+    """A picture of what the map just decided about (the 'rock' circled red, the map's spots in
+    yellow), so wrong calls can be checked. Keeps the newest 40."""
+    bgr = MAPS.get("frame")
+    if bgr is None or MAPS["scr"] is None:
+        return
+    try:
+        img = bgr.copy()
+        s = MAPS["scale"]
+        for x, y in MAPS["scr"]:
+            cv2.circle(img, (int(x), int(y)), int(40 * s), (0, 255, 255), 3)
+        cv2.circle(img, (int(r[0]), int(r[1])), int(55 * s), (0, 0, 255), 5)
+        cv2.putText(img, note, (40, 160), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (0, 0, 255), 4)
+        d = os.path.join(DATA_DIR, "map_shots")
+        os.makedirs(d, exist_ok=True)
+        cv2.imwrite(os.path.join(d, time.strftime("%Y-%m-%d_%H-%M-%S") + ".jpg"),
+                    cv2.resize(img, None, fx=0.5, fy=0.5), [cv2.IMWRITE_JPEG_QUALITY, 80])
+        keep_newest(d, 40)
+    except (OSError, cv2.error):
+        pass
 
 
 def map_unseen_spot(shape, P):
@@ -701,10 +752,16 @@ def scan(bgr):
             map_log_from_stall(rocks, door, player_px(bgr.shape), bgr.shape[1])
             geo = _shed_geo.get("last")
             if geo is not None:  # the camera's turn and zoom right now; our place is known from the stall
-                MAPS["ang"] = math.degrees(math.atan2(geo["out"][1], geo["out"][0]))
-                w = geo["width"]
-                MAPS["roof_w"] = w if not MAPS.get("roof_w") else 0.7 * MAPS["roof_w"] + 0.3 * w
-                MAPS["fix_t"] = time.time()
+                # (medians of recent readings: one reading depends a little on where we stand)
+                a = math.degrees(math.atan2(geo["out"][1], geo["out"][0]))
+                angs = MAPS.setdefault("angs", [])
+                angs.append(a if not angs else angs[-1] + rock_map.wrap180(a - angs[-1]))
+                del angs[:-T.get("map_readings", 30)]
+                MAPS["ang"] = float(np.median(angs))
+                ws = MAPS.setdefault("roof_ws", [])
+                ws.append(geo["width"] * REF_W / bgr.shape[1])
+                del ws[:-T.get("map_readings", 30)]
+                MAPS["roof_w"] = float(np.median(ws))
     # 1st choice: how the whole picture (mostly the ground's texture) slid since last frame -
     # works even with no rocks in view
     H0, W0 = bgr.shape[:2]
@@ -747,6 +804,7 @@ def scan(bgr):
             now = time.time()
             MINED[:] = [m for m in MINED if m[2] > now]
             map_log_rocks(rocks, player_px(bgr.shape), bgr.shape[1])
+            MAPS["frame"] = bgr
             map_update(rocks, player_px(bgr.shape), bgr.shape[1])
             return [r for r in rocks if not hidden(r)]
     # 2nd choice: match rocks between frames
@@ -774,6 +832,7 @@ def scan(bgr):
     now = time.time()
     MINED[:] = [m for m in MINED if m[2] > now]
     map_log_rocks(rocks, player_px(bgr.shape), bgr.shape[1])
+    MAPS["frame"] = bgr
     map_update(rocks, player_px(bgr.shape), bgr.shape[1])
     return [r for r in rocks if not hidden(r)]
 
