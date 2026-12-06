@@ -203,7 +203,9 @@ def find_rocks(bgr):
     body_r = T["body_frac"] * self_r
     cv2.circle(notg, (px, py), int(T["blank_frac"] * self_r), 0, -1)
     er = T["erode_px"]
+    before_cut = notg
     notg = cv2.erode(notg, np.ones((er, er), np.uint8))  # cut thin bridges to walls/pillars
+    pre = {}  # shapes before the cut, worked out only if a small shape needs checking
 
     n, lab, stats, cent = cv2.connectedComponentsWithStats(notg)
     top, bottom = T["hud_top"] * H, T["hud_bottom"] * H
@@ -261,7 +263,16 @@ def find_rocks(bgr):
     rejected = np.zeros(n, bool)
     for i in range(1, n):
         x, y, w, h, a = stats[i]
-        r = judge(x, y, w, h, a, cent[i][0], cent[i][1], lab[y:y + h, x:x + w] == i)
+        mask = lab[y:y + h, x:x + w] == i
+        r = judge(x, y, w, h, a, cent[i][0], cent[i][1], mask)
+        if r and a < T.get("sliver_max_px", 700):
+            # a small shape that was part of something huge before the thin-bridge cut is a
+            # sliver off a terrain boulder's or a wall's edge (once mined for 45 s), not a rock
+            if not pre:
+                _, pre["lab"], pre["st"], _ = cv2.connectedComponentsWithStats(before_cut)
+            ys, xs = np.nonzero(mask)
+            if pre["st"][pre["lab"][y + ys[0], x + xs[0]]][4] > T.get("sliver_parent_px", 20000):
+                r = None
         if r:
             out.append(r)
         else:
