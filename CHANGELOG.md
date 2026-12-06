@@ -35,6 +35,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **Moon-only mode** (`Start moon-only.bat` or `--moon-only`) mines only the grey Moon rocks and leaves every yellow Eclipse rock for you.
 
 **Selling**
+- **Ore pop-ups aren't the stall any more.** Picking up a rare ore (Iavertite) shows a red-pink pop-up in the bottom-left corner, and the macro once took it for the stall's pink roof. That moved "home" next to the boss arena, and it walked toward the arena to get "home". The bottom-left corner is now left out when looking for the stall.
 - **Sell-anywhere gamepass** (`"method": "stash"` in `config.json`, *not tested in the game yet*): sells from the inventory where it stands, using T, the Stash tab, SELL, Select matching, Sell, YES and T again. If that fails, it walks to Greedy Cey.
 
 ## 2026-12-05 (main)

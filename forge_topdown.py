@@ -1149,6 +1149,11 @@ def find_shed(bgr, ignore_px=None):
     hud_right = int(T.get("hud_top_right_frac", 0.65) * W)
     pink[:top, :hud_right] = 0
     pink[bottom:] = 0
+    # the bottom-left corner shows a pop-up for each ore you pick up; rare ores (Iavertite) get a
+    # red-pink one, a filled oblong just like the roof - once read as the stall, it moved 'home'
+    # next to the boss arena. The real stall is never down there while mining.
+    pop = T.get("pickup_popups", [0.22, 0.55])  # [right edge, top edge] as screen fractions
+    pink[int(pop[1] * H):, :int(pop[0] * W)] = 0
     # our own character can glow red: nothing around it counts as the roof (a smaller patch
     # when we know we're right by the stall, or the patch would hide the roof itself)
     r = ignore_px if ignore_px is not None else TS["roof_ignore_self_px"] * ZOOM["z"]
