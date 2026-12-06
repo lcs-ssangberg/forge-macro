@@ -160,22 +160,77 @@ def turn(px):
 
 
 # --------------------------------------------------------------------------- vision
+def roblox_window():
+    """Where the game is drawn: the inside of the Roblox window (no title bar or borders) as
+    (left, top, width, height) in screen pixels - or None if Roblox isn't the window in front.
+    In full screen that's the whole monitor."""
+    try:
+        from ctypes import wintypes
+        u = ctypes.windll.user32
+        hwnd = u.GetForegroundWindow()
+        buf = ctypes.create_unicode_buffer(256)
+        u.GetWindowTextW(hwnd, buf, 256)
+        if "roblox" not in buf.value.lower() or u.IsIconic(hwnd):
+            return None
+        rect = wintypes.RECT()
+        if not u.GetClientRect(hwnd, ctypes.byref(rect)):
+            return None
+        pt = wintypes.POINT(0, 0)
+        if not u.ClientToScreen(hwnd, ctypes.byref(pt)):
+            return None
+        w, h = rect.right - rect.left, rect.bottom - rect.top
+        if w < 400 or h < 300:  # a tiny window can't be played (or isn't the game)
+            return None
+        return int(pt.x), int(pt.y), int(w), int(h)
+    except Exception:
+        return None
+
+
 class Screen:
+    """Takes the screenshots and turns positions in them into mouse positions. Looks only at the
+    Roblox window's game area, so the game doesn't have to be full screen (set
+    "follow_roblox_window": false in config.json to always use the whole monitor)."""
+
     def __init__(self):
         self.sct = (getattr(mss, "MSS", None) or mss.mss)()
-        self.mon = self.sct.monitors[CFG["monitor"]]
+        self.monitor = self.sct.monitors[CFG["monitor"]]
+        self.mon = dict(self.monitor)
         self.w, self.h = self.mon["width"], self.mon["height"]
+        self.follow = CFG.get("follow_roblox_window", True)
+        self.told = False
+        self.update_area()
+
+    def update_area(self):
+        """Follow the Roblox window (it may be moved or resized while running)."""
+        area = roblox_window() if self.follow else None
+        if area is None:
+            return  # Roblox isn't in front: keep the last area (nothing is looked at meanwhile)
+        mon = {"left": area[0], "top": area[1], "width": area[2], "height": area[3]}
+        if mon == self.mon and self.told:
+            return
+        resized = (mon["width"], mon["height"]) != (self.w, self.h)
+        self.mon = mon
+        self.w, self.h = mon["width"], mon["height"]
+        full = all(mon[k] == self.monitor[k] for k in ("left", "top", "width", "height"))
+        print(f"[screen] watching the Roblox window: {self.w}x{self.h}"
+              + (" (full screen)" if full else f" at ({mon['left']}, {mon['top']}) - not full screen"))
+        self.told = True
+        if resized:  # the game draws its menus to fit the window
+            MENU["sizes"] = _menu_sizes(self.w, self.h)
 
     def grab_color(self):
+        self.update_area()
         return cv2.cvtColor(np.array(self.sct.grab(self.mon)), cv2.COLOR_BGRA2BGR)
 
     def grab(self):
         global LAST_FRAME
+        self.update_area()
         img = np.array(self.sct.grab(self.mon))
         LAST_FRAME = img  # colour copy for the HP-bar check
         return cv2.cvtColor(img, cv2.COLOR_BGRA2GRAY)
 
     def to_abs(self, x, y):
+        """A point in the screenshot -> where to put the mouse."""
         return int(self.mon["left"] + x), int(self.mon["top"] + y)
 
 
@@ -264,6 +319,9 @@ MADE_ON_SCREEN = CFG.get("made_on_screen", [2880, 1800])
 
 
 def _screen_size():
+    area = roblox_window() if CFG.get("follow_roblox_window", True) else None
+    if area:
+        return area[2], area[3]
     try:
         with (getattr(mss, "MSS", None) or mss.mss)() as sct:
             m = sct.monitors[CFG["monitor"]]

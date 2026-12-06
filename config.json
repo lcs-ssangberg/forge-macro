@@ -1,5 +1,6 @@
 {
   "monitor": 1,
+  "follow_roblox_window": true,
   "verbose": true,
   "detect_scale": 0.5,
   "hotkeys": { "toggle": "f6", "quit": "f8" },

@@ -28,6 +28,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - A summary every 10 minutes and when you pause or quit: rocks per hour, seconds per rock, sales and where the time goes.
 - One line per run in `runs.csv`, to compare runs and versions. `--label "name"` gives a run a name.
 
+**Screen**
+- **Works in a window, not just full screen.** The macro only looks at the Roblox window's game area. Before, a game that didn't fill the whole screen put the character in a different spot than the macro expected: it took its own character for a rock and walked off toward the boss arena. When it starts, it prints the size of the window it's watching.
+
 **Mining**
 - **Moon-only mode** (`Start moon-only.bat` or `--moon-only`) mines only the grey Moon rocks and leaves every yellow Eclipse rock for you.
 

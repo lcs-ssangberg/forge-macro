@@ -97,7 +97,8 @@ Also:
 - **Shift lock OFF.**
 - Camera **looking straight down** and zoomed out, so your character is small in the middle of the screen and you can see the rocks around you. Turn the camera so it matches the picture below: the stall is up and to the right of you with its roof at an angle, the long stone beam runs across the top right corner, and a big column comes down from the top middle.
 - **Pickaxe in hotbar slot 1** and equipped (another slot: change `mining.equip_key` in `config.json`).
-- Roblox **full screen** on your main monitor.
+- Roblox **full screen** is best (F11), but a window works too. The macro only looks at the Roblox window and finds it by itself. When it starts, it prints `[screen] watching the Roblox window: …`, with the size it sees and whether that's full screen. Make the window big: the smaller it is, the smaller the rocks look.
+- **Close panels you don't need**, like the quest list and the players list (TAB). They sit on top of the rock field.
 
 Your screen should look like this (`example_view.jpg` in this folder):
 
@@ -218,6 +219,7 @@ Then mine one rock by hand until it breaks and press F7. Turn the game sound on 
 ## Other screen sizes
 
 This was made on a **2880×1800** screen, and it adjusts to other screens by itself:
+- It only looks at the Roblox window, so the taskbar, a window title bar or a second monitor don't get in the way. To make it use the whole monitor instead, set `"follow_roblox_window": false` in `config.json`.
 - Finding and mining rocks scales to your screen.
 - Selling looks for pictures of the game's menus. On another screen it also tries those pictures resized to your screen. The first time it finds one, it prints `[screen] the game's menus are 0.60x the size...` and uses that size from then on.
 - The sell-menu click spots are saved as fractions of the screen, so they carry over.
