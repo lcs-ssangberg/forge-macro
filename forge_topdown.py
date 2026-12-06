@@ -1610,6 +1610,16 @@ def approach(scr):
                 set_keys(set())
                 log(f"[walk] touching the rock (gap {g:.0f}px)")
                 return "arrived", target
+            if best < T["slow_zone_px"] and g > best + T.get("overshoot_px", 25):
+                # it got close and is now further away again: we went past it (logged to find out
+                # when it happens - the user sees it on the first rocks of a run, sometimes twice)
+                passes = _prev.get("overshoots", 0) + 1
+                _prev["overshoots"] = passes
+                log(f"[walk] went past the rock (closest {best:.0f}px, now {g:.0f}px, rock "
+                    f"#{sum(STATS.n.get(k, 0) for k in ('yellow', 'grey', 'half_left')) + 1 if STATS else '?'} of the run, "
+                    f"{time.time() - start:.1f}s into the walk, keys {'+'.join(sorted(SECTOR_KEYS[sector]))})")
+                snapshot(bgr, rocks, target, f"went past {best:.0f}->{g:.0f}px")
+                best = g  # count the next pass separately
             if g < best - 3:
                 best, last_better = g, time.time()
             elif g <= T["bump_px"] and time.time() - last_better > T["contact_s"]:
