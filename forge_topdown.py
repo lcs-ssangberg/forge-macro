@@ -2327,6 +2327,36 @@ def crosses(box, a, b, margin):
 _EPROMPT = None
 
 
+def name_screen_k(gray):
+    """'Greedy Cey' floats over the stall, so on screen it's sized like the world: by the screen's
+    HEIGHT. The picture was taken on a 1800-tall screen: on a 976-tall window the same zoom
+    shows it at about half the size (a tester's failed sell: the name, plain to see at 0.49x
+    the picture, was too small for every size tried, so it zoomed in too far and lost it)."""
+    return gray.shape[0] / fm.MADE_ON_SCREEN[1]
+
+
+def name_scales(base, gray):
+    """The name sizes to try (base: sizes on the 1800-tall screen) for this screen. Never under
+    0.3x the picture (52 px wide): smaller than that, any bit of white text matched it (0.17x
+    'names' on the tester's 976-tall frames, one with the stall not even in view)."""
+    r = name_screen_k(gray)
+    floor = TS.get("name_min_scale", 0.3)
+    if abs(r - 1) <= 0.03:  # the screen the pictures were made on: exactly the sizes as always
+        return [s for s in base if s >= floor]
+    # another screen: small names only match within ~3% of their real size (the tester's name at
+    # 0.36x scored 0.76, at 0.35x under 0.7), so try sizes 4% apart over the same range. And not
+    # under 0.4x (69 px): at 0.36x the bright things on the stall's counter scored 0.71 too, as
+    # high as the real name - one more zoom step makes the real one big and clear (0.85+)
+    floor = TS.get("name_min_scale_other", 0.4)
+    lo, hi = max(floor, min(base) * r), max(base) * r
+    out = []
+    s = lo
+    while s <= hi * 1.001:
+        out.append(round(s, 3))
+        s *= 1.04
+    return out
+
+
 def seller_visible(gray):
     global _SELLER
     if _SELLER is None:
@@ -2334,7 +2364,7 @@ def seller_visible(gray):
     # only the middle of the screen (the stall is right in front of us by now), at half
     # resolution: fast enough to check between quick zoom steps
     return fm.match(gray, _SELLER, TS["name_region"], TS["name_threshold"],
-                    [0.6 + 0.08 * i for i in range(12)], None, TS["name_detect_scale"], 185)
+                    name_scales([0.6 + 0.08 * i for i in range(12)], gray), None, TS["name_detect_scale"], 185)
 
 
 def name_tag(gray):
@@ -2343,9 +2373,28 @@ def name_tag(gray):
     global _SELLER
     if _SELLER is None:
         _SELLER = fm.load_templates("templates/seller_name.png")
-    scales = [0.33 + 0.03 * i for i in range(10)] + [0.65 + 0.08 * i for i in range(10)]
+    scales = name_scales([0.33 + 0.03 * i for i in range(10)] + [0.65 + 0.08 * i for i in range(10)], gray)
     return fm.match(gray, _SELLER, TS.get("tag_region", [0.3, 0.15, 0.7, 0.62]), TS["name_threshold"],
                     scales, None, 1.0, 185)
+
+
+def on_ref_screen(gray):
+    """Is this the screen size the pictures were made on (1800 tall)? There, the seller checks
+    work exactly as they always have."""
+    return abs(name_screen_k(gray) - 1) <= 0.03
+
+
+def e_scales(name, gray):
+    """Sizes to look for the E prompt at. On the screen the pictures were made on, it's sized like
+    'Greedy Cey' (name width / 173 = how zoomed in). But the E box has its own screen size, hardly
+    tied to the zoom: on a tester's 1920x976 window it was 0.79-0.85x the picture at every zoom
+    while the name was half size. So on other screens fixed sizes are tried too."""
+    k = name["w"] / 173
+    own = [k * f for f in (0.8, 0.9, 1.0, 1.1, 1.2)]
+    if on_ref_screen(gray):
+        return own
+    return own + [s for s in TS.get("e_fixed_scales", [0.7, 0.8, 0.9, 1.0, 1.1, 1.2])
+                  if all(abs(s - o) > 0.04 for o in own)]
 
 
 def e_prompt_count(gray, name):
@@ -2354,9 +2403,8 @@ def e_prompt_count(gray, name):
     global _EPROMPT
     if _EPROMPT is None:
         _EPROMPT = fm.load_templates("templates/e_prompt.png")
-    k = name["w"] / 173
     hits = fm.match(gray, _EPROMPT, [0.0, 0.05, 1.0, 0.86], TS["e_threshold"],
-                    [k * f for f in (0.8, 0.9, 1.0, 1.1, 1.2)], None, TS["name_detect_scale"],
+                    e_scales(name, gray), None, TS["name_detect_scale"],
                     peaks=6, return_all=True) or []
     spots = []
     for h in sorted(hits, key=lambda h: -h["score"]):
@@ -2375,15 +2423,24 @@ def seller_ready(gray):
     if _EPROMPT is None:
         _EPROMPT = fm.load_templates("templates/e_prompt.png")
     H, W = gray.shape
-    k = name["w"] / 173  # how big the name is compared with the template (= how zoomed in)
     # the E box is normally right under the name, but can sit a bit off to the side; the potion
     # stands' prompts are much further away than this
     dx, below = TS["e_side_names"] * name["w"], TS["e_below_names"] * name["w"]
+    if not on_ref_screen(gray):
+        # other screens: the name shrinks with the screen but the E box hardly does. Cey's E may
+        # sit where it may on the 1800-tall screen (centre up to ~1 name width below the name,
+        # ~2/3 to the side), plus room for the box's own size. On the tester's window the
+        # potion stand's E sat 1.65 name widths below: still outside
+        # (on the 1800-tall screen the E box is 0.45 x 0.42 name widths, so its centre could be
+        # up to 0.9-0.225 to the side and 1.2-0.21 below)
+        t = _EPROMPT[0][1]
+        ew, eh = 0.9 * t.shape[1], 0.9 * t.shape[0]
+        dx = (TS["e_side_names"] - 0.225) * name["w"] + ew / 2
+        below = (TS["e_below_names"] - 0.21) * name["w"] + eh / 2
     region = [(name["x"] - dx) / W, (name["y"] - 0.2 * name["h"]) / H,
               (name["x"] + dx) / W, (name["y"] + below) / H]
     region = [max(0.0, region[0]), max(0.0, region[1]), min(1.0, region[2]), min(1.0, region[3])]
-    e = fm.match(gray, _EPROMPT, region, TS["e_threshold"],
-                 [k * f for f in (0.8, 0.9, 1.0, 1.1, 1.2)], None, TS["name_detect_scale"])
+    e = fm.match(gray, _EPROMPT, region, TS["e_threshold"], e_scales(name, gray), None, TS["name_detect_scale"])
     return name if e else None
 
 
