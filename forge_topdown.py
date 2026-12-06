@@ -1493,6 +1493,9 @@ def ghost_look(hsv, mid):
     h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
     light = (inside & (s < 50) & (v > 160)).astype(np.uint8)
     red = inside & ((h <= 6) | (h >= 172)) & (s > 120) & (v > 90)
+    # Ewalkerite's horns: violet-pink right by the white. A disk lying over the ghost can hide
+    # most of it (the 12:24 one, 2026-12-06), but the horns' tips still showed
+    pink = inside & (h >= 125) & (h <= 170) & (s > 70) & (v > 110)
     n, lab, st, _ = cv2.connectedComponentsWithStats(light)
     best = None
     for i in range(1, n):
@@ -1506,7 +1509,10 @@ def ghost_look(hsv, mid):
         beside = cv2.dilate(blob.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
         g = {"px": area, "bright": int(round(bright)), "round": round(area / (math.pi * r * r + 1), 2),
              "red": int((red & beside).sum())}
-        g["suspect"] = bool(bright >= T.get("hunt_ghost_v", 228) or g["red"] >= T.get("hunt_ghost_red_px", 4))
+        near = cv2.dilate(blob.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
+        g["pink"] = int((pink & near).sum())
+        g["suspect"] = bool(bright >= T.get("hunt_ghost_v", 228) or g["red"] >= T.get("hunt_ghost_red_px", 4)
+                            or g["pink"] >= T.get("hunt_ghost_pink_px", 9999))
         key = (g["suspect"], bright + 3 * g["red"])
         if best is None or key > best[0]:
             best = (key, g)
@@ -1521,7 +1527,7 @@ def ewalkerite_seen(crop):
     glasses)? Up close the horns are plain to see. Far out they were 11 px, under the colour
     rule. Measured on the first confirmed one (12:24 on 2026-12-06): 498 px of violet-pink and
     252 px of red touching the white body. On 20 other close-ups (white disks, round white
-    blobs) no pink touched white at all. Returns {"pink", "red"} or None."""
+    blobs) no pink touched white at all. Returns {"pink", "red", "blue"} or None."""
     if crop is None or crop.size == 0:
         return None
     hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
@@ -1535,8 +1541,12 @@ def ewalkerite_seen(crop):
     near = cv2.dilate(np.isin(lab, keep).astype(np.uint8), np.ones((41, 41), np.uint8)).astype(bool)
     pink = int(((h >= 125) & (h <= 170) & (s > 70) & (v > 110) & near).sum())
     red = int((((h <= 6) | (h >= 172)) & (s > 110) & (v > 110) & near).sum())
-    if pink >= T.get("hunt_horn_px", 150):
-        return {"pink": pink, "red": red}
+    # Merfarukite (blue-violet with red, NOT wanted) is mostly hue 120-124 with its edges spilling
+    # into the horns' 130-150: on its rocks about 2 blue-violet pixels for every pink one. The
+    # horns had none below 125
+    blue = int(((h >= 112) & (h <= 124) & (s > 70) & (v > 110) & near).sum())
+    if pink >= T.get("hunt_horn_px", 150) and blue <= T.get("hunt_horn_blue_ratio", 0.5) * pink:
+        return {"pink": pink, "red": red, "blue": blue}
     return None
 
 
@@ -1585,7 +1595,7 @@ def ghost_closeup(scr, g, target=None):
     out by the same steps and check the zoom is as before."""
     steps = int(T.get("hunt_zoom_steps", 12))
     log(f"[hunt] white-ore suspect (white {g['px']}px, brightness {g['bright']}, roundness "
-        f"{g['round']}, red beside it {g['red']}px) - zooming in for a close look")
+        f"{g['round']}, red beside it {g['red']}px, violet-pink by it {g.get('pink', 0)}px) - zooming in for a close look")
     if STATS:
         STATS.count("ghost_zoom")
     set_keys(set())
