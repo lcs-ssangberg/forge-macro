@@ -872,7 +872,7 @@ _ore = {"dir": None, "t": 0.0, "n": 0}
 
 def ore_record(bgr, target, start):
     """While mining: save a close-up of the yellow rock we're mining (about 2.5 a second)."""
-    if not T.get("ore_record") or not target or not target[4]:
+    if not (T.get("ore_record") or _ore.get("force")) or not target or not target[4]:
         return
     _ore["last"] = bgr
     now = time.time()
@@ -880,7 +880,8 @@ def ore_record(bgr, target, start):
         return
     _ore["t"] = now
     if _ore["dir"] is None:
-        _ore["dir"] = os.path.join(ORE_DIR, time.strftime("%Y-%m-%d_%H-%M-%S"))
+        tag = "_PITY_" + "_".join(_ore["force"]) if _ore.get("force") else ""
+        _ore["dir"] = os.path.join(ORE_DIR, time.strftime("%Y-%m-%d_%H-%M-%S") + tag)
         os.makedirs(_ore["dir"], exist_ok=True)
         _ore["n"] = 0
         cv2.imwrite(os.path.join(_ore["dir"], "full_start.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
@@ -911,6 +912,66 @@ def ore_record_done(bgr, result):
         cv2.imwrite(os.path.join(_ore["dir"], f"full_end_{result}.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
     log(f"[ore] saved {_ore['n']} close-ups of this yellow rock in {_ore['dir']}")
     _ore["dir"] = None
+
+
+# --- pity: the game guarantees an ore after a set number of FULLY broken yellow rocks (shown in
+# the game's "Your pity - Eclipse rock" panel). pity.json in the macro folder holds, per ore,
+# [rocks so far, rocks for the guarantee], copied from that panel. Each fully broken yellow rock
+# adds 1 to every ore; the rock that reaches an ore's number is recorded (--record-ores or not),
+# so we get pictures of a rock we know has that ore. Half-mined rocks don't count, as in the game.
+# The macro can't see ores you get by luck (the game then starts that ore from 0): copy the
+# numbers from the panel into pity.json again now and then.
+PITY_FILE = os.path.join(fm.HERE, "pity.json")
+
+
+def pity_load():
+    try:
+        with open(PITY_FILE, encoding="utf-8-sig") as f:
+            p = json.load(f)
+        return {k: [int(v[0]), int(v[1])] for k, v in p.items()}
+    except (OSError, ValueError, TypeError, IndexError, AttributeError):
+        return None
+
+
+def pity_text(p):
+    return ", ".join(f"{k} {c}/{n}" for k, (c, n) in p.items())
+
+
+def pity_next():
+    """The ores the NEXT fully broken yellow rock is guaranteed to give (usually none)."""
+    p = pity_load()
+    return [k for k, (c, n) in p.items() if c + 1 >= n] if p else []
+
+
+def pity_start_rock(target):
+    """About to mine a yellow rock: if it's a pity rock, record it."""
+    _ore["force"] = pity_next() if target and target[4] else []
+    if _ore["force"]:
+        log(f"[pity] this yellow rock should give {' and '.join(_ore['force'])} (pity) - recording it")
+
+
+def pity_rock_mined():
+    """A yellow rock broke all the way: count it."""
+    _ore["force"] = []
+    p = pity_load()
+    if not p:
+        return
+    hit = []
+    for k in p:
+        p[k][0] += 1
+        if p[k][0] >= p[k][1]:
+            hit.append(k)
+            p[k][0] = 0  # the game starts that ore's pity again
+    try:
+        with open(PITY_FILE, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(p, f, indent=2)
+            f.write("\n")
+    except OSError as ex:
+        log(f"[pity] couldn't save {PITY_FILE}: {ex}")
+    if hit:
+        log(f"[pity] that rock hit the pity for {' and '.join(hit)} - you should have got it")
+    soon = min(p.items(), key=lambda kv: kv[1][1] - kv[1][0])
+    log(f"[pity] {pity_text(p)} (next: {soon[0]} in {soon[1][1] - soon[1][0]} yellow rocks)")
 
 
 # --------------------------------------------------------------------------- behaviours
@@ -2656,9 +2717,13 @@ def farm_loop(scr):
                 # a blocked rock is already skipped; just pick the next one
             elif status == "arrived":
                 t0 = time.time()
+                pity_start_rock(target)
                 with STATS.timing("mining"):
                     result = mine(scr, target)
                 print(f"[macro] rock: {result}")
+                _ore["force"] = []
+                if result == "mined" and target[4]:
+                    pity_rock_mined()
                 if result == "mined":
                     STATS.rock(target[4], time.time() - t0)
                     progress()
@@ -2760,6 +2825,10 @@ def main():
         T["ore_record"] = True
     if T.get("ore_record"):
         print(f"[macro] RECORDING ORES: close-ups of every yellow rock while it's mined go to {ORE_DIR}")
+    pity = pity_load()
+    if pity:
+        print(f"[pity] Eclipse rock pity (from pity.json): {pity_text(pity)}. Copy the numbers from "
+              "the game's pity panel into pity.json now and then: the macro can't see ores you get by luck")
     global BREAK_LISTENER, STATS
     label = sys.argv[sys.argv.index("--label") + 1] if "--label" in sys.argv[:-1] else ""
     STATS = Stats(label, T.get("mine", "all"))

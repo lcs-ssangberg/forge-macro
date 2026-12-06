@@ -18,3 +18,6 @@ sound_profile.npz
 # the share zip and the old third-person mode
 *.zip
 old third-person/
+
+# each person's own pity numbers (copied from the game's pity panel)
+pity.json

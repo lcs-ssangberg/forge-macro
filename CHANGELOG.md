@@ -8,6 +8,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## Coming next (dev, being tested)
 
 - **Recording ores** (`Start recording ores.bat` or `--record-ores`): mines as usual, and saves close-ups of every yellow rock while it's mined, in `%LOCALAPPDATA%\ForgeMacro\ore_shots`. It's the first step toward an ore-hunting mode that half-mines yellow rocks and only finishes the ones with the ore you want.
+- **Pity counter** (optional, with a `pity.json` file in the macro folder): counts fully broken yellow rocks for each ore's pity, like the game's *Your pity - Eclipse rock* panel. The rock that should give an ore by pity is always recorded, with the ore's name in its folder name. The macro can't see ores you get by luck, so copy the numbers from the game into `pity.json` now and then.
 
 ## 2026-12-05, evening (main)
 
