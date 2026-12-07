@@ -50,7 +50,13 @@ assert verdict(TONIGHT, 60, FIRE, True, "fireatackkite") == "leave"
 assert verdict(TONIGHT, 60, AID, True, "aidaite") == "keep"
 assert verdict(TONIGHT, 60, AID, True, "") == "keep"              # close-up saw nothing: far look decides
 assert verdict(TONIGHT, 60, FIRE, True, None) == "leave"
-assert verdict(TONIGHT, 10, AID) == "leave"
+assert verdict(TONIGHT, 10, {"merfarukite": 5, "aidaite": 5, "fireatackkite": 0, "other": 0}) == "leave"
+assert verdict(TONIGHT, 10, AID) == "zoom"                        # fox mostly under hue_min: still looked at
+# Aidaite vs Merfarukite bands, from the 2026-12-07 pop-up-confirmed Aidaites and the red-edged blue ones
+assert td.violet_kind({"merfarukite": 326, "aidaite": 306, "fireatackkite": 11, "other": 3}, 25) == "aidaite"
+assert td.violet_kind({"merfarukite": 427, "aidaite": 428, "fireatackkite": 34, "other": 19}, 25) == "aidaite"
+assert td.violet_kind({"merfarukite": 163, "aidaite": 100, "fireatackkite": 29, "other": 22}, 25) == "merfarukite"
+assert td.violet_kind({"merfarukite": 218, "aidaite": 39, "fireatackkite": 15, "other": 13}, 25) == "merfarukite"
 td.wanted_colour = real_wanted_colour
 td.T.update(ALL)
 print("ore hunt choices: ok")

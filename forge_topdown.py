@@ -1460,10 +1460,11 @@ def ore_record(bgr, target, start, yellow=None):
         os.makedirs(_ore["dir"], exist_ok=True)
         _ore["n"] = 0
         cv2.imwrite(os.path.join(_ore["dir"], "full_start.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
-        try:  # keep the last 80 rocks, and the last 40 kept ones (known ores, for the tests)
+        try:  # keep the last 80 rocks, the last 40 kept ones (known ores, for the tests) and the
+            # last 100 left with violet on them (to check no Aidaite is being left)
             import shutil
             old = sorted(d for d in os.listdir(ORE_DIR) if os.path.isdir(os.path.join(ORE_DIR, d)))
-            kept = set([d for d in old if "KEPT" in d][-40:])
+            kept = set([d for d in old if "KEPT" in d][-40:] + [d for d in old if "_violet" in d][-100:])
             for d in old[:-80]:
                 if d not in kept:
                     shutil.rmtree(os.path.join(ORE_DIR, d), ignore_errors=True)
@@ -1798,6 +1799,10 @@ def violet_bands(hsv, mask=None):
 def violet_kind(bands, min_px):
     """The ore whose band has the most violet, or None if none reaches min_px."""
     name = max(bands, key=bands.get)
+    # Aidaite's fox is half blue-violet too (2026-12-07, 7 pop-up-confirmed: its band 0.94-3.5x
+    # Merfarukite's); Merfarukite (blue, red-edged) 0.18-0.61x. Plain 'most' called a fox Merfarukite.
+    if name == "merfarukite" and bands.get("aidaite", 0) >= T.get("hunt_aid_ratio", 0.75) * bands[name]:
+        name = "aidaite"
     return name if bands[name] >= min_px else None
 
 
@@ -2120,7 +2125,8 @@ class Hunt:
         if self.zoomed and self.kind:
             # the close-up said which (if it saw none - the rock cut off, say - the far look decides)
             return "keep" if self.kind in wanted else "leave"
-        if self.colour >= px:
+        # (Aidaite's fox is half below hunt_hue_min: a part-hidden one counts in its bands only)
+        if max(self.colour, self.bands.get("aidaite", 0) + self.bands.get("merfarukite", 0)) >= px:
             if not self.zoomed and T.get("hunt_violet_zoom", True):
                 return "zoom"  # only some violet ores wanted: a close-up tells them apart
             return "keep" if violet_kind(self.bands, px) in wanted else "leave"  # (from afar)
@@ -2470,7 +2476,8 @@ def hunt_check(hunt, bgr, target, now, scr=None):
             + f": leaving it half-mined{white}")
         if STATS:
             STATS.count("half_left")
-        _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_LEFT" + (f"_{hunt.kind}" if hunt.kind else "")
+        _ore["tag"] = (("_GHOST" if hunt.zoomed else "") + "_LEFT" + (f"_{hunt.kind}" if hunt.kind else "")
+                       + ("_violet" if sum(hunt.bands.values()) >= 20 else ""))
         remember_left(target)  # (also by its map spot: doesn't drift)
         return hunt, "half_left"
     return hunt, None
