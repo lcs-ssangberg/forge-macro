@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **A rock kept for its Aidaite is really finished now.** Twice in one hour the macro decided to finish a rock and walked off a second later, leaving the rock standing with its ore. Two causes: what it saw and heard during the close-up zoom counted as the rock breaking, and a half-mined rock's broken-open shell often doesn't look like a rock to it. Now the zoom doesn't count, and a rock it's finishing keeps being hit until the pop-up shows its drops (or 6 s without seeing it).
+
 - **For testing: `python forge_topdown.py --label-ores`.** An ore hunt that zooms in on every yellow rock at half health and then finishes it, and keeps each rock's pictures with the pop-up that names its ores. That builds a set of close-ups whose ores are known, to measure and improve the colour check. It spends more time per rock than the normal hunt.
 
 - **No more "No module named 'cv2'".** With two Pythons installed, the packages could go into one while the macro ran with the other. The macro now checks its own Python when it starts and installs any missing package into it (once, about a minute). If that install fails, the launcher's window prints the command to run.

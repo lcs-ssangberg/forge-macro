@@ -2059,6 +2059,7 @@ def ghost_closeup(scr, g, target=None):
     finally:
         _prev["zooming"] = False
         pay_zoom_debt()
+        _prev["closeup_done"] = time.time()  # (_mine: what it saw and heard while zoomed doesn't count)
     _, after = grab(scr)
     back = zoom_ratio(before, after)
     if back is None or abs(back - 1) > T.get("hunt_zoom_back_tol", 0.08):
@@ -2551,6 +2552,7 @@ def _mine(scr, target):
     heard_at, heard_seen = None, start + 0.5  # a break sound waiting for the screen to confirm it
     facing = pressed_facing  # direction (0-7) of our last step = the way the character faces
     next_reface = 0.0
+    zoom_seen = _prev.get("closeup_done")
     if swung:
         log(f"[mine] mining (swinging since {time.time() - swung:.1f}s ago, while walking in)")
     elif _prev.get("closeup"):
@@ -2564,6 +2566,19 @@ def _mine(scr, target):
     try:
         while time.time() - start < M["max_mine_s"]:
             now = time.time()
+            if _prev.get("closeup_done") != zoom_seen:
+                # the ore hunt's close-up zoom just ended: the rock unseen, 'shrunk' or a loud sound
+                # while zoomed in isn't it breaking (2026-12-07 18:05: 'heard it break and it shrank'
+                # 1 s after zooming back out, and a rock kept for its Aidaite was left standing)
+                zoom_seen = _prev.get("closeup_done")
+                gone, gone_since, shrunk, heard_at = 0, None, 0, None
+                if BREAK_LISTENER is not None:
+                    heard_seen = BREAK_LISTENER.last_hit
+            # a yellow rock the hunt is finishing for its ore: at half health its broken-open shell
+            # often isn't seen as a rock, so 'unseen' or 'shrunk' alone isn't enough - only the
+            # pop-up's new line (its drops), or a while longer (2026-12-07 17:46: called gone after
+            # 1.6 s and left standing)
+            kept = _ore.get("kept_px") is not None and not pop["new"]
             if BREAK_LISTENER is not None and BREAK_LISTENER.last_hit > heard_seen:
                 heard_seen = BREAK_LISTENER.last_hit
                 heard_at = now  # sounds like a break - only believe it if the screen agrees
@@ -2600,7 +2615,7 @@ def _mine(scr, target):
                     shrunk = shrunk + 1 if target[2] < T["base_area_frac"] * baseline else 0
                     if shrunk == 1:
                         pop["shrink"] = now - start
-                    if shrunk >= (2 if heard_at else 3):
+                    if shrunk >= (2 if heard_at else 3) and (not kept or shrunk >= T.get("kept_shrunk_frames", 20)):
                         how = "heard it break and it shrank to its base" if heard_at else "rock shrank to its base"
                         log(f"[mine] {how} - broken after {now - start:.1f}s")
                         remember_mined(target, size=baseline)
@@ -2678,8 +2693,11 @@ def _mine(scr, target):
                 set_keys(set())
                 # stop swinging while we make sure it's gone: after a break this used to be 2-3 s
                 # of hitting the air. If the rock shows up again, swinging starts again.
-                if "left" in fm.HELD_BUTTONS:
+                # (not a rock we're finishing: it's most likely still there, unrecognised)
+                if "left" in fm.HELD_BUTTONS and not kept:
                     mouse_up("left")
+                elif kept and "left" not in fm.HELD_BUTTONS:
+                    mouse_down("left")
                 gone += 1
                 gone_since = gone_since or now
                 snapshot(bgr, rocks, None, f"rock not seen ({gone})")
@@ -2689,6 +2707,8 @@ def _mine(scr, target):
                     done = gone >= 2
                 else:
                     done = gone >= T["gone_checks"] and now - gone_since >= T.get("gone_min_s", 2.0)
+                if kept:
+                    done = done and now - gone_since >= T.get("kept_gone_s", 6.0)
                 if done:
                     how = "heard it break and it's gone" if heard_at else "rock gone"
                     log(f"[mine] {how} after {time.time() - start:.1f}s")

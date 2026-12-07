@@ -148,6 +148,38 @@ finally:
     td._prev.clear()
 print("stuck while backing off from the arena: swings")
 
+# --- a rock the ore hunt is finishing goes unseen (its broken-open shell isn't seen as a rock):
+# keep swinging, and only call it gone after kept_gone_s. A normal rock: gone after gone_min_s
+did = []
+names = ("press_into", "grab", "scan", "stash_full", "mouse_down", "mouse_up", "set_keys", "wait",
+         "log", "snapshot", "remember_mined")
+saved = {n: getattr(td, n) for n in names}
+saved_t = {k: td.T.get(k) for k in ("gone_min_s", "gone_checks", "kept_gone_s")}
+blank = np.zeros((1800, 2880, 3), np.uint8)
+td.press_into = lambda scr, t, px: (t, None, time.time())
+td.grab, td.scan, td.stash_full = (lambda scr: (None, blank)), (lambda bgr: []), (lambda g: False)
+td.mouse_down, td.mouse_up = (lambda b: did.append("down")), (lambda b: did.append("up"))
+td.set_keys, td.log, td.snapshot = (lambda k: None), (lambda m: None), (lambda *a: None)
+td.remember_mined, td.wait = (lambda *a, **k: None), (lambda s: time.sleep(0.02))
+td.T.update(gone_min_s=0.1, gone_checks=3, kept_gone_s=0.8)
+try:
+    for kept in (False, True):
+        did.clear()
+        td._ore.pop("kept_px", None)
+        if kept:
+            td._ore["kept_px"] = 50
+        t0 = time.time()
+        assert td._mine(None, (1440, 900, 2000, 40, False)) == "mined"
+        took = time.time() - t0
+        assert (took >= 0.8) == kept, (kept, took)
+        assert ("down" in did) == kept, (kept, did)  # swings on at a rock we're finishing
+finally:
+    for n, f in saved.items():
+        setattr(td, n, f)
+    td.T.update(saved_t)
+    td._ore.pop("kept_px", None)
+print("a rock we're finishing isn't given up on when its shell goes unseen")
+
 if not os.path.isdir(KO):
     sys.exit(f"no {KO} - the checks with pictures were skipped")
 
