@@ -13,6 +13,8 @@ gone -> next rock. No sound needed (from this high up the game's sounds are too 
                                      %LOCALAPPDATA%\\ForgeMacro\\td_frames
     python forge_topdown.py --moon-only   mine only the grey Moon rocks (leave yellow ones alone)
     python forge_topdown.py --record-ores save close-ups of each yellow rock while it's mined
+    python forge_topdown.py --label-ores  ore hunt that zooms in on EVERY yellow rock at half health,
+                                     then finishes it: the pop-up names its ores (labelled pictures)
     python forge_topdown.py --test   show what it detects (writes topdown_debug.png), no inputs
     python forge_topdown.py --learn-break   learn the 'rock broke' sound (mine one rock by hand)
     python forge_topdown.py --label "note"  name this run in runs.csv (the stats of each run)
@@ -1477,7 +1479,7 @@ def ore_record(bgr, target, start, yellow=None):
             # last 100 left with violet on them (to check no Aidaite is being left)
             import shutil
             old = sorted(d for d in os.listdir(ORE_DIR) if os.path.isdir(os.path.join(ORE_DIR, d)))
-            kept = set([d for d in old if "KEPT" in d][-40:] + [d for d in old if "_violet" in d][-100:])
+            kept = set([d for d in old if "KEPT" in d][-T.get("ore_keep_kept", 40):] + [d for d in old if "_violet" in d][-100:])
             for d in old[:-80]:
                 if d not in kept:
                     shutil.rmtree(os.path.join(ORE_DIR, d), ignore_errors=True)
@@ -1997,7 +1999,8 @@ def ghost_closeup(scr, g, target=None):
         log(f"[hunt] white-ore suspect (white {g['px']}px, brightness {g['bright']}, roundness "
             f"{g['round']}, red beside it {g['red']}px, violet-pink by it {g.get('pink', 0)}px) - zooming in for a close look")
     else:
-        log("[hunt] violet on the rock - zooming in to see which ore it is")
+        log("[hunt] " + ("labelling ores: zooming in on this rock" if T.get("hunt_label")
+                         else "violet on the rock - zooming in to see which ore it is"))
     if STATS:
         STATS.count("ghost_zoom")
     set_keys(set())
@@ -2133,6 +2136,8 @@ class Hunt:
                     self.ghost = g
         if now - self.half_at < T.get("hunt_look_s", 1.5):
             return "wait"
+        if T.get("hunt_label"):  # --label-ores: a close-up of every rock, then finish it
+            return "keep" if self.zoomed else "zoom"
         if self.ghost and self.ghost["suspect"] and not self.zoomed:
             return "zoom"  # a closer look first (hunt_check zooms in, saves it, zooms out)
         px, wanted = T.get("hunt_violet_px", 25), hunt_wanted()
@@ -4688,6 +4693,11 @@ def main():
         T["ore_record"] = True  # every yellow rock is recorded, to check the colour rule
         print("[macro] ORE HUNT: yellow rocks are mined to half health; ones with violet/purple/pink "
               "on them are finished, the rest are left (grey rocks are mined as usual)")
+    if "--label-ores" in sys.argv:
+        # every yellow rock gets a close-up and is finished; its folder (frames, zoom.jpg, popup.jpg)
+        # is kept, so the pop-up's ore names label the pictures. ~4 MB a rock
+        T.update(mine="ore_hunt", ore_record=True, hunt_label=True, notify_kept=False, ore_keep_kept=2000)
+        print("[macro] LABEL ORES: every yellow rock is zoomed in on at half health, then finished")
     if "--record-ores" in sys.argv:
         T["ore_record"] = True
     if T.get("ore_record"):

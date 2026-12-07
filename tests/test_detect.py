@@ -61,6 +61,9 @@ assert td.violet_kind({"merfarukite": 326, "aidaite": 306, "fireatackkite": 11, 
 assert td.violet_kind({"merfarukite": 427, "aidaite": 428, "fireatackkite": 34, "other": 19}, 25) == "aidaite"
 assert td.violet_kind({"merfarukite": 163, "aidaite": 100, "fireatackkite": 29, "other": 22}, 25) == "aidaite"  # unsure
 assert td.violet_kind({"merfarukite": 218, "aidaite": 39, "fireatackkite": 15, "other": 13}, 25) == "merfarukite"
+assert verdict({**TONIGHT, "hunt_label": True}, 0, FIRE) == "zoom"   # --label-ores: every rock looked at
+assert verdict({"hunt_label": True}, 0, FIRE, True, "") == "keep"      # ... and finished
+td.T.pop("hunt_label")
 td.wanted_colour = real_wanted_colour
 td.T.update(ALL)
 print("ore hunt choices: ok")
