@@ -2615,7 +2615,7 @@ def _mine(scr, target):
                     shrunk = shrunk + 1 if target[2] < T["base_area_frac"] * baseline else 0
                     if shrunk == 1:
                         pop["shrink"] = now - start
-                    if shrunk >= (2 if heard_at else 3) and (not kept or shrunk >= T.get("kept_shrunk_frames", 20)):
+                    if shrunk >= (2 if heard_at else 3) and (not kept or shrunk >= T.get("kept_shrunk_frames", 45)):
                         how = "heard it break and it shrank to its base" if heard_at else "rock shrank to its base"
                         log(f"[mine] {how} - broken after {now - start:.1f}s")
                         remember_mined(target, size=baseline)
