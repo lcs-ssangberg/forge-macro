@@ -1751,6 +1751,55 @@ def wanted_colour(bgr, target):
     return int(((h >= lo) & (h <= hi) & (sat > 70) & (v > 60)).sum())
 
 
+# Which violet ore? Measured from the pop-ups (2026-12-06): Fireatackkite's witch hat hue 131-150,
+# most at 139-142; Invertite (Mythic, also a purple hat) 143-165; the blue-violet Merfarukite-like
+# ones 118-126; Aidaite's fox 125-135 (on potato graphics, earlier). Each band: (name, lo, hi).
+VIOLET_BANDS = (("merfarukite", 112, 124), ("aidaite", 125, 134), ("fireatackkite", 135, 146),
+                ("other", 147, 170))
+
+
+def violet_bands(hsv, mask=None):
+    """Violet pixels per band of VIOLET_BANDS (sat > 70, v > 60), optionally only inside mask."""
+    h, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    ok = (s > 70) & (v > 60)
+    if mask is not None:
+        ok &= mask
+    return {name: int((ok & (h >= lo) & (h <= hi)).sum()) for name, lo, hi in VIOLET_BANDS}
+
+
+def violet_kind(bands, min_px):
+    """The ore whose band has the most violet, or None if none reaches min_px."""
+    name = max(bands, key=bands.get)
+    return name if bands[name] >= min_px else None
+
+
+def hunt_wanted():
+    """The ores the ore hunt finishes a rock for (launcher: Settings)."""
+    w = {k for k in ("aidaite", "fireatackkite", "other") if T.get(f"hunt_{k}", True)}
+    if T.get("hunt_ghost", True):
+        w.add("ewalkerite")
+    return w
+
+
+def closeup_kind(crop, mid):
+    """Which violet ore a zoomed close-up shows: the bands inside a disk around the rock (the
+    close-up also shows the ground and maybe other rocks). Scaled to a 2880-wide screen's
+    close-up first, like ewalkerite_seen. Returns (kind or None, bands)."""
+    if crop is None or crop.size == 0:
+        return None, {}
+    ref = T.get("hunt_closeup_ref_w", 1267)
+    f = ref / crop.shape[1]
+    if abs(crop.shape[1] - ref) > 4:
+        crop = cv2.resize(crop, None, fx=f, fy=f,
+                          interpolation=cv2.INTER_AREA if f < 1 else cv2.INTER_LINEAR)
+    H, W = crop.shape[:2]
+    cx, cy = (mid[0] * f, mid[1] * f) if mid else (W / 2, H / 2)
+    disk = np.zeros((H, W), np.uint8)
+    cv2.circle(disk, (int(cx), int(cy)), int(T.get("hunt_closeup_disk", 0.33) * W), 1, -1)
+    bands = violet_bands(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV), disk.astype(bool))
+    return violet_kind(bands, T.get("hunt_closeup_violet_px", 150)), bands
+
+
 def _shell_inside(hsv, mid):
     """The yellow rock's golden shell filled in (a mask), or None: where its ores are."""
     h, sat, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
@@ -1892,8 +1941,11 @@ def ghost_closeup(scr, g, target=None):
     not guessed: in the game 12 quick steps gave only ~1.6x), save a sharp picture, zoom back
     out by the same steps and check the zoom is as before."""
     steps = int(T.get("hunt_zoom_steps", 12))
-    log(f"[hunt] white-ore suspect (white {g['px']}px, brightness {g['bright']}, roundness "
-        f"{g['round']}, red beside it {g['red']}px, violet-pink by it {g.get('pink', 0)}px) - zooming in for a close look")
+    if g is not None:
+        log(f"[hunt] white-ore suspect (white {g['px']}px, brightness {g['bright']}, roundness "
+            f"{g['round']}, red beside it {g['red']}px, violet-pink by it {g.get('pink', 0)}px) - zooming in for a close look")
+    else:
+        log("[hunt] violet on the rock - zooming in to see which ore it is")
     if STATS:
         STATS.count("ghost_zoom")
     set_keys(set())
@@ -1931,7 +1983,8 @@ def ghost_closeup(scr, g, target=None):
         x0 = int(min(max(0, cx - hw), max(0, W - 2 * hw)))  # kept inside the screen
         y0 = int(min(max(0, cy - hh), max(0, H - 2 * hh)))
         crop = bgr[y0:y0 + 2 * hh, x0:x0 + 2 * hw]
-        name = time.strftime("%Y-%m-%d_%H-%M-%S") + f"_b{g['bright']}_r{g['red']}.jpg"
+        _prev["closeup_mid"] = (cx - x0, cy - y0)  # where the rock is in the close-up
+        name = time.strftime("%Y-%m-%d_%H-%M-%S") + (f"_b{g['bright']}_r{g['red']}.jpg" if g else "_violet.jpg")
         try:
             os.makedirs(GHOST_DIR, exist_ok=True)
             cv2.imwrite(os.path.join(GHOST_DIR, name), crop, [cv2.IMWRITE_JPEG_QUALITY, 92])
@@ -1964,6 +2017,8 @@ class Hunt:
         self.round_again = 0
         self.ghost, self.zoomed = None, False  # white-ghost (Ewalkerite) suspect; close-up taken
         self.colour_at = None  # seconds after half health the wanted colour first showed
+        self.bands = {}  # violet per ore band (violet_bands), the most violet frame
+        self.kind = None  # which ore the zoomed close-up showed ("" = none), None = no close-up
 
     def decide(self, bgr, target, now):
         el = now - self.start
@@ -2013,6 +2068,11 @@ class Hunt:
                 self.round_again = 0
         if now - self.half_at >= T.get("hunt_settle_s", 0.5):  # the ores pop out a moment later
             self.colour = max(self.colour, wanted_colour(bgr, target))
+            hsv_c, _ = _hunt_crop(bgr, target) if bgr is not None else (None, None)
+            if hsv_c is not None:
+                b = violet_bands(hsv_c)
+                if sum(b.values()) > sum(self.bands.values()):
+                    self.bands = b
             if self.colour >= T.get("hunt_violet_px", 25) and getattr(self, "colour_at", None) is None:
                 # when the wanted colour first showed (to see if hunt_look_s could be shorter)
                 self.colour_at = now - self.half_at
@@ -2025,7 +2085,17 @@ class Hunt:
             return "wait"
         if self.ghost and self.ghost["suspect"] and not self.zoomed:
             return "zoom"  # a closer look first (hunt_check zooms in, saves it, zooms out)
-        return "keep" if self.colour >= T.get("hunt_violet_px", 25) else "leave"
+        px, wanted = T.get("hunt_violet_px", 25), hunt_wanted()
+        if self.colour >= px and {"aidaite", "fireatackkite", "other"} <= wanted:
+            return "keep"  # every violet ore wanted: no need to know which
+        if self.zoomed and self.kind:
+            # the close-up said which (if it saw none - the rock cut off, say - the far look decides)
+            return "keep" if self.kind in wanted else "leave"
+        if self.colour >= px:
+            if not self.zoomed and T.get("hunt_violet_zoom", True):
+                return "zoom"  # only some violet ores wanted: a close-up tells them apart
+            return "keep" if violet_kind(self.bands, px) in wanted else "leave"  # (from afar)
+        return "leave"
 
 
 # --- pity: the game guarantees an ore after a set number of FULLY broken yellow rocks (shown in
@@ -2320,8 +2390,14 @@ def hunt_check(hunt, bgr, target, now, scr=None):
         # a white-ghost (Ewalkerite) suspect: a sharp close-up. Its violet-pink horns are plain up
         # close (far out they're a few px, under the colour rule): if they're there, finish it
         hunt.zoomed = True
-        crop = ghost_closeup(scr, hunt.ghost, target) if scr is not None else None
-        horns = ewalkerite_seen(crop)
+        suspect = hunt.ghost if hunt.ghost and hunt.ghost["suspect"] else None
+        crop = ghost_closeup(scr, suspect, target) if scr is not None else None
+        horns = ewalkerite_seen(crop) if "ewalkerite" in hunt_wanted() else None
+        if crop is not None:
+            kind, bands = closeup_kind(crop, _prev.get("closeup_mid"))
+            hunt.kind = kind or ""
+            log(f"[hunt] close-up violet: " + ", ".join(f"{k} {v}px" for k, v in bands.items())
+                + f" - {kind or 'no violet ore'}")
         if horns:
             log(f"[hunt] the close-up shows a white ghost with violet-pink horns ({horns['pink']}px, "
                 f"red {horns['red']}px) - Ewalkerite: finishing it")
@@ -2344,7 +2420,8 @@ def hunt_check(hunt, bgr, target, now, scr=None):
     if verdict == "keep":
         seen = getattr(hunt, "colour_at", None)
         log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px"
-            + (f", first seen {seen:.1f}s after half health" if seen is not None else "") + "): finishing it")
+            + (f", first seen {seen:.1f}s after half health" if seen is not None else "") + ")"
+            + (f", the close-up says {hunt.kind}" if hunt.kind else "") + ": finishing it")
         if STATS:
             STATS.count("hunt_kept")
         _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_KEPT"
@@ -2352,7 +2429,9 @@ def hunt_check(hunt, bgr, target, now, scr=None):
         mouse_down("left")  # back to mining it
         return None, None
     if verdict == "leave":
-        log(f"[hunt] half health ({hunt.how}) - no wanted colour ({hunt.colour}px): leaving it half-mined")
+        why = (f"the close-up says {hunt.kind}, not wanted" if hunt.kind
+               else f"no wanted colour ({hunt.colour}px)")
+        log(f"[hunt] half health ({hunt.how}) - {why}: leaving it half-mined")
         if STATS:
             STATS.count("half_left")
         _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_LEFT"
