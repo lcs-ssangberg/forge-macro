@@ -12,7 +12,7 @@ What's new: see the [update log](CHANGELOG.md).
 
 **1. Download it.** On GitHub, click the green **Code** button, then **Download ZIP**. Right-click the ZIP and choose **Extract All**. Use the folder that has `Start.bat` in it (Windows sometimes puts a second folder of the same name inside the first).
 
-**2. Install Python 3.12 or 3.13** from [python.org](https://www.python.org/downloads/windows/). On the installer's first screen, tick **"Add python.exe to PATH"**. (Trouble? See [Python problems](#python-problems).)
+**2. Install Python 3.12 or 3.13** from [python.org](https://www.python.org/downloads/windows/). On the installer's first screen, tick **"Add python.exe to PATH USE PATH PLEASE USE PATH"**. (Trouble? See [Python problems](#python-problems).)
 
 **3. Install what the macro needs.** In the macro folder, Shift + right-click, choose *Open in Terminal*, and run:
 
