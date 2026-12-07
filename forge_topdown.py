@@ -2708,7 +2708,7 @@ def _mine(scr, target):
                 else:
                     done = gone >= T["gone_checks"] and now - gone_since >= T.get("gone_min_s", 2.0)
                 if kept:
-                    done = done and now - gone_since >= T.get("kept_gone_s", 6.0)
+                    done = done and now - gone_since >= T.get("kept_gone_s", 15.0)  # (they broke 4-14 s after the decision)
                 if done:
                     how = "heard it break and it's gone" if heard_at else "rock gone"
                     log(f"[mine] {how} after {time.time() - start:.1f}s")
