@@ -15,7 +15,7 @@ import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "config.json")
@@ -328,6 +328,9 @@ class App:
         ttk.Separator(f).grid(row=r, column=0, columnspan=2, sticky="ew", pady=8)
         r += 1
         rows = [
+            ("Set up Discord messages", self.setup_discord,
+             "Paste a Discord channel's webhook link: the same messages as the phone ones go "
+             "there (works with or without the phone app). Sends a test message.", True),
             ("Export logs", self.export_logs,
              "Puts the newest logs and problem screenshots in one zip on your Desktop, to send to "
              "whoever is helping you.", True),
@@ -357,7 +360,8 @@ class App:
         ("topdown_sell", "method", "walk", "method", "How to sell"),
         ("topdown_sell", "stash_fallback_walk", True, "bool",
          "If selling through the stash fails, walk to Greedy Cey instead"),
-        ("topdown", "hunt_aidaite", True, "bool", "Ore hunt: finish rocks with Aidaite"),        ("topdown", "hunt_fireatackkite", True, "bool", "Ore hunt: finish rocks with Fireatackkite"),
+        ("topdown", "hunt_aidaite", True, "bool", "Ore hunt: finish rocks with Aidaite"),
+        ("topdown", "hunt_fireatackkite", True, "bool", "Ore hunt: finish rocks with Fireatackkite"),
         ("topdown", "hunt_ghost", True, "bool",
          "Ore hunt: finish rocks with Ewalkerite (zooms in on white ores to check)"),
         ("topdown", "hunt_other", True, "bool",
@@ -559,6 +563,37 @@ class App:
         if self.job == "macro" or self.run.controllable:
             self.set_state("stopping")
         self.run.stop()
+
+    def setup_discord(self):
+        """Save a Discord webhook link in notify.json (private, kept by updates) and send a test."""
+        path = os.path.join(HERE, "notify.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                cfg = json.load(f)
+        except (OSError, ValueError):
+            cfg = {}
+        url = simpledialog.askstring(
+            "Discord messages", "In Discord: channel settings > Integrations > Webhooks > New Webhook > "
+            "Copy Webhook URL.\nPaste it here (leave empty to turn Discord messages off):",
+            initialvalue=cfg.get("discord_webhook", ""), parent=self.root)
+        if url is None:
+            return
+        url = url.strip()
+        if url and not re.match(r"https://(?:\w+\.)?discord(?:app)?\.com/api/webhooks/\d+/[\w-]+$", url):
+            messagebox.showerror("Forge macro", "That doesn't look like a Discord webhook link. It starts with "
+                                                "https://discord.com/api/webhooks/")
+            return
+        if url:
+            cfg["discord_webhook"] = url
+            cfg.setdefault("stats_every_min", 60)
+        else:
+            cfg.pop("discord_webhook", None)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2)
+        if url:
+            self.start_tool("Discord test message", ["forge_topdown.py", "--test-message"])
+        else:
+            messagebox.showinfo("Forge macro", "Discord messages are off.")
 
     def export_logs(self):
         self.zip_path = None

@@ -4146,27 +4146,41 @@ def notify_cfg():
         return {}
 
 
-def notify(title, msg, priority="default"):
-    """Send a message to your phone with the free ntfy app (set up with --setup-phone). Runs in
-    the background so a slow connection never holds up the macro. Does nothing if not set up."""
-    cfg = notify_cfg()
-    topic = cfg.get("ntfy_topic")
-    if not topic:
-        return
-    url = cfg.get("server", "https://ntfy.sh").rstrip("/") + "/" + topic
+def notify_on(cfg=None):
+    """Are messages set up (ntfy, a Discord webhook, or both)?"""
+    cfg = notify_cfg() if cfg is None else cfg
+    return bool(cfg.get("ntfy_topic") or cfg.get("discord_webhook"))
 
-    def send():
-        import urllib.request
-        try:
-            req = urllib.request.Request(url, data=msg.encode("utf-8"), method="POST", headers={
+
+def notify(title, msg, priority="default"):
+    """Send a message to your phone with the free ntfy app (set up with --setup-phone) and/or to a
+    Discord channel's webhook (launcher: Tools). Runs in the background so a slow connection never
+    holds up the macro. Does nothing if neither is set up."""
+    import urllib.request
+    cfg = notify_cfg()
+    reqs = []
+    if cfg.get("ntfy_topic"):
+        reqs.append(("phone", urllib.request.Request(
+            cfg.get("server", "https://ntfy.sh").rstrip("/") + "/" + cfg["ntfy_topic"],
+            data=msg.encode("utf-8"), method="POST", headers={
                 "Title": title.encode("ascii", "replace").decode(), "Priority": priority,
-                "Tags": "pick" if priority in ("low", "default") else "warning"})
-            urllib.request.urlopen(req, timeout=15).read()
-        except Exception as ex:
-            print(f"[phone] couldn't send the message ({ex})")
-    t = threading.Thread(target=send, daemon=True)
-    t.start()
-    _SENDING[:] = [x for x in _SENDING if x.is_alive()] + [t]
+                "Tags": "pick" if priority in ("low", "default") else "warning"})))
+    if cfg.get("discord_webhook"):
+        warn = "" if priority in ("low", "default") else ":warning: "
+        reqs.append(("discord", urllib.request.Request(
+            cfg["discord_webhook"], method="POST",
+            data=json.dumps({"content": f"{warn}**{title}**\n{msg}"[:2000]}).encode("utf-8"),
+            # (Discord turns away urllib's own User-Agent)
+            headers={"Content-Type": "application/json", "User-Agent": "ForgeMacro (notify, 1.0)"})))
+    for where, req in reqs:
+        def send(where=where, req=req):
+            try:
+                urllib.request.urlopen(req, timeout=15).read()
+            except Exception as ex:
+                print(f"[{where}] couldn't send the message ({ex})")
+        t = threading.Thread(target=send, daemon=True)
+        t.start()
+        _SENDING[:] = [x for x in _SENDING if x.is_alive()] + [t]
 
 
 _SENDING = []  # phone messages still going out
@@ -4349,7 +4363,7 @@ def farm_loop(scr):
         anti_idle()
         STATS.maybe_report()
         phone = _prev.setdefault("phone_cfg", notify_cfg())  # read once per run
-        phone_every = phone.get("stats_every_min", 60) if phone.get("ntfy_topic") else 0
+        phone_every = phone.get("stats_every_min", 60) if notify_on(phone) else 0
         if phone_every and time.time() - _prev.setdefault("phone_stats_at", time.time()) > 60 * phone_every:
             _prev["phone_stats_at"] = time.time()
             notify("Forge macro: stats", STATS.phone_text(), "low")
@@ -4532,6 +4546,13 @@ def main():
     if "--setup-phone" in sys.argv:
         setup_phone()
         return
+    if "--test-message" in sys.argv:  # (the launcher's Discord setup, after saving the webhook)
+        print("Sending a test message" + (" to Discord" if notify_cfg().get("discord_webhook") else "") + "...")
+        notify("Forge macro: test", "Messages work. You'll get problems right away and the stats "
+               f"every {notify_cfg().get('stats_every_min', 60)} minutes.")
+        notify_wait(15)
+        print("Done - if nothing arrived, a line above says why.")
+        return
     if "--build-map" in sys.argv:  # rock_spots.json from the rocks logged while mining
         rock_map.build(os.path.join(DATA_DIR, "rock_map"), log=print)
         return
@@ -4604,7 +4625,7 @@ def main():
     print(f"[macro] code version {STATS.version} - stats every {T.get('stats_every_min', 10)} min "
           f"and when you pause or quit, saved in runs.csv")
     print(f"[macro] screenshots of any problems go to {PROBLEMS_DIR}")
-    print("[macro] phone messages: " + ("on" if notify_cfg().get("ntfy_topic")
+    print("[macro] phone messages: " + ("on" if notify_on()
                                         else "off (python forge_topdown.py --setup-phone to turn them on)"))
     BREAK_LISTENER = start_break_listener()
     keep_awake(True)

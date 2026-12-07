@@ -7,6 +7,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Discord messages.** The launcher's Tools tab has *Set up Discord messages*: paste a channel's webhook link and every phone message also goes there. It works without the ntfy app too, for example on a PC where the phone messages fail with "certificate has expired".
+- **Ore hunt close-ups show the whole rock again.** They zoomed in so far (past 4x) that the ores were out of the picture, so Ewalkerite couldn't be seen and the close-up never named an ore. It now zooms 6 steps, then 1 at a time to about 2.3x.
+- **Fewer Aidaites left behind.** Half of Aidaite's fox is the same blue-violet as Merfarukite, and a fox could be read as Merfarukite. When it's unclear which of the two it is, the rock is now finished. Clear Merfarukites are still left.
+
 - **Stops at Roblox's "Disconnected" message.** When Roblox disconnects you (for example "Same account launched experience from different device"), the blurred, dark screen looked like being stuck inside a rock. The macro then swung at the Leave / Reconnect buttons, and after 10 minutes its watchdog pressed Enter on them. It now recognises the message, lets go of every key, sends an urgent phone message and quits. It never clicks Leave or Reconnect. Checked on 280 screenshots: all 5 with the message, none of the others.
 - **One odd error no longer ends the night.** An unexpected error used to stop the macro (a missing counter did at 00:00 one night). It now logs it, saves a problem screenshot, sends a phone message and carries on. Three errors within 5 minutes still stop it, as something is then really broken.
 - **"Stopped" phone messages arrive.** The emergency-stop and "quit with F8" messages were sent a split second before the program ended, which could cut them off. It now waits for them, at most 5 s.

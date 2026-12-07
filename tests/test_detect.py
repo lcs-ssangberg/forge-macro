@@ -64,6 +64,33 @@ td.wanted_colour = real_wanted_colour
 td.T.update(ALL)
 print("ore hunt choices: ok")
 
+# --- Discord messages: what a webhook receives (a local fake one; no network)
+import http.server, json, threading  # noqa: E401,E402
+got = []
+
+
+class Hook(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        got.append((self.headers.get("User-Agent"), json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+        self.send_response(204)
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), Hook)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+real_notify_cfg = td.notify_cfg
+td.notify_cfg = lambda: {"discord_webhook": f"http://127.0.0.1:{srv.server_port}/api/webhooks/1/x"}
+td.notify("Forge macro: stopped", "x" * 3000, "urgent")
+td.notify_wait(5)
+srv.shutdown()
+td.notify_cfg = real_notify_cfg
+assert got and got[0][0] != "" and "urllib" not in got[0][0]  # (Discord turns away urllib's User-Agent)
+assert got[0][1]["content"].startswith(":warning: **Forge macro: stopped**") and len(got[0][1]["content"]) == 2000
+print("discord messages: ok")
+
 # --- boss arena / brick floor safety: their size limits grow with the zoom (no pictures needed)
 img = np.full((991, 1920, 3), (90, 90, 100), np.uint8)
 img[300:340, 400:460] = (200, 190, 60)  # a teal glint

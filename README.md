@@ -103,6 +103,8 @@ Each `.bat` file just runs a command, so you can also type the command in PowerS
 
 With the free **ntfy** app you get a message when something goes wrong (a failed sale, a crash, Roblox not in front), stats every hour, and when it starts and stops. Double-click `Set up phone messages.bat`: it shows a private topic name to subscribe to in the app and sends a test message. Keep the topic name to yourself, since anyone who knows it can read the messages.
 
+**Discord instead (or as well):** in Discord, open a channel's settings > Integrations > Webhooks > New Webhook > Copy Webhook URL. Then in the launcher's Tools tab press *Set up Discord messages* and paste it. The same messages go to that channel, and a test message is sent. The link is saved in `notify.json`, which isn't shared. Keep it to yourself, since anyone who has it can post in that channel. If the phone messages fail with "certificate has expired", Discord usually still works.
+
 ## Updating
 
 Quit the macro (F8), then double-click **`Update.bat`**. Your own settings and files are kept, and anything it replaces that you had changed is copied to `backups/` first.
