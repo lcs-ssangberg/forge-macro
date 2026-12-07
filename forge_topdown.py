@@ -2464,7 +2464,10 @@ def hunt_check(hunt, bgr, target, now, scr=None):
         g = hunt.ghost
         white = (f" | whitest ore: brightness {g['bright']}, red by it {g['red']}px, pink {g.get('pink', 0)}px"
                  if g else " | no white ore")  # (to see what the Ewalkerite zoom trigger costs)
-        log(f"[hunt] half health ({hunt.how}) - {why}: leaving it half-mined{white}")
+        seen = getattr(hunt, "colour_at", None)  # (look-time samples from left rocks too, for hunt_look_s)
+        log(f"[hunt] half health ({hunt.how}) - {why}"
+            + (f", colour first seen {seen:.1f}s after half health" if seen is not None else "")
+            + f": leaving it half-mined{white}")
         if STATS:
             STATS.count("half_left")
         _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_LEFT" + (f"_{hunt.kind}" if hunt.kind else "")
