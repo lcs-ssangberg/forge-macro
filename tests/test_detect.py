@@ -110,6 +110,19 @@ for z, want in ((1.0, True), (3.0, False)):
 td.ZOOM["z"] = 1.0
 print("arena / brick safety: ok")
 
+# --- after a reset: how far the spawn's brick tiles are turned (a drawn tile grid, turned on purpose)
+tiles = np.full((1800, 2880, 3), (150, 190, 215), np.uint8)  # sand
+for y in range(0, 1800, 170):
+    for x in range(0, 2880, 170):
+        tiles[y + 8:y + 162, x + 8:x + 162] = (80, 120, 190)   # orange-brown brick
+assert abs(td.tile_angle(tiles)) < 1
+for rot in (5, -8, 15):
+    M = cv2.getRotationMatrix2D((1440, 900), rot, 1.0)
+    got = td.tile_angle(cv2.warpAffine(tiles, M, (2880, 1800), borderValue=(150, 190, 215)))
+    assert abs(got + rot) < 1.5, (rot, got)  # (screen y points down: turned +rot reads -rot)
+assert td.tile_angle(np.full((1800, 2880, 3), (90, 90, 100), np.uint8)) is None  # no tiles
+print("tile angle: ok")
+
 if not os.path.isdir(KO):
     sys.exit(f"no {KO} - the checks with pictures were skipped")
 

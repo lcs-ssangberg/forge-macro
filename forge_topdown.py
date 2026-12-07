@@ -3298,6 +3298,64 @@ def roof_angle(scr, frames=5):
     return float(np.median([ref + rock_map.wrap180(v - ref) for v in vals]))
 
 
+def tile_angle(bgr):
+    """How far the spawn's brick tiles are turned on screen (degrees, 0 = their edges level), from
+    their near-horizontal edges (those stay level under the camera's tilt; the vertical ones
+    lean), or None when too few tile edges are in view.
+    shortcut: the tiles are a square grid, so a camera turned past ~30 degrees can't be read."""
+    H, W = bgr.shape[:2]
+    im = cv2.resize(bgr, (1440, int(H * 1440 / W)))
+    h = im.shape[0]
+    brick = cv2.inRange(cv2.cvtColor(im, cv2.COLOR_BGR2HSV), (3, 60, 90), (20, 200, 255))
+    brick[: int(h * 0.08)] = 0  # (the bars at the top and bottom of the screen)
+    brick[int(h * 0.85):] = 0
+    edges = cv2.Canny(cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY), (5, 5), 0), 40, 120)
+    edges[cv2.dilate(brick, np.ones((9, 9), np.uint8)) == 0] = 0
+    lines = cv2.HoughLinesP(edges, 1, np.pi / 360, 60, minLineLength=70, maxLineGap=6)
+    angs, wts = [], []
+    for x1, y1, x2, y2 in ([] if lines is None else lines.reshape(-1, 4)):
+        a = (math.degrees(math.atan2(y2 - y1, x2 - x1)) + 90) % 180 - 90
+        if abs(a) <= 30:
+            angs.append(a)
+            wts.append(math.hypot(x2 - x1, y2 - y1))
+    if len(angs) < 5:
+        return None
+    o = np.argsort(angs)  # median weighted by length: long edges count more
+    c = np.cumsum(np.array(wts)[o])
+    return float(np.array(angs)[o][np.searchsorted(c, c[-1] / 2)])
+
+
+def straighten_on_tiles(scr):
+    """Right after a reset: turn the camera until the spawn's brick tiles are level on screen, so
+    'run left' really runs along them to the rock field (a camera turned before the reset would
+    send the run off at an angle). Finds out which way a drag turns from its first try."""
+    gain = abs(TS.get("yaw_px_per_deg", 6.0))
+    sign = TS.get("yaw_cw_dx_sign", 1)
+    prev = None
+    for _ in range(4):
+        vals = []
+        for _ in range(3):
+            _, bgr = grab(scr)
+            a = tile_angle(bgr)
+            if a is not None:
+                vals.append(a)
+            wait(0.08)
+        if not vals:
+            log("[reset] can't see the brick tiles to line the camera up - running left as it is")
+            return
+        ang = float(np.median(vals))
+        if abs(ang) <= T.get("respawn_tile_tol_deg", 3.0):
+            log(f"[reset] camera lined up with the brick tiles ({ang:+.1f} degrees)")
+            return
+        if prev is not None and abs(ang) > abs(prev):
+            sign = -sign  # the last drag made it worse: the other way round
+        log(f"[reset] the brick tiles are turned {ang:+.1f} degrees - turning the camera")
+        right_drag(scr, sign * (1 if ang > 0 else -1) * min(800.0, abs(ang) * gain), 0)
+        wait(0.3)
+        prev = ang
+    log("[reset] camera still not quite lined up with the tiles - running left anyway")
+
+
 def right_drag(scr, dx, dy):
     """Hold right mouse (turns the camera) and move the mouse by dx, dy in small steps."""
     cx, cy = scr.to_abs(scr.w * 0.5, scr.h * 0.42)
@@ -4288,6 +4346,7 @@ def respawn_and_run_left(scr):
     wait(T.get("respawn_key_gap_s", 0.7))
     fm.press("enter")
     wait(T.get("respawn_wait_s", 7.0))
+    straighten_on_tiles(scr)
     _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
     start = time.time()
     seen, why = 0, f"ran {T.get('respawn_run_max_s', 18.0):.0f}s without seeing rocks"
