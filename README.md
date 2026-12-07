@@ -1,6 +1,6 @@
 # Forge mining macro (Roblox "The Forge")
 
-Mines the Eclipse Temple rock field for you. It goes to the nearest rock (yellow Eclipse rocks first), mines it, sells at **Greedy Cey's** stall when your stash is full, and goes back to mining. It can run all night.
+Mines the Eclipse Temple rock field for you. It goes to the nearest rock (yellow Eclipse rocks first), mines it, sells EVERYTHING NOT FAVORITED at **Greedy Cey's** stall when your stash is full, and goes back to mining. It can run all night.
 
 It only looks at the screen and presses keys and the mouse, like you would. It doesn't touch the Roblox client.
 
