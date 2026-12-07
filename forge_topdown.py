@@ -1850,8 +1850,11 @@ def ghost_look(hsv, mid):
              "red": int((red & beside).sum())}
         near = cv2.dilate(blob.astype(np.uint8), np.ones((9, 9), np.uint8)).astype(bool)
         g["pink"] = int((pink & near).sum())
-        g["suspect"] = bool(bright >= T.get("hunt_ghost_v", 228) or g["red"] >= T.get("hunt_ghost_red_px", 4)
-                            or g["pink"] >= T.get("hunt_ghost_pink_px", 9999))
+        # (218, not 228, and pink beside it from 3 px: Ewalkerite is rare, a zoom only costs ~9 s and
+        # the horn check on the close-up decides. The two seen were 237 and 247, 15:47's with 4 px
+        # of pink by it; the common white ore is ~190-210)
+        g["suspect"] = bool(bright >= T.get("hunt_ghost_v", 218) or g["red"] >= T.get("hunt_ghost_red_px", 4)
+                            or g["pink"] >= T.get("hunt_ghost_pink_px", 3))
         key = (g["suspect"], bright + 3 * g["red"])
         if best is None or key > best[0]:
             best = (key, g)
@@ -2431,7 +2434,10 @@ def hunt_check(hunt, bgr, target, now, scr=None):
     if verdict == "leave":
         why = (f"the close-up says {hunt.kind}, not wanted" if hunt.kind
                else f"no wanted colour ({hunt.colour}px)")
-        log(f"[hunt] half health ({hunt.how}) - {why}: leaving it half-mined")
+        g = hunt.ghost
+        white = (f" | whitest ore: brightness {g['bright']}, red by it {g['red']}px, pink {g.get('pink', 0)}px"
+                 if g else " | no white ore")  # (to see what the Ewalkerite zoom trigger costs)
+        log(f"[hunt] half health ({hunt.how}) - {why}: leaving it half-mined{white}")
         if STATS:
             STATS.count("half_left")
         _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_LEFT"
