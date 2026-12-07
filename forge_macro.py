@@ -11,6 +11,7 @@ import threading
 import time
 import wave
 
+import packages  # noqa: F401 - installs a missing package into this Python first
 import cv2
 import keyboard
 import mss

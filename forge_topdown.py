@@ -31,6 +31,7 @@ import sys
 import threading
 import time
 
+import packages  # noqa: F401 - installs a missing package into this Python first
 import cv2
 import keyboard
 import numpy as np

@@ -9,7 +9,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 - **For testing: `python forge_topdown.py --label-ores`.** An ore hunt that zooms in on every yellow rock at half health and then finishes it, and keeps each rock's pictures with the pop-up that names its ores. That builds a set of close-ups whose ores are known, to measure and improve the colour check. It spends more time per rock than the normal hunt.
 
-- **"No module named 'cv2'" now says how to fix it.** With two Pythons installed, the packages can go into one while the launcher runs the other. The launcher's window now prints the install command for its own Python; run that line. The Python-problems table in the README has the same tip.
+- **No more "No module named 'cv2'".** With two Pythons installed, the packages could go into one while the macro ran with the other. The macro now checks its own Python when it starts and installs any missing package into it (once, about a minute). If that install fails, the launcher's window prints the command to run.
 
 - **Ewalkerite at the edge of the close-up is no longer missed.** One sat at the edge of the zoomed picture, and its red glasses cut the white ghost into pieces too small for the check, so the macro left it half-mined. The check now accepts smaller white pieces. On 400 saved close-ups that catches this Ewalkerite and nothing else.
 
