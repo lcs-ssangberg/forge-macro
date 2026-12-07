@@ -127,6 +127,7 @@ Close every PowerShell window, open a new one and run `python --version`. It sho
 | The Microsoft Store opens | Go to *Settings > Apps > Advanced app settings > App execution aliases* and turn off **python.exe** and **python3.exe** where they say **App Installer**. |
 | `>>>` at the start of the line | You're inside Python. Type `exit()` and press Enter. |
 | `pip` is not recognized | Use `python -m pip` instead of `pip`. |
+| `No module named 'cv2'` (or another name) although the install worked | You have two Pythons and the packages went into the other one. The launcher's window prints the exact install command for the Python it uses: run that line. |
 | Long red errors when installing packages | Your Python is too new. Install Python 3.13 and run the install again. |
 
 **"Python install manager"** (Python 3.14 and newer): after installing, run `py install --configure` and answer **yes** about PATH.

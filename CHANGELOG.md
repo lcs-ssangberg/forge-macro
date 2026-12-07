@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **"No module named 'cv2'" now says how to fix it.** With two Pythons installed, the packages can go into one while the launcher runs the other. The launcher's window now prints the install command for its own Python; run that line. The Python-problems table in the README has the same tip.
+
 - **Ewalkerite at the edge of the close-up is no longer missed.** One sat at the edge of the zoomed picture, and its red glasses cut the white ghost into pieces too small for the check, so the macro left it half-mined. The check now accepts smaller white pieces. On 400 saved close-ups that catches this Ewalkerite and nothing else.
 
 - **Stuck in a rock next to the boss arena: it swings at it now.** A tester got stuck in a rock whose colours looked like the arena. The safety kept backing off, which went nowhere, and it overruled the step round the rock, so the macro pushed into the same spot until stopped. Now, when backing off from the arena gets it nowhere for 4 s, it swings at whatever blocks it for 4 s, then carries on. Not yet tried in the game.

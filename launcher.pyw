@@ -188,6 +188,11 @@ class Runner:
         def read():
             for line in proc.stdout:
                 self.lines.put(("line", line.rstrip("\r\n")))
+                if "ModuleNotFoundError" in line:
+                    # the packages went into another Python (two installed; a double-clicked .pyw
+                    # can pick a different one than 'python' in a terminal): name this one
+                    self.lines.put(("line", "[launcher] This Python is missing a package. Open a terminal "
+                                    f'in this folder and run:  & "{python_exe()}" -m pip install -r requirements.txt'))
             proc.wait()
             self.lines.put(("exit", proc.returncode))
         threading.Thread(target=read, daemon=True).start()
