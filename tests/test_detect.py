@@ -1,0 +1,144 @@
+"""Checks for the parts of the macro that are risky to get wrong. Run:  python tests/test_detect.py
+
+Most of them use real pictures from %LOCALAPPDATA%\\ForgeMacro\\known_ores (each PC's own
+samples, never deleted by the macro; not in the repo). Without that folder only the checks that
+need no pictures run."""
+import glob
+import os
+import sys
+
+import cv2
+import numpy as np
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import forge_topdown as td  # noqa: E402
+
+td.T["map_log"] = False
+KO = os.path.join(td.DATA_DIR, "known_ores")
+
+
+def pics(*parts):
+    return sorted(glob.glob(os.path.join(KO, *parts)))
+
+
+def full(f):
+    im = cv2.imread(f)
+    return cv2.resize(im, (2880, 1800)) if im.shape[1] < 2000 else im  # (some were saved half size)
+
+
+# --- ore hunt: keep / leave / zoom for each choice of wanted ores (no pictures needed)
+ALL = dict(hunt_aidaite=True, hunt_fireatackkite=True, hunt_ghost=True, hunt_other=True)
+TONIGHT = dict(hunt_aidaite=True, hunt_fireatackkite=False, hunt_ghost=True, hunt_other=False)
+FIRE = {"merfarukite": 0, "aidaite": 30, "fireatackkite": 300, "other": 12}
+AID = {"merfarukite": 10, "aidaite": 90, "fireatackkite": 20, "other": 5}
+real_wanted_colour = td.wanted_colour
+
+
+def verdict(settings, colour, bands, zoomed=False, kind=None):
+    td.T.update(settings)
+    td.wanted_colour = lambda b, t: colour
+    h = td.Hunt(0.0)
+    h.half_at, h.how, h.bands, h.zoomed, h.kind, h.colour = 0.0, "test", bands, zoomed, kind, colour
+    return h.decide(None, (0, 0), 10.0)
+
+
+td.T.update(TONIGHT)
+assert td.hunt_wanted() == {"aidaite", "ewalkerite"}
+assert verdict(ALL, 60, FIRE) == "keep" and verdict(ALL, 10, FIRE) == "leave"
+assert verdict(TONIGHT, 60, FIRE) == "zoom"                       # only some wanted: look closer
+assert verdict(TONIGHT, 60, FIRE, True, "fireatackkite") == "leave"
+assert verdict(TONIGHT, 60, AID, True, "aidaite") == "keep"
+assert verdict(TONIGHT, 60, AID, True, "") == "keep"              # close-up saw nothing: far look decides
+assert verdict(TONIGHT, 60, FIRE, True, None) == "leave"
+assert verdict(TONIGHT, 10, AID) == "leave"
+td.wanted_colour = real_wanted_colour
+td.T.update(ALL)
+print("ore hunt choices: ok")
+
+# --- boss arena / brick floor safety: their size limits grow with the zoom (no pictures needed)
+img = np.full((991, 1920, 3), (90, 90, 100), np.uint8)
+img[300:340, 400:460] = (200, 190, 60)  # a teal glint
+for z, want in ((1.0, True), (1.39, False)):
+    td.ZOOM["z"] = z
+    td.check_danger(img)
+    assert (td.DANGER["dist"] < float("inf")) == want, z
+img[150:650, 200:1100] = (200, 190, 60)  # a real arena floor, zoomed in: still counts
+td.check_danger(img)
+assert td.DANGER["dist"] < float("inf")
+brick = np.full((991, 1920, 3), (90, 90, 100), np.uint8)
+brick[100:500, 300:1100] = (60, 120, 210)
+for z, want in ((1.0, True), (3.0, False)):
+    td.ZOOM["z"] = z
+    td.check_danger(brick)
+    assert (td.BRICK["dist"] < float("inf")) == want, z
+td.ZOOM["z"] = 1.0
+print("arena / brick safety: ok")
+
+if not os.path.isdir(KO):
+    sys.exit(f"no {KO} - the checks with pictures were skipped")
+
+normal = [f for f in pics("*", "*", "full_*.jpg")]
+inside = pics("screens", "inside_rock", "*.png")
+stash = pics("screens", "stash_open", "*.jpg")
+disc = pics("screens", "disconnected", "*.jpg")
+assert len(normal) >= 10 and len(inside) == 11 and stash and disc, "known_ores is missing pictures"
+
+# --- Roblox's 'Disconnected' message: the macro must stop there, and only there
+for f in disc:
+    assert td.disconnected(cv2.imread(f, 0)), f
+for f in normal + inside + stash:
+    assert not td.disconnected(cv2.cvtColor(full(f), cv2.COLOR_BGR2GRAY)), f
+print(f"disconnected: {len(disc)} of {len(disc)} found, 0 of {len(normal + inside + stash)} other screens")
+
+# --- inside a rock that spawned on us (it digs out) vs. a game window open (it must not click)
+for f in inside:
+    im = cv2.imread(f)
+    want = not os.path.basename(f).startswith(("12", "13"))  # 12, 13: just before the spawn
+    assert td.inside_rock(im) == want, f
+    if want:
+        assert not td.menu_open(im), f
+for f in normal:
+    assert not td.inside_rock(full(f)), f
+for f in stash:
+    im = full(f)
+    assert not td.inside_rock(im) or td.menu_open(im), f  # looks 'inside' only with the window seen
+print("inside a rock / game window open: ok")
+
+# --- Ewalkerite on the zoomed close-ups: the two real ones, and nothing else
+yes = pics("closeups", "ewalkerite", "*.jpg")
+assert yes and all(td.ewalkerite_seen(cv2.imread(f)) for f in yes)
+no = pics("closeups", "not_ewalkerite", "*.jpg")
+bad = [f for f in no if td.ewalkerite_seen(cv2.imread(f))]
+assert not bad, bad
+for f in pics("merfarukite_by_colour", "*", "0*.jpg")[-8:]:  # Merfarukite blown up as if zoomed in
+    for z in (2.0, 3.0):
+        assert td.ewalkerite_seen(cv2.resize(cv2.imread(f), None, fx=z, fy=z, interpolation=cv2.INTER_CUBIC)) is None, f
+print(f"ewalkerite: {len(yes)} of {len(yes)} found, 0 of {len(no)} other close-ups, Merfarukite never")
+
+
+# --- which violet ore: each known rock's most violet frame, far and as a close-up
+def most_violet(folder):
+    best, bb = None, -1
+    for f in sorted(glob.glob(os.path.join(folder, "0*.jpg"))):
+        im = cv2.imread(f)
+        b = td.violet_bands(cv2.cvtColor(im, cv2.COLOR_BGR2HSV))
+        if sum(b.values()) > bb:
+            best, bb, far = im, sum(b.values()), b
+    return best, far
+
+
+for ore, want in (("fireatackkite", "fireatackkite"), ("invertite", "other"),
+                  ("merfarukite_by_colour", "merfarukite")):
+    for folder in pics(ore, "*"):
+        im, far = most_violet(folder)
+        if ore == "merfarukite_by_colour" and td.violet_kind(far, 25) is None:
+            continue  # too little showing from afar to say
+        assert td.violet_kind(far, 25) == want, (folder, far)
+        if ore != "merfarukite_by_colour":
+            big = cv2.resize(im, None, fx=2.3, fy=2.3, interpolation=cv2.INTER_CUBIC)
+            big = cv2.copyMakeBorder(big, 0, max(0, 760 - big.shape[0]), 0, max(0, 1267 - big.shape[1]),
+                                     cv2.BORDER_CONSTANT)
+            kind, bands = td.closeup_kind(big, (big.shape[1] / 2, big.shape[0] / 2))
+            assert kind == want, (folder, bands)
+print("violet ore kinds: ok")
+print("all checks passed")

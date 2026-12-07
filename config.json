@@ -267,29 +267,6 @@
     ]
   },
 
-  "rocks": {
-    "templates": "templates/plates/*.png",
-    "threshold": 0.68,
-    "scales": [0.72, 0.8, 0.9, 1.0, 1.12, 1.25, 1.4],
-    "detect_scale": 1.0,
-    "bright_text": 185,
-    "rock_offset_frac": 2.5,
-    "rock_offset_x_frac": 0.6,
-    "search_region": [0.0, 0.02, 1.0, 0.85],
-    "ignore_region": [0.33, 0.38, 0.6, 0.72],
-    "player_x": 0.48,
-    "mine_plate_y": 0.26,
-    "arrive_margin": 0.04,
-    "arrive_dx": 0.05,
-    "step_zone": 0.08,
-    "step_s": 0.2,
-    "near_plate_w": 0.033,
-    "track_jump": 0.08,
-    "track_jump_y": 0.07,
-    "approach_timeout_s": 20,
-    "wander_s": 2.0
-  },
-
   "stash_full": {
     "templates": "templates/stash_full*.png",
     "region": [0.0, 0.0, 1.0, 1.0],
@@ -297,56 +274,13 @@
     "scales": [1.0]
   },
 
-  "camera": {
-    "shift_lock": true,
-    "shift_lock_key": "ctrl",
-    "drag_button": "right",
-    "turn_gain": 1.429,
-    "turn_damping": 0.7,
-    "max_step_px": 40,
-    "center_tolerance_frac": 0.04,
-    "search_turn_px": 1357,
-    "search_steps": 10,
-    "lost_after_misses": 5,
-    "stuck_s": 1.5,
-    "max_turn_px": 450
-  },
-
   "mining": {
     "equip_key": "1",
     "other_slot_key": "2",
-    "start_equipped": true,
-    "aim_pitch": false,
-    "mode": "hold",
-    "click_interval_s": 0.15,
-    "check_interval_s": 0.5,
-    "gone_checks": 4,
-    "no_damage_s": 3.0,
-    "max_nudges": 6,
-    "no_hit_s": 2.0,
-    "swing_s": 1.2,
     "max_mine_s": 45
   },
 
   "sound": {
-    "learn_s": 6,
     "band_hz": [3000, 13000]
-  },
-
-  "sell_sequence": [
-    { "action": "walk_to_template", "templates": "templates/waypoints/1_*.png",
-      "close_height_frac": 0.35, "close_y_frac": 0.85, "timeout_s": 60, "search_rounds": 4 },
-    { "action": "walk_to_template", "templates": "templates/sell_station*.png",
-      "close_height_frac": 0.25, "close_y_frac": 0.8, "timeout_s": 60, "search_rounds": 3 },
-    { "action": "shiftlock", "on": false },
-    { "action": "press", "key": "e", "after": 1.5 },
-    { "action": "click_template", "templates": "templates/sell/1_yes*.png", "timeout_s": 6, "required": true, "after": 1.5 },
-    { "action": "click_template", "templates": "templates/sell/2_select_all*.png", "timeout_s": 6, "required": true, "after": 0.8 },
-    { "action": "click_template", "templates": "templates/sell/3_sell_button*.png", "timeout_s": 6, "required": true, "after": 1.5 },
-    { "action": "click_template", "templates": "templates/sell/4_deal*.png", "timeout_s": 6, "required": true, "after": 1.5 },
-    { "action": "click_template", "templates": "templates/close_button*.png", "timeout_s": 2 },
-    { "action": "shiftlock", "on": true },
-    { "action": "walk_to_template", "templates": "templates/waypoints/back_*.png",
-      "close_height_frac": 0.35, "close_y_frac": 0.85, "timeout_s": 60, "search_rounds": 2 }
-  ]
+  }
 }

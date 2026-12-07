@@ -157,7 +157,7 @@ def find_rocks(bgr):
     hsv = cv2.cvtColor(f, cv2.COLOR_BGR2HSV)
     sat = cv2.blur(hsv[..., 1].astype(np.float32), (k, k))
     mean = cv2.blur(g, (k, k))
-    std = np.sqrt(np.maximum(cv2.blur(g * g, (k, k)) - mean * mean, 0))
+    std = cv2.sqrt(cv2.max(cv2.subtract(cv2.blur(cv2.multiply(g, g), (k, k)), cv2.multiply(mean, mean)), 0.0))
 
     # ground colour = what's around the character (it always stands on ground)
     px, py = int(T["player_xy"][0] * W), int(T["player_xy"][1] * H)
@@ -175,12 +175,15 @@ def find_rocks(bgr):
     # texture only (not brightness), or a rock we're touching merges into the glow
     glow = np.zeros((H, W), np.uint8)
     cv2.circle(glow, (px, py), T["glow_zone_px"], 1, -1)
-    bright_ok = (np.abs(mean - g_ground) < T["ground_tol"]) | (glow > 0)
-    sat_ok = (np.abs(sat - s_ground) < T["sat_tol"]) | (glow > 0)  # the glow is orange-tinted
-    ground = (bright_ok & (std < T["ground_std"]) & sat_ok).astype(np.uint8)
+    # (cv2 compares: the same masks as numpy's, much faster on a whole frame)
+    glow255 = glow * 255
+    bright_ok = cv2.compare(cv2.absdiff(mean, float(g_ground)), T["ground_tol"], cv2.CMP_LT) | glow255
+    sat_ok = cv2.compare(cv2.absdiff(sat, float(s_ground)), T["sat_tol"], cv2.CMP_LT) | glow255  # the glow is orange-tinted
+    ground = (bright_ok & cv2.compare(std, T["ground_std"], cv2.CMP_LT) & sat_ok) // 255
     ground = cv2.morphologyEx(ground, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     # the yellow arrow (points to the boss) floats beside the character: treat it as ground
-    yellow = ((hsv[..., 0] >= 15) & (hsv[..., 0] <= 35) & (hsv[..., 1] > 110) & (hsv[..., 2] > 160))
+    # (cv2.inRange: the same as the numpy comparisons, ~4x faster - this runs on every frame)
+    yellow = cv2.inRange(hsv, (15, 111, 161), (35, 255, 255)) > 0
     near_me = np.zeros((H, W), np.uint8)
     if T["arrow_at_feet"]:  # only needed if the game shows the yellow arrow at your feet
         cv2.circle(near_me, (px, py), T["arrow_zone_px"], 1, -1)
@@ -211,14 +214,14 @@ def find_rocks(bgr):
     n, lab, stats, cent = cv2.connectedComponentsWithStats(notg)
     top, bottom = T["hud_top"] * H, T["hud_bottom"] * H
     # bright yellow/orange (the Eclipse rocks' ball), anywhere except right at our character
-    ball = ((hsv[..., 0] >= 8) & (hsv[..., 0] <= 35) & (hsv[..., 1] > T["ball_min_sat"])
-            & (hsv[..., 2] > 140) & (near_me == 0)).astype(np.uint8)
+    ball = cv2.inRange(hsv, (8, T["ball_min_sat"] + 1, 141), (35, 255, 255)) // 255
+    ball[near_me > 0] = 0
     # nothing yellow right at our own body counts: mining sparks, hit numbers, yellow ore drops
     cv2.circle(ball, (px, py), int(T["body_yellow_frac"] * self_r), 0, -1)
     # a real Eclipse ball is a small patch (~900 px here); big orange areas are walls/buildings
     # the seller's stall has orange lanterns: no 'balls' right at its pink roof
     hh = hsv[..., 0]
-    pink = ((((hh >= 160) | (hh <= 6)) & (hsv[..., 1] > 50) & (hsv[..., 2] > 90))).astype(np.uint8)
+    pink = (cv2.inRange(hsv, (160, 51, 91), (255, 255, 255)) | cv2.inRange(hsv, (0, 51, 91), (6, 255, 255))) // 255
     roof = cv2.morphologyEx(pink, cv2.MORPH_OPEN, np.ones((9, 9), np.uint8))
     roof = cv2.dilate(roof, np.ones((T["roof_keepout_px"], T["roof_keepout_px"]), np.uint8))
     ball[roof > 0] = 0
@@ -768,6 +771,20 @@ def menu_open(bgr):
     return bool(_MENU_X["find"](cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)))
 
 
+_DISC = {}
+
+
+def disconnected(gray):
+    """Roblox's 'Disconnected' message (kicked, or the account started on another device). Its
+    blurred dark screen reads as standing inside a rock: digging out would swing at its Leave /
+    Reconnect buttons, and the watchdog's reset would press Enter on them."""
+    if "find" not in _DISC:
+        _DISC["find"] = fm.template_finder(T.get("disconnected", {
+            "templates": "templates/disconnected*.png", "region": [0.3, 0.2, 0.7, 0.6],
+            "threshold": 0.8, "scales": [0.85, 0.92, 1.0, 1.08, 1.16]}))
+    return bool(_DISC["find"](gray))
+
+
 def dig_out(scr):
     """Stuck inside a rock that spawned on us: walking doesn't get out, and nothing on screen can be
     trusted (the camera sits right on us - the first time the 'arena' and the brick floor showed
@@ -1050,6 +1067,15 @@ def grab(scr):
     if _prev.get("zoom_debt") and not _prev.get("zooming"):
         pay_zoom_debt()  # a pause cut an ore close-up short: zoom back out before looking
     gray = scr.grab()
+    if time.time() - _prev.get("disc_t", 0) > 1.0:  # every action looks through here: once a second is enough
+        _prev["disc_t"] = time.time()
+        if disconnected(gray):
+            release_all()
+            Ctl.running, Ctl.quit = False, True
+            _prev["stop_told"] = True
+            problem("disconnected", None, "Roblox says Disconnected - the macro has stopped "
+                    "(it never clicks Leave or Reconnect)", priority="urgent")
+            raise Paused
     bgr = np.ascontiguousarray(fm.LAST_FRAME[..., :3])
     check_danger(bgr)
     return gray, bgr
@@ -1434,11 +1460,13 @@ def ore_record(bgr, target, start, yellow=None):
         os.makedirs(_ore["dir"], exist_ok=True)
         _ore["n"] = 0
         cv2.imwrite(os.path.join(_ore["dir"], "full_start.jpg"), bgr, [cv2.IMWRITE_JPEG_QUALITY, 90])
-        try:  # keep the last 80 rocks
+        try:  # keep the last 80 rocks, and the last 40 kept ones (known ores, for the tests)
+            import shutil
             old = sorted(d for d in os.listdir(ORE_DIR) if os.path.isdir(os.path.join(ORE_DIR, d)))
+            kept = set([d for d in old if "KEPT" in d][-40:])
             for d in old[:-80]:
-                import shutil
-                shutil.rmtree(os.path.join(ORE_DIR, d), ignore_errors=True)
+                if d not in kept:
+                    shutil.rmtree(os.path.join(ORE_DIR, d), ignore_errors=True)
         except OSError:
             pass
     # a square around the rock, big enough for its name tag and health bar beside it
@@ -1993,9 +2021,7 @@ def ghost_closeup(scr, g, target=None):
             cv2.imwrite(os.path.join(GHOST_DIR, name), crop, [cv2.IMWRITE_JPEG_QUALITY, 92])
             if _ore.get("dir"):
                 cv2.imwrite(os.path.join(_ore["dir"], "zoom.jpg"), crop, [cv2.IMWRITE_JPEG_QUALITY, 92])
-            old = sorted(os.listdir(GHOST_DIR))
-            for f in old[:-T.get("hunt_ghost_keep", 400)]:
-                os.remove(os.path.join(GHOST_DIR, f))
+            keep_newest(GHOST_DIR, T.get("hunt_ghost_keep", 400))
             log(f"[hunt] close-up saved: {os.path.join(GHOST_DIR, name)}")
         except OSError as ex:
             log(f"[hunt] couldn't save the close-up: {ex}")
@@ -2407,7 +2433,7 @@ def hunt_check(hunt, bgr, target, now, scr=None):
             if STATS:
                 STATS.count("hunt_kept")
                 STATS.count("ewalkerite")
-            _ore["tag"] = "_GHOST_KEPT"
+            _ore["tag"] = "_GHOST_KEPT_ewalkerite"
             _ore["kept_px"] = horns["pink"]  # checked against the pop-up once it breaks
             mouse_down("left")  # (in case it had stopped to look at half health)
             return None, None
@@ -2427,7 +2453,8 @@ def hunt_check(hunt, bgr, target, now, scr=None):
             + (f", the close-up says {hunt.kind}" if hunt.kind else "") + ": finishing it")
         if STATS:
             STATS.count("hunt_kept")
-        _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_KEPT"
+        # the close-up's ore in the folder name: kept rocks become labelled test samples
+        _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_KEPT" + (f"_{hunt.kind}" if hunt.kind else "")
         _ore["kept_px"] = hunt.colour  # checked against the pop-up once it breaks
         mouse_down("left")  # back to mining it
         return None, None
@@ -2440,7 +2467,7 @@ def hunt_check(hunt, bgr, target, now, scr=None):
         log(f"[hunt] half health ({hunt.how}) - {why}: leaving it half-mined{white}")
         if STATS:
             STATS.count("half_left")
-        _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_LEFT"
+        _ore["tag"] = ("_GHOST" if hunt.zoomed else "") + "_LEFT" + (f"_{hunt.kind}" if hunt.kind else "")
         remember_left(target)  # (also by its map spot: doesn't drift)
         return hunt, "half_left"
     return hunt, None
@@ -3257,11 +3284,7 @@ def roof_angle(scr, frames=5):
     if not vals:
         return None
     ref = vals[0]  # median of angles near each other (no wrap-around trouble)
-    return float(np.median([ref + wrap180(v - ref) for v in vals]))
-
-
-def wrap180(a):
-    return (a + 180.0) % 360.0 - 180.0
+    return float(np.median([ref + rock_map.wrap180(v - ref) for v in vals]))
 
 
 def right_drag(scr, dx, dy):
@@ -3303,7 +3326,7 @@ def fix_turn(scr):
         if ang is None:
             log("[sell] can't see the stall to straighten the camera")
             return
-        diff = wrap180(ang - ref)
+        diff = rock_map.wrap180(ang - ref)
         if abs(diff) > TS.get("yaw_max_fix_deg", 60):
             # a sale can leave the camera turned 30-45 degrees, but this far off the 'roof' it
             # measured is something else (e.g. a column the camera is stuck in, which once read
@@ -3326,7 +3349,7 @@ def fix_turn(scr):
         new = roof_angle(scr)
         if new is None:
             return
-        change = abs(wrap180(new - ang))
+        change = abs(rock_map.wrap180(new - ang))
         if change > 2.0:  # only learn from a clear change (the measurement wobbles ~2 deg)
             g = abs(px) / change
             if 0.5 <= g <= 100:
@@ -4130,7 +4153,19 @@ def notify(title, msg, priority="default"):
             urllib.request.urlopen(req, timeout=15).read()
         except Exception as ex:
             print(f"[phone] couldn't send the message ({ex})")
-    threading.Thread(target=send, daemon=True).start()
+    t = threading.Thread(target=send, daemon=True)
+    t.start()
+    _SENDING[:] = [x for x in _SENDING if x.is_alive()] + [t]
+
+
+_SENDING = []  # phone messages still going out
+
+
+def notify_wait(secs=5.0):
+    """Let phone messages still going out finish: exiting kills their threads mid-send."""
+    end = time.time() + secs
+    for t in list(_SENDING):
+        t.join(max(0.0, end - time.time()))
 
 
 def setup_phone():
@@ -4149,7 +4184,7 @@ def setup_phone():
     print("  3. A test message is on its way now.")
     notify("Forge macro: test", "Phone messages work. You'll get problems right away and "
            f"stats every {cfg.get('stats_every_min', 60)} minutes.")
-    time.sleep(3)  # let the message go out before quitting
+    notify_wait()
 
 
 def reequip_pickaxe(why):
@@ -4388,8 +4423,18 @@ def farm_loop(scr):
             print("[macro] emergency stop (mouse in the top-left corner) - quitting")
             notify("Forge macro: stopped", "Emergency stop: the mouse went to the top-left corner "
                    "(you, or a Windows security prompt). The macro has quit.", "urgent")
-            _prev["failsafe"] = True
+            _prev["stop_told"] = True
             Ctl.quit = True
+        except Exception as ex:
+            # one odd error mustn't end the night (a KeyError once did, at 00:00); 3 in 5 minutes = really broken
+            import traceback
+            traceback.print_exc()
+            errs = _prev.setdefault("errors", [])
+            errs.append(time.time())
+            del errs[:-3]
+            if len(errs) == 3 and errs[-1] - errs[0] < 300:
+                raise  # main() reports it as a crash
+            problem("error", None, f"{type(ex).__name__}: {ex} - carrying on", priority="default")
         finally:
             release_all()
 
@@ -4554,7 +4599,7 @@ def main():
     keep_awake(True)
     try:
         farm_loop(scr)
-        if STATS.started is not None and not _prev.get("failsafe"):
+        if STATS.started is not None and not _prev.get("stop_told"):
             notify("Forge macro: stopped", "Quit with F8. " + STATS.phone_text(), "default")
     except Exception as ex:
         import traceback
@@ -4562,7 +4607,6 @@ def main():
         try:
             problem("crashed", scr, f"the macro stopped with an error: {type(ex).__name__}: {ex}",
                     priority="urgent")
-            time.sleep(3)  # let the phone message go out
         except Exception:
             pass  # reporting must never hide the real error
         raise
@@ -4570,6 +4614,7 @@ def main():
         release_all()
         keep_awake(False)
         STATS.report("final - ")
+        notify_wait()
 
 
 def keep_awake(on):
