@@ -4,7 +4,7 @@ Mines the Eclipse Temple rock field for you. It goes to the nearest rock (yellow
 
 It only looks at the screen and presses keys and the mouse, like you would. It doesn't touch the Roblox client.
 
-> **Use at your own risk.** Roblox's rules don't allow automation, so running this can get your account banned.
+> **Use at your own risk.** this operates in a grey area of Roblox TOS and could technically be bannable if it were detectable. but its not cause its not doing anything to the client. still use at own risk
 
 What's new: see the [update log](CHANGELOG.md).
 
