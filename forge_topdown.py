@@ -2047,6 +2047,12 @@ def ghost_closeup(scr, g, target=None):
                 cv2.imwrite(os.path.join(_ore["dir"], "zoom.jpg"), crop, [cv2.IMWRITE_JPEG_QUALITY, 92])
             keep_newest(GHOST_DIR, T.get("hunt_ghost_keep", 400))
             log(f"[hunt] close-up saved: {os.path.join(GHOST_DIR, name)}")
+            if T.get("hunt_label") and _ore.get("dir"):
+                # a second close-up of the same view: what changes in 0.3 s (glow, sparkle)
+                wait(0.3)
+                _, bgr2 = grab(scr)
+                cv2.imwrite(os.path.join(_ore["dir"], "zoom2.jpg"), bgr2[y0:y0 + 2 * hh, x0:x0 + 2 * hw],
+                            [cv2.IMWRITE_JPEG_QUALITY, 92])
         except OSError as ex:
             log(f"[hunt] couldn't save the close-up: {ex}")
     finally:
