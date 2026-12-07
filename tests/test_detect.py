@@ -27,8 +27,11 @@ def full(f):
 
 
 # --- ore hunt: keep / leave / zoom for each choice of wanted ores (no pictures needed)
-ALL = dict(hunt_aidaite=True, hunt_fireatackkite=True, hunt_ghost=True, hunt_other=True)
-TONIGHT = dict(hunt_aidaite=True, hunt_fireatackkite=False, hunt_ghost=True, hunt_other=False)
+ALL = dict(hunt_aidaite=True, hunt_fireatackkite=True, hunt_ghost=True, hunt_other=True, hunt_merfarukite=False)
+TONIGHT = dict(hunt_aidaite=True, hunt_fireatackkite=False, hunt_ghost=True, hunt_other=False,
+               hunt_merfarukite=False)
+MERF = dict(TONIGHT, hunt_merfarukite=True)
+MERFB = {"merfarukite": 163, "aidaite": 100, "fireatackkite": 29, "other": 22}
 FIRE = {"merfarukite": 0, "aidaite": 30, "fireatackkite": 300, "other": 12}
 AID = {"merfarukite": 10, "aidaite": 90, "fireatackkite": 20, "other": 5}
 real_wanted_colour = td.wanted_colour
@@ -52,6 +55,10 @@ assert verdict(TONIGHT, 60, AID, True, "") == "keep"              # close-up saw
 assert verdict(TONIGHT, 60, FIRE, True, None) == "leave"
 assert verdict(TONIGHT, 10, {"merfarukite": 5, "aidaite": 5, "fireatackkite": 0, "other": 0}) == "leave"
 assert verdict(TONIGHT, 10, AID) == "zoom"                        # fox mostly under hue_min: still looked at
+assert verdict(TONIGHT, 60, MERFB, True, "merfarukite") == "leave"
+assert verdict(MERF, 60, MERFB, True, "merfarukite") == "keep"    # Merfarukite on: finished too
+assert verdict(MERF, 60, MERFB, True, "") == "keep"               # (far look: merfarukite)
+assert verdict(MERF, 60, FIRE, True, "fireatackkite") == "leave"
 # Aidaite vs Merfarukite bands, from the 2026-12-07 pop-up-confirmed Aidaites and the red-edged blue ones
 assert td.violet_kind({"merfarukite": 326, "aidaite": 306, "fireatackkite": 11, "other": 3}, 25) == "aidaite"
 assert td.violet_kind({"merfarukite": 427, "aidaite": 428, "fireatackkite": 34, "other": 19}, 25) == "aidaite"

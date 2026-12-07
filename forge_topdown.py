@@ -1809,6 +1809,8 @@ def violet_kind(bands, min_px):
 def hunt_wanted():
     """The ores the ore hunt finishes a rock for (launcher: Settings)."""
     w = {k for k in ("aidaite", "fireatackkite", "other") if T.get(f"hunt_{k}", True)}
+    if T.get("hunt_merfarukite", False):  # (also catches an Aidaite read as Merfarukite)
+        w.add("merfarukite")
     if T.get("hunt_ghost", True):
         w.add("ewalkerite")
     return w
@@ -2003,7 +2005,7 @@ def ghost_closeup(scr, g, target=None):
         # (only while the zoom can be measured: zooming in blind could go all the way to first person)
         while z is not None and z < T.get("hunt_zoom_target", 2.3) and \
                 _prev.get("zoom_debt", 0) < T.get("hunt_zoom_max_steps", 20):
-            zoom_in(3)
+            zoom_in(1)  # (3 at a time went from 2.3x at 7 steps to past 4x at 10: unmeasurable)
             _, bgr = grab(scr)
             z = zoom_ratio(before, bgr)
         log(f"[hunt] zoomed in {_prev.get('zoom_debt', 0)} steps = {z}x")

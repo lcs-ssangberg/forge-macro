@@ -358,6 +358,8 @@ class App:
         ("topdown_sell", "stash_fallback_walk", True, "bool",
          "If selling through the stash fails, walk to Greedy Cey instead"),
         ("topdown", "hunt_aidaite", True, "bool", "Ore hunt: finish rocks with Aidaite"),
+        ("topdown", "hunt_merfarukite", False, "bool",
+         "Ore hunt: finish rocks with Merfarukite too (also catches an Aidaite that looks like one)"),
         ("topdown", "hunt_fireatackkite", True, "bool", "Ore hunt: finish rocks with Fireatackkite"),
         ("topdown", "hunt_ghost", True, "bool",
          "Ore hunt: finish rocks with Ewalkerite (zooms in on white ores to check)"),
