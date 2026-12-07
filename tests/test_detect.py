@@ -6,6 +6,7 @@ need no pictures run."""
 import glob
 import os
 import sys
+import time
 
 import cv2
 import numpy as np
@@ -122,6 +123,27 @@ for rot in (5, -8, 15):
     assert abs(got + rot) < 1.5, (rot, got)  # (screen y points down: turned +rot reads -rot)
 assert td.tile_angle(np.full((1800, 2880, 3), (90, 90, 100), np.uint8)) is None  # no tiles
 print("tile angle: ok")
+
+# --- blocked while the arena safety backs us off (stuck in a rock that reads as arena): swing
+did = []
+saved = {n: getattr(td, n) for n in ("mouse_down", "mouse_up", "key_up", "wait", "log")}
+td.mouse_down, td.mouse_up = (lambda b: did.append("down")), (lambda b: did.append("up"))
+td.key_up, td.wait, td.log = (lambda k: None), (lambda s: did.append("wait")), (lambda m: None)
+try:
+    for arena_push in (True, False):
+        did.clear()
+        now = time.time()
+        td.DANGER["dist"] = 1.0 if arena_push else float("inf")
+        td._prev.update(safety_moved=now if arena_push else 0, detour=None, selling=False,
+                        wall_track=[(now - 4.5, 0.0, 0.0), (now - 0.5, 0.0, 0.0)])  # not moving
+        td.wall_check({"d"})
+        assert (did == ["down", "wait", "up"]) == arena_push, (arena_push, did)
+finally:
+    for n, f in saved.items():
+        setattr(td, n, f)
+    td.DANGER["dist"] = float("inf")
+    td._prev.clear()
+print("stuck while backing off from the arena: swings")
 
 if not os.path.isdir(KO):
     sys.exit(f"no {KO} - the checks with pictures were skipped")

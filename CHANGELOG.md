@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Stuck in a rock next to the boss arena: it swings at it now.** A tester got stuck in a rock whose colours looked like the arena. The safety kept backing off, which went nowhere, and it overruled the step round the rock, so the macro pushed into the same spot until stopped. Now, when backing off from the arena gets it nowhere for 4 s, it swings at whatever blocks it for 4 s, then carries on. Not yet tried in the game.
+
 - **The last-resort reset no longer stops short of the rock field.** On the run from the spawn, the orange bricks and sand edges looked like rocks, so it stopped after about 10 s and got stuck at a pillar. It now stops only where grey rocks are in view too, which only the rock field has. Tried in the game: it stopped in the rock field after 13 s.
 - **After a reset the camera lines up with the brick tiles first.** If the camera was turned before the reset, running left would go off at an angle. It now measures the tiles' level edges at the spawn and turns the camera until they're level (within 3 degrees), then runs. Not yet tried in the game.
 - **Discord messages.** The launcher's Tools tab has *Set up Discord messages*: paste a channel's webhook link and every phone message also goes there. It works without the ntfy app too, for example on a PC where the phone messages fail with "certificate has expired".

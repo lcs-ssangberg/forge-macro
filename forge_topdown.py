@@ -1297,6 +1297,19 @@ def wall_check(wanted):
     if moved >= T.get("wall_move_px", 60):
         return wanted
     tr.clear()
+    if now - _prev.get("safety_moved", 0) < 1.5 and DANGER["dist"] < T["arena_panic_px"] * ZOOM["z"]:
+        # backing off from the 'arena' gets nowhere, and the safety would overrule any detour: a
+        # tester stood stuck in a rock whose colours read as the arena (1, 110, 4, 63px away
+        # without moving, 2026-12-07). We face what blocks us: swing at it instead
+        log("[walk] backing off from the boss arena gets nowhere - stuck in a rock? swinging at it")
+        for k in MOVE_KEYS:
+            key_up(k)
+        mouse_down("left")
+        try:
+            wait(T.get("wall_dig_s", 4.0))
+        finally:
+            mouse_up("left")
+        return wanted
     vx = sum(KEY_DIR[k][0] for k in wanted)
     vy = sum(KEY_DIR[k][1] for k in wanted)
     # the same side twice (the second time further), then the other side twice: switching every
