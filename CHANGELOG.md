@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Ewalkerite at the edge of the close-up is no longer missed.** One sat at the edge of the zoomed picture, and its red glasses cut the white ghost into pieces too small for the check, so the macro left it half-mined. The check now accepts smaller white pieces. On 400 saved close-ups that catches this Ewalkerite and nothing else.
+
 - **Stuck in a rock next to the boss arena: it swings at it now.** A tester got stuck in a rock whose colours looked like the arena. The safety kept backing off, which went nowhere, and it overruled the step round the rock, so the macro pushed into the same spot until stopped. Now, when backing off from the arena gets it nowhere for 4 s, it swings at whatever blocks it for 4 s, then carries on. Not yet tried in the game.
 
 - **The last-resort reset no longer stops short of the rock field.** On the run from the spawn, the orange bricks and sand edges looked like rocks, so it stopped after about 10 s and got stuck at a pillar. It now stops only where grey rocks are in view too, which only the rock field has. Tried in the game: it stopped in the rock field after 13 s.

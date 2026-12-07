@@ -1930,7 +1930,9 @@ def ewalkerite_seen(crop):
     white = ((s < 45) & (v > 200)).astype(np.uint8)
     white = cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(white)
-    keep = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= T.get("hunt_horn_white_px", 1500)]
+    # 500, not 1500: one at 2026-12-07 15:47 sat at the close-up's edge and its red glasses split the
+    # white body - the biggest piece was 762 px, so it was left. 500 px: no other of 400 close-ups
+    keep = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= T.get("hunt_horn_white_px", 500)]
     if not keep:
         return None
     near = cv2.dilate(np.isin(lab, keep).astype(np.uint8), np.ones((41, 41), np.uint8)).astype(bool)
