@@ -4309,8 +4309,11 @@ def respawn_and_run_left(scr):
                     time.time() - start >= T.get("respawn_run_min_s", 9.0):
                 why = f"the boss arena came into view after {time.time() - start:.1f}s - stopped"
                 break
-            # rocks in view, twice in a row, once we've had time to leave the brick area
-            seen = seen + 1 if len(rocks) >= T.get("respawn_rocks", 2) else 0
+            # rocks in view, twice in a row, once we've had time to leave the brick area. One of
+            # them grey: on the way the orange bricks and sand edges read as yellow 'rocks' (7-10.5 s
+            # in the 2026-12-07 test; it stopped there at 10 s), the field (from ~12 s) has grey ones
+            seen = seen + 1 if len(rocks) >= T.get("respawn_rocks", 2) and \
+                any(not r[4] for r in rocks) else 0
             if seen >= 2 and time.time() - start >= T.get("respawn_run_min_s", 9.0):
                 why = f"rocks in view after {time.time() - start:.1f}s"
                 break

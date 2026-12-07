@@ -7,6 +7,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **The last-resort reset no longer stops short of the rock field.** On the run from the spawn, the orange bricks and sand edges looked like rocks, so it stopped after about 10 s and got stuck at a pillar. It now stops only where grey rocks are in view too, which only the rock field has. Tried in the game: it stopped in the rock field after 13 s.
 - **Discord messages.** The launcher's Tools tab has *Set up Discord messages*: paste a channel's webhook link and every phone message also goes there. It works without the ntfy app too, for example on a PC where the phone messages fail with "certificate has expired".
 - **Ore hunt close-ups show the whole rock again.** They zoomed in so far (past 4x) that the ores were out of the picture, so Ewalkerite couldn't be seen and the close-up never named an ore. It now zooms 6 steps, then 1 at a time to about 2.3x.
 - **Fewer Aidaites left behind.** Half of Aidaite's fox is the same blue-violet as Merfarukite, and a fox could be read as Merfarukite. When it's unclear which of the two it is, the rock is now finished. Clear Merfarukites are still left.
