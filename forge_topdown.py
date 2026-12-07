@@ -1801,7 +1801,8 @@ def violet_kind(bands, min_px):
     name = max(bands, key=bands.get)
     # Aidaite's fox is half blue-violet too (2026-12-07, 7 pop-up-confirmed: its band 0.94-3.5x
     # Merfarukite's); Merfarukite (blue, red-edged) 0.18-0.61x. Plain 'most' called a fox Merfarukite.
-    if name == "merfarukite" and bands.get("aidaite", 0) >= T.get("hunt_aid_ratio", 0.75) * bands[name]:
+    # Unsure (0.4 and up) counts as Aidaite: the user would rather mine a Merfarukite than miss one.
+    if name == "merfarukite" and bands.get("aidaite", 0) >= T.get("hunt_aid_ratio", 0.4) * bands[name]:
         name = "aidaite"
     return name if bands[name] >= min_px else None
 
@@ -1809,8 +1810,6 @@ def violet_kind(bands, min_px):
 def hunt_wanted():
     """The ores the ore hunt finishes a rock for (launcher: Settings)."""
     w = {k for k in ("aidaite", "fireatackkite", "other") if T.get(f"hunt_{k}", True)}
-    if T.get("hunt_merfarukite", False):  # (also catches an Aidaite read as Merfarukite)
-        w.add("merfarukite")
     if T.get("hunt_ghost", True):
         w.add("ewalkerite")
     return w
