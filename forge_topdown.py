@@ -1197,7 +1197,7 @@ class Tracker(threading.Thread):
 
     def moved_since(self, t0):
         """How far the picture slid from time t0 until now (screen px; None: not measured)."""
-        old = next((h for h in self.hist if h[0] >= t0), None)
+        old = next((h for h in list(self.hist) if h[0] >= t0), None)  # (list: it grows meanwhile)
         if old is None or self.good_t < t0:
             return None
         return math.hypot(self.cum[0] - old[1], self.cum[1] - old[2])
@@ -1208,7 +1208,7 @@ class Tracker(threading.Thread):
             return
         rock, P, seen_at, keys = s
         g = gap_now(rock, P, (self.cum[0] - seen_at[0], self.cum[1] - seen_at[1]))
-        blind = t - self.good_t > T.get("track_blind_s", 0.4)
+        blind = t - self.good_t > T.get("track_blind_s", 0.25)
         if g > T.get("stop_px", T["touch_px"]) and not (blind and g < T["slow_zone_px"]):
             return
         if not KEYS_LOCK.acquire(blocking=False):
@@ -1218,9 +1218,11 @@ class Tracker(threading.Thread):
             if self.stop is s and _prev.get("sent_keys") == keys:
                 for k in MOVE_KEYS:
                     key_up(k)
+                key_up("shift")  # (sprinting stops only between looks otherwise)
                 _prev["sent_keys"] = set()
                 _prev["tracker_stop"] = (t, g, blind)
-            self.stop = None
+            if self.stop is s:  # (not one the walk set again meanwhile)
+                self.stop = None
         finally:
             KEYS_LOCK.release()
 
@@ -2738,11 +2740,12 @@ def approach(scr):
             dx, dy = target[0] + d[0] - P[0], target[1] + d[1] - P[1]
             g = gap_now(target, P, d)
             snapshot(bgr, rocks, target, f"walk gap {g:.0f}px")
+            here = (target[0] + d[0], target[1] + d[1]) + target[2:3] + (g,) + target[4:]  # (mining: now)
             if g <= T["touch_px"]:
                 set_keys(set())
                 log(f"[walk] touching the rock (gap {g:.0f}px)")
                 wait_for_reset(target)
-                return "arrived", target
+                return "arrived", here
             if best < T["slow_zone_px"] and g > best + T.get("overshoot_px", 25):
                 # it got close and is now further away again: we went past it (logged to find out
                 # when it happens - the user sees it on the first rocks of a run, sometimes twice)
@@ -2760,7 +2763,7 @@ def approach(scr):
                 set_keys(set())
                 log(f"[walk] bumped into the rock (gap {g:.0f}px) - mining")
                 wait_for_reset(target)
-                return "arrived", target
+                return "arrived", here
             elif time.time() - last_better > T["stuck_s"]:
                 moved = TRACK.moved_since(last_better) if tracking() else screen_moved(slid, last_better)
                 stopped = _prev.get("tracker_stop")
@@ -2794,14 +2797,14 @@ def approach(scr):
             # another rock in the way: aim beside it instead (not in the last stretch: there the
             # bump/blocked handling already copes, and the target is right there)
             if g >= T["slow_zone_px"] and T.get("avoid_rocks", True):
-                here = (P[0] - d[0], P[1] - d[1])  # where we are now, in the picture we looked at
-                way = steer_around(rocks, target, here, bgr.shape[1])
+                me_now = (P[0] - d[0], P[1] - d[1])  # wme_now we are now, in the picture we looked at
+                way = steer_around(rocks, target, me_now, bgr.shape[1])
                 if way is not None:
                     if going_round != way[1]:
                         going_round = way[1]
                         log(f"[walk] a rock in the way - going round it "
                             f"(passing it on our {'right' if way[1] > 0 else 'left'})")
-                    dx, dy = way[0][0] - here[0], way[0][1] - here[1]
+                    dx, dy = way[0][0] - me_now[0], way[0][1] - me_now[1]
                 else:
                     going_round = None
             # near the rock: always the direction closest to it. Keeping the old one until it's 30

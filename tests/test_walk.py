@@ -63,8 +63,8 @@ def walk(look_s, rock_at, wall=False, blind_from=None):
             gaps.append(math.hypot(rock_at[0] - me[0], rock_at[1] - me[1]) - R)
             if t >= next_tr:
                 next_tr += 1 / 15
-                tr.cum = [-me[0], -me[1]]  # (the ground slides the other way)
                 if blind_from is None or math.hypot(rock_at[0] - me[0], rock_at[1] - me[1]) - R > blind_from:
+                    tr.cum = [-me[0], -me[1]]  # (the ground slides the other way; blind: it stays put)
                     tr.good_t = t
                     tr.hist.append((t, tr.cum[0], tr.cum[1]))
                 tr.check_stop(t)
@@ -118,9 +118,12 @@ assert res == "stuck" and any("blocked (gap" in ln and "we moved 0px" in ln for 
 print("walk into a wall: blocked, 'we moved 0px'")
 
 # the tracker goes blind near the rock (a close-up): it lets go rather than walk on blind
-res, lines, closest, _ = walk(2.4, (500, 0), blind_from=80)
-assert closest > 0, closest
-print(f"tracker blind near the rock: let go {closest:.0f}px before it")
+for look in (2.4, 0.24):
+    res, lines, closest, _ = walk(look, (500, 0), blind_from=80)
+    # (it walks on blind for track_blind_s; in the game the rock itself stops us)
+    assert closest > -SPEED * (0.25 + 1 / 15) - 15 and res == "arrived", (look, res, closest, lines)
+    assert not [ln for ln in lines if "blocked" in ln or "can't get" in ln], lines
+print("tracker blind near the rock: lets go, then still gets there")
 
 # a safety back-off (other keys than the ones chosen for the rock) is never let go of
 tr = td.Tracker(None)
