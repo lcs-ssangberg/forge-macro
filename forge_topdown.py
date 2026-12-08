@@ -21,6 +21,7 @@ gone -> next rock. No sound needed (from this high up the game's sounds are too 
 
 Settings: config.json, "topdown" section.
 """
+import collections
 import contextlib
 import csv
 import ctypes
@@ -1183,10 +1184,50 @@ class Tracker(threading.Thread):
         self.drop_ref = False
         self.dead = False
         self.n = 0  # pictures taken (for the speed line in the log)
+        self.good_t = 0.0  # when the slide was last measured (not during a close-up or a blur)
+        self.hist = collections.deque(maxlen=150)  # (time, cum x, cum y) of the last ~10 s
+        self.stop = None  # see stop_at
+
+    def stop_at(self, rock, P, seen_at, keys):
+        """Let go of `keys` as soon as the rock (seen at screen spot rock[:2] when the picture had
+        slid seen_at) is within touching range - between looks, which take 2+ s on slow PCs: keys
+        held through a whole look ran 400-500px past rocks (a tester, 2026-12-08). Also let go when
+        near it and the slide can't be measured for a moment (walking blind into a rock)."""
+        self.stop = None if rock is None or seen_at is None else (rock, P, seen_at, frozenset(keys))
+
+    def moved_since(self, t0):
+        """How far the picture slid from time t0 until now (screen px; None: not measured)."""
+        old = next((h for h in self.hist if h[0] >= t0), None)
+        if old is None or self.good_t < t0:
+            return None
+        return math.hypot(self.cum[0] - old[1], self.cum[1] - old[2])
+
+    def check_stop(self, t):
+        s = self.stop
+        if s is None:
+            return
+        rock, P, seen_at, keys = s
+        g = gap_now(rock, P, (self.cum[0] - seen_at[0], self.cum[1] - seen_at[1]))
+        blind = t - self.good_t > T.get("track_blind_s", 0.4)
+        if g > T.get("stop_px", T["touch_px"]) and not (blind and g < T["slow_zone_px"]):
+            return
+        if not KEYS_LOCK.acquire(blocking=False):
+            return  # the main thread is changing the keys right now: next picture
+        try:
+            # only keys we chose for this rock: never a safety back-off or a step round a wall
+            if self.stop is s and _prev.get("sent_keys") == keys:
+                for k in MOVE_KEYS:
+                    key_up(k)
+                _prev["sent_keys"] = set()
+                _prev["tracker_stop"] = (t, g, blind)
+            self.stop = None
+        finally:
+            KEYS_LOCK.release()
 
     def reset(self):
         """The view jumped (zoom, camera turn): don't measure across it."""
         self.drop_ref = True
+        self.stop = None
 
     def get(self, timeout=0.5):
         """A picture taken just now (never an older one), or None if none comes."""
@@ -1225,6 +1266,8 @@ class Tracker(threading.Thread):
         if far < T["odo_deadband"]:
             dx = dy = 0.0  # standing still: sub-pixel jitter is not a step
         self.cum = [self.key[0] + dx / k, self.key[1] + dy / k]
+        self.good_t = t
+        self.hist.append((t, self.cum[0], self.cum[1]))
         # the reference picture moves on only every ~32 screen px (or second): each move adds a
         # little rounding error, and 15 a second of them added up (7px in 30 small steps)
         if far >= T.get("track_key_px", 8) or t - ref[1] > 1.0:
@@ -1245,6 +1288,11 @@ class Tracker(threading.Thread):
                     with self.cv:
                         self.frame = (img, t, self.cum[0], self.cum[1])
                         self.cv.notify_all()
+                    try:
+                        self.check_stop(t)
+                    except Exception as ex:  # never let the stop take the tracking down with it
+                        self.stop = None
+                        print(f"[walk] the tracker's stop failed ({ex!r})")
                 self.want.wait(max(0.005, period - (time.time() - t)))
         except Exception as ex:  # tracking falls back to the old way (measured in scan)
             self.dead = True
@@ -1496,6 +1544,7 @@ def inside_bounds(wx, wy):
 
 # --------------------------------------------------------------------------- movement
 MOVE_KEYS = ("w", "a", "s", "d")
+KEYS_LOCK = threading.Lock()  # set_keys vs the tracker letting go of keys (Tracker.check_stop)
 
 
 def set_keys(wanted):
@@ -1503,12 +1552,13 @@ def set_keys(wanted):
     if wanted:
         _prev["last_move"] = time.time()
         wanted = wall_check(wanted)
-    _prev["sent_keys"] = wanted
-    for k in MOVE_KEYS:
-        if k in wanted:
-            key_down(k)
-        else:
-            key_up(k)
+    with KEYS_LOCK:
+        _prev["sent_keys"] = wanted
+        for k in MOVE_KEYS:
+            if k in wanted:
+                key_down(k)
+            else:
+                key_up(k)
 
 
 def wall_check(wanted):
@@ -1595,6 +1645,19 @@ def sector_toward(dx, dy, current=None):
     return int(round(ang / 45)) % 8
 
 
+def hold_toward(keys, rock, P, seen_at):
+    """Hold the keys that walk to this rock; the tracker lets go of them once we're there (or if
+    a safety or a detour changed them, it leaves them alone)."""
+    set_keys(keys)
+    if tracking():
+        TRACK.stop_at(rock if _prev.get("sent_keys") == keys else None, P, seen_at, keys)
+
+
+def stop_off():
+    if TRACK is not None:
+        TRACK.stop = None
+
+
 def step_toward(dx, dy, secs):
     set_keys(keys_toward(dx, dy))
     wait(secs)
@@ -1608,6 +1671,23 @@ def rock_radius(rock):
 def gap(rock, P):
     """Distance from the character to the rock's EDGE (screen px)."""
     return rock[3]  # measured from the rock's nearest pixel (see find_rocks)
+
+
+def gap_now(rock, P, d):
+    """gap() once the picture has slid by d since the rock was seen (it moved on screen with it)."""
+    c0 = math.hypot(rock[0] - P[0], rock[1] - P[1])
+    c1 = math.hypot(rock[0] + d[0] - P[0], rock[1] + d[1] - P[1])
+    return max(0.0, gap(rock, P) + c1 - c0)
+
+
+def since_seen(seen_at):
+    """How far the picture slid since the one we looked at (taken when the tracker's total was
+    seen_at). A look takes 2+ s on slow PCs: deciding from where things were then walked into
+    walls and past rocks. (0, 0) without the tracker."""
+    if seen_at is None or not tracking():
+        return 0.0, 0.0
+    c = TRACK.cum
+    return c[0] - seen_at[0], c[1] - seen_at[1]
 
 
 def steer_around(rocks, target, P, screen_w):
@@ -2546,6 +2626,7 @@ def approach(scr):
             if time.time() - start > T["approach_timeout_s"]:
                 return "stuck", None
             gray, bgr = grab(scr)
+            seen_at = _prev.get("tr")  # (grab() again further on would overwrite it)
             if stash_full(gray):
                 return "full", None
             rocks = scan(bgr)
@@ -2619,12 +2700,19 @@ def approach(scr):
                         return "lost", None
                     # keep heading for where it should be; it's probably just a missed frame
                     snapshot(bgr, rocks, target, f"target not seen ({misses})")
-                    dx, dy = target[0] - P[0], target[1] - P[1]
-                    set_keys(SECTOR_KEYS[sector_toward(dx, dy, sector)])
+                    d = since_seen(seen_at)
+                    dx, dy = target[0] + d[0] - P[0], target[1] + d[1] - P[1]
+                    hold_toward(SECTOR_KEYS[sector_toward(dx, dy, sector)], target, P, seen_at)
                     wait(0.03)
                     continue
                 misses = 0
+                guess = target
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
+                if tracking() and _prev.get("shift") != (0.0, 0.0):
+                    # how far off the tracker's guess of where the rock would be was (in the log)
+                    errs = _prev.setdefault("pred_err", [])
+                    errs.append(math.hypot(target[0] - guess[0], target[1] - guess[1]))
+                    del errs[:-500]
                 if target[4] and half_mined_far(bgr, target):
                     # closer up it turns out to be half-mined already: pick another rock
                     set_keys(set())
@@ -2645,8 +2733,10 @@ def approach(scr):
                         log(f"[walk] a YELLOW rock came into view - going for it instead "
                             f"(edge {gap(target, P):.0f}px away)")
                         best, last_better, sidesteps = float("inf"), time.time(), 0
-            dx, dy = target[0] - P[0], target[1] - P[1]
-            g = gap(target, P)
+            # where the rock is NOW: the picture is a whole look old, and we kept walking
+            d = since_seen(seen_at)
+            dx, dy = target[0] + d[0] - P[0], target[1] + d[1] - P[1]
+            g = gap_now(target, P, d)
             snapshot(bgr, rocks, target, f"walk gap {g:.0f}px")
             if g <= T["touch_px"]:
                 set_keys(set())
@@ -2672,9 +2762,17 @@ def approach(scr):
                 wait_for_reset(target)
                 return "arrived", target
             elif time.time() - last_better > T["stuck_s"]:
-                how = (f"gap {g:.0f}px; we moved {screen_moved(slid, last_better):.0f}px in the last "
-                       f"{time.time() - last_better:.1f}s, keys {'+'.join(sorted(SECTOR_KEYS[sector])) if sector is not None else 'none'}"
-                       f", sent {'+'.join(sorted(_prev.get('sent_keys') or ())) or 'none'}")
+                moved = TRACK.moved_since(last_better) if tracking() else screen_moved(slid, last_better)
+                stopped = _prev.get("tracker_stop")
+                how = (f"gap {g:.0f}px; " + (f"we moved {moved:.0f}px" if moved is not None
+                                             else "the tracker couldn't see how far we moved")
+                       + f" in the last {time.time() - last_better:.1f}s, "
+                       f"keys {'+'.join(sorted(SECTOR_KEYS[sector])) if sector is not None else 'none'}"
+                       f", sent {'+'.join(sorted(_prev.get('sent_keys') or ())) or 'none'}"
+                       + (f", tracker let go {time.time() - stopped[0]:.1f}s ago at {stopped[1]:.0f}px"
+                          + (" (couldn't see)" if stopped[2] else "")
+                          if stopped and stopped[0] > last_better else ""))
+                stop_off()
                 set_keys(set())
                 if sidesteps < 2:
                     # something (a pillar, a wall) is in the way: step sideways, then try again
@@ -2696,29 +2794,31 @@ def approach(scr):
             # another rock in the way: aim beside it instead (not in the last stretch: there the
             # bump/blocked handling already copes, and the target is right there)
             if g >= T["slow_zone_px"] and T.get("avoid_rocks", True):
-                way = steer_around(rocks, target, P, bgr.shape[1])
+                here = (P[0] - d[0], P[1] - d[1])  # where we are now, in the picture we looked at
+                way = steer_around(rocks, target, here, bgr.shape[1])
                 if way is not None:
                     if going_round != way[1]:
                         going_round = way[1]
                         log(f"[walk] a rock in the way - going round it "
                             f"(passing it on our {'right' if way[1] > 0 else 'left'})")
-                    dx, dy = way[0][0] - P[0], way[0][1] - P[1]
+                    dx, dy = way[0][0] - here[0], way[0][1] - here[1]
                 else:
                     going_round = None
             # near the rock: always the direction closest to it. Keeping the old one until it's 30
             # degrees off (fine from afar, stops W/A/S/D flickering) made it slide past the rock's side.
             sector = sector_toward(dx, dy, sector if g >= T["slow_zone_px"] else None)
-            if g < T["slow_zone_px"]:
+            if g < T["slow_zone_px"] and not tracking():
                 # nearly there: short taps instead of holding, so a fast character can't slide
-                # past the rock before we see that we've arrived
+                # past the rock before we see that we've arrived (with the tracker, it lets go)
                 set_keys(SECTOR_KEYS[sector])
                 wait(T["tap_s"])
                 set_keys(set())
                 wait(0.03)
             else:
-                set_keys(SECTOR_KEYS[sector])
+                hold_toward(SECTOR_KEYS[sector], target, P, seen_at)
                 wait(0.03)
     finally:
+        stop_off()
         set_keys(set())
         key_up("shift")
 
