@@ -7,7 +7,15 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
-Nothing yet.
+- **Where you are is now tracked about 15 times a second, however slow your PC is.** A helper keeps taking pictures in the background and adds up how far the ground has slid. Before, the macro measured its steps only between its own looks, and on some testers' PCs one look takes 0.5-2 s: steps got lost, the position drifted, and walks were called 'blocked, moved 0px' while the character was moving. Close-ups and 'inside a rock' moments no longer throw away the step count either.
+
+- **Fixed a small steady drift to the right.** The step measurer (OpenCV's phaseCorrelate) adds half a pixel to the right for some picture sizes, even when nothing moved: about 2 px per step on the way to every rock. It is now measured and taken off.
+
+- **The macro asks Windows not to slow it down** (no power throttling, slightly higher priority), so it doesn't crawl when the game window isn't the only thing running.
+
+- **The log says how long one look takes** (about every 10 minutes: `[speed] one look takes ...`), so slow PCs show in sent logs.
+
+- *For testing:* `"slow_frame_s": 2` in config.json makes each look 2 s slower, to try the macro the way a slow PC runs it.
 
 ## 2026-12-07 and 2026-12-08 (main)
 

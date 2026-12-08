@@ -23,6 +23,7 @@ Settings: config.json, "topdown" section.
 """
 import contextlib
 import csv
+import ctypes
 import hashlib
 import json
 import math
@@ -884,10 +885,28 @@ def not_by_pillar(bgr, rocks):
     return out
 
 
+def speed_note():
+    """Now and then, a line in the log: how long one look (rock finding and all) takes on this PC
+    and how fast the tracker runs. Everything time-based depends on it."""
+    now = time.time()
+    sp = _prev.setdefault("speed", {"t": now, "dts": [], "log": now - 540, "n": 0})
+    if now - sp["t"] < 10:
+        sp["dts"].append(now - sp["t"])
+    sp["t"] = now
+    if now - sp["log"] > 600 and len(sp["dts"]) >= 20:
+        n = TRACK.n if tracking() else 0
+        log(f"[speed] one look takes {float(np.median(sp['dts'])):.2f}s (slowest {max(sp['dts']):.1f}s)"
+            + (f"; tracker {(n - sp['n']) / (now - sp['log']):.0f} pictures/s" if tracking() and sp["n"] else ""))
+        sp.update(dts=[], log=now, n=n)
+
+
 def scan(bgr):
     """find_rocks + forget leftover bases of rocks we've mined. Also measures how far everything
     shifted on screen since the last frame (= how far we walked), kept in _prev['shift']; the
     remembered mined spots move along with it."""
+    if T.get("slow_frame_s"):
+        time.sleep(T["slow_frame_s"])  # (testing: act like a slow PC)
+    speed_note()
     rocks = not_by_pillar(bgr, find_rocks(bgr))
     _prev["screen_w"] = bgr.shape[1]
     prev = _prev["rocks"]
@@ -923,7 +942,8 @@ def scan(bgr):
         if not _prev.get("closeup"):
             log("[look] the camera jumped in close (under an overhang) - ignoring the screen until it's back")
         _prev["closeup"] = _prev.get("closeup", 0) + 1
-        _prev["small"] = None
+        if not tracking():
+            _prev["small"] = None
         MAPS["scr"] = None
         return []
     if _prev.get("closeup"):
@@ -933,18 +953,45 @@ def scan(bgr):
         # a rock spawned on us and the camera sits right on top of us: nothing here is a rock
         # we could walk to, and nothing measures how far we walked (dig_out gets us out)
         _prev["inside_rock"] = _prev.get("inside_rock", 0) + 1
-        _prev["small"] = None
+        if not tracking():
+            _prev["small"] = None
         MAPS["scr"] = None
         return []
     _prev["inside_rock"] = 0
+    if tracking():
+        # the tracker thread measured the slide; ours is the difference between the last picture
+        # we looked at and this one. _prev['small'] = None is how the rest of the code says 'the
+        # view jumped' (zoom, camera, new home): then this picture is the new start
+        tr = _prev.get("tr")
+        if _prev.get("small") is None:
+            TRACK.reset()
+            _prev["tr_base"] = None
+        _prev["small"] = "tracker"
+        base = _prev.get("tr_base")
+        if tr is not None:
+            _prev["tr_base"] = tr
+            if base is not None and (tr[0] != base[0] or tr[1] != base[1]):
+                sx, sy = tr[0] - base[0], tr[1] - base[1]
+                _prev["shift"] = _prev["last_shift"] = (sx, sy)
+                WORLD["x"] -= sx / ZOOM["z"]
+                WORLD["y"] -= sy / ZOOM["z"]
+                for m in MINED:
+                    m[0] += sx
+                    m[1] += sy
+        _prev["rocks"] = rocks
+        now = time.time()
+        MINED[:] = [m for m in MINED if m[2] > now]
+        map_log_rocks(rocks, player_px(bgr.shape), bgr.shape[1])
+        MAPS["frame"] = bgr
+        map_update(rocks, player_px(bgr.shape), bgr.shape[1])
+        return [r for r in rocks if not hidden(r)]
     small = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
     prev_small = _prev.get("small")
+    if isinstance(prev_small, str):
+        prev_small = None  # (the tracker's mark: it has just stopped)
     _prev["small"] = small
     if prev_small is not None and prev_small.shape == small.shape:
-        win = _prev.get("hann")
-        if win is None or win.shape != small.shape:
-            win = _prev["hann"] = cv2.createHanningWindow(small.shape[::-1], cv2.CV_32F)
-        (dx, dy), resp = cv2.phaseCorrelate(prev_small, small, win)
+        dx, dy, resp = slide(prev_small, small)
         # ignore sub-pixel jitter: when standing still it would otherwise add up to a drift
         dx = 0.0 if abs(dx) < T["odo_deadband"] else dx
         dy = 0.0 if abs(dy) < T["odo_deadband"] else dy
@@ -1088,12 +1135,135 @@ def player_px(shape):
     return T["player_xy"][0] * W, T["player_xy"][1] * H
 
 
+class Tracker(threading.Thread):
+    """Takes the screenshots and measures how far the picture slides (= how far we walk), about
+    15 times a second, on its own thread - so tracking no longer runs at the pace of rock
+    finding. On testers' PCs one frame of rock finding took 0.5-2.2s (0.24s on the maker's): every
+    skipped frame lost up to 2s of walking and 'home' ended up 1000px off (2026-12-08).
+    It only adds up screen px in `cum`; scan() turns the difference between two frames it looked
+    at into our position, exactly where it used to measure that itself."""
+
+    def __init__(self, scr):
+        super().__init__(daemon=True)
+        self.scr = scr
+        self.cv = threading.Condition()
+        self.want = threading.Event()
+        self.frame = None  # (picture BGRA, time taken, cum x, cum y)
+        self.cum = [0.0, 0.0]  # how far the picture has slid in all, screen px
+        self.key = [0.0, 0.0]  # ...up to the reference picture
+        self.ref = None  # (small grey picture, time) the newest one is compared with
+        self.drop_ref = False
+        self.dead = False
+        self.n = 0  # pictures taken (for the speed line in the log)
+
+    def reset(self):
+        """The view jumped (zoom, camera turn): don't measure across it."""
+        self.drop_ref = True
+
+    def get(self, timeout=0.5):
+        """A picture taken just now (never an older one), or None if none comes."""
+        t0 = time.time()
+        self.want.set()
+        with self.cv:
+            if self.cv.wait_for(lambda: self.frame is not None and self.frame[1] >= t0 - 0.03, timeout):
+                return self.frame
+        return None
+
+    def step(self, img, t):
+        """Add this picture's slide since the reference picture to `cum`."""
+        H0, W0 = img.shape[:2]
+        k = 0.25
+        small_bgr = cv2.cvtColor(cv2.resize(img[int(0.12 * H0):int(0.85 * H0), int(0.08 * W0):int(0.92 * W0)],
+                                            None, fx=k, fy=k, interpolation=cv2.INTER_AREA), cv2.COLOR_BGRA2BGR)
+        if self.drop_ref:
+            self.drop_ref, self.ref = False, None
+        if camera_closeup(small_bgr):
+            return  # nothing to measure on - but the reference stays, so the walking in between counts
+        bgr = img[..., :3]
+        if inside_rock(bgr) and not menu_open(np.ascontiguousarray(bgr)):
+            return
+        small = cv2.cvtColor(small_bgr, cv2.COLOR_BGR2GRAY).astype(np.float32)
+        ref = self.ref
+        if ref is None or ref[0].shape != small.shape or t - ref[1] > T.get("track_ref_max_s", 4.0):
+            # (too old: we may have walked further than one comparison can see)
+            self.key, self.ref = list(self.cum), (small, t)
+            return
+        dx, dy, resp = slide(ref[0], small)
+        if resp <= T["odo_min_response"]:
+            if t - ref[1] > 0.5:  # nothing in common any more: start again from here
+                self.key, self.ref = list(self.cum), (small, t)
+            return
+        far = max(abs(dx), abs(dy))
+        if far < T["odo_deadband"]:
+            dx = dy = 0.0  # standing still: sub-pixel jitter is not a step
+        self.cum = [self.key[0] + dx / k, self.key[1] + dy / k]
+        # the reference picture moves on only every ~32 screen px (or second): each move adds a
+        # little rounding error, and 15 a second of them added up (7px in 30 small steps)
+        if far >= T.get("track_key_px", 8) or t - ref[1] > 1.0:
+            self.key, self.ref = list(self.cum), (small, t)
+
+    def run(self):
+        try:
+            sct = (getattr(fm.mss, "MSS", None) or fm.mss.mss)()  # (mss: one per thread)
+            period = 1.0 / T.get("track_fps", 15)
+            while True:
+                t = time.time()
+                asked = self.want.is_set()
+                self.want.clear()
+                if (Ctl.running or asked) and fm.roblox_in_front():
+                    img = np.array(sct.grab(dict(self.scr.mon)))
+                    self.step(img, t)
+                    self.n += 1
+                    with self.cv:
+                        self.frame = (img, t, self.cum[0], self.cum[1])
+                        self.cv.notify_all()
+                self.want.wait(max(0.005, period - (time.time() - t)))
+        except Exception as ex:  # tracking falls back to the old way (measured in scan)
+            self.dead = True
+            print(f"[look] the tracker stopped ({ex!r}) - measuring our steps the old way")
+
+
+TRACK = None
+_HANN = {}
+
+
+def slide(a, b):
+    """How far picture b has slid from picture a: (dx, dy, how sure). cv2.phaseCorrelate minus
+    its own offset: OpenCV 5.1 reads a picture against itself as (0.5, 0) - every moving frame
+    then added 2 screen px to the right (our place drifted ~8px a second while walking sideways;
+    the stall's corrections averaged +57px in x, +2 in y over 8271 of them). Measured once per
+    picture size, so it's right whatever this PC's OpenCV does."""
+    if a.shape not in _HANN:
+        win = cv2.createHanningWindow(a.shape[::-1], cv2.CV_32F)
+        noise = np.random.default_rng(0).random(a.shape, np.float32)
+        _HANN[a.shape] = (win, cv2.phaseCorrelate(noise, noise, win)[0])
+    win, (ox, oy) = _HANN[a.shape]
+    (dx, dy), resp = cv2.phaseCorrelate(a, b, win)
+    return dx - ox, dy - oy, resp
+
+
+def tracking():
+    """Is the tracker thread measuring our steps (else scan does, the old way)?"""
+    return TRACK is not None and not TRACK.dead
+
+
 def grab(scr):
+    global TRACK
     if not fm.roblox_in_front():
         raise Paused  # never act on (or look at) another window; resumes when Roblox is back
     if _prev.get("zoom_debt") and not _prev.get("zooming"):
         pay_zoom_debt()  # a pause cut an ore close-up short: zoom back out before looking
-    gray = scr.grab()
+    if TRACK is None and T.get("tracker", True):
+        TRACK = Tracker(scr)
+        TRACK.start()
+    fr = TRACK.get() if tracking() else None
+    _prev["tr"] = fr and (fr[2], fr[3])  # scan: how far the picture had slid when this one was taken
+    if fr is None:
+        gray = scr.grab()
+    else:
+        scr.update_area()
+        fm.LAST_FRAME = fr[0]
+        gray = cv2.cvtColor(fr[0], cv2.COLOR_BGRA2GRAY)
     if time.time() - _prev.get("disc_t", 0) > 1.0:  # every action looks through here: once a second is enough
         _prev["disc_t"] = time.time()
         if disconnected(gray):
@@ -4833,7 +5003,26 @@ def near_stall_screen(door, P):
     return math.hypot(door[0] - P[0], door[1] - P[1]) < 150
 
 
+def full_speed():
+    """Ask Windows not to slow this program down. Roblox is always the window in front, and
+    Windows 11 gives programs behind it less of the processor (most of all on a laptop on
+    battery) - rock finding then takes seconds per picture."""
+    try:
+        k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = ctypes.c_void_p
+        me = ctypes.c_void_p(k.GetCurrentProcess())
+
+        class Throttle(ctypes.Structure):
+            _fields_ = [("Version", ctypes.c_ulong), ("ControlMask", ctypes.c_ulong), ("StateMask", ctypes.c_ulong)]
+        st = Throttle(1, 1, 0)  # 'execution speed' throttling: off
+        k.SetProcessInformation(me, 4, ctypes.byref(st), ctypes.sizeof(st))  # 4 = ProcessPowerThrottling
+        k.SetPriorityClass(me, 0x8000)  # ABOVE_NORMAL_PRIORITY_CLASS
+    except (AttributeError, OSError):
+        pass
+
+
 def main():
+    full_speed()
     if "--setup-phone" in sys.argv:
         setup_phone()
         return

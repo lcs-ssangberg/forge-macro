@@ -508,4 +508,78 @@ td.WORLD.update(x=-1300.0)  # 300 px past the left limit: no further left, step 
 assert td.safe_keys({"a"}) == {"d"}
 td.WORLD.update(x=0.0)
 print("safety keys: ok")
+# --- the tracker thread: adds up how far the picture slid, whatever the pace of rock finding
+def slid(im, dx, dy):
+    return cv2.warpAffine(im, np.float32([[1, 0, dx], [0, 1, dy]]), im.shape[1::-1], borderMode=cv2.BORDER_REFLECT)
+
+
+class FakeScr:
+    mon = {"left": 0, "top": 0, "width": 800, "height": 500}
+
+    def update_area(self):
+        pass
+
+
+field = cv2.cvtColor(full(normal[0]), cv2.COLOR_BGR2BGRA)
+orange = np.zeros_like(field)
+orange[:] = (0, 120, 255, 255)  # the camera right under an overhang
+for name, steps in (("fast PC", [(9, 3)] * 30), ("slow PC", [(250, -90), (-180, 200), (300, 120)]),
+                    ("creeping", [(1, 0)] * 40), ("standing still", [(0, 0)] * 20)):
+    tr = td.Tracker(FakeScr())
+    x = y = 0
+    tr.step(field, 0.0)
+    for i, (dx, dy) in enumerate(steps):
+        x, y = x + dx, y + dy
+        tr.step(slid(field, x, y), 0.1 * (i + 1))
+    assert abs(tr.cum[0] - x) < 4 + 0.03 * abs(x) and abs(tr.cum[1] - y) < 4 + 0.03 * abs(y), (name, tr.cum, x, y)
+# a close-up in the middle of a walk: the walking during it still counts (it was lost before)
+tr = td.Tracker(FakeScr())
+tr.step(field, 0.0)
+tr.step(slid(field, 40, 0), 0.1)
+for i in range(5):
+    tr.step(orange, 0.2 + 0.1 * i)
+tr.step(slid(field, 240, 60), 0.8)
+assert abs(tr.cum[0] - 240) < 8 and abs(tr.cum[1] - 60) < 8, tr.cum
+# ...but not across a zoom or camera jump, and not from a picture too old to compare with
+tr.reset()
+tr.step(slid(field, 500, 300), 0.9)
+assert abs(tr.cum[0] - 240) < 8, tr.cum
+tr.step(slid(field, 600, 300), 9.0)
+assert abs(tr.cum[0] - 240) < 8, tr.cum
+
+# scan() turns the tracker's numbers into our position: the difference between two looks
+td.TRACK = td.Tracker(FakeScr())  # (not started: scan only reads what grab() noted)
+td.ZOOM["z"] = 1.0
+td._prev.update(small=None, tr=(100.0, 50.0), tr_base=None, rocks=None)
+td.WORLD.update(x=0.0, y=0.0)
+look = full(normal[0])
+td.scan(look)
+assert (td.WORLD["x"], td.WORLD["y"]) == (0.0, 0.0)  # the first look only sets the start
+td._prev["tr"] = (130.0, 10.0)
+td.scan(look)
+assert (td.WORLD["x"], td.WORLD["y"]) == (-30.0, 40.0) and td._prev["shift"] == (30.0, -40.0)
+td._prev["tr"] = None  # a look the tracker had no picture for: no step, nothing lost
+td.scan(look)
+td._prev["tr"] = (140.0, 10.0)
+td.scan(look)
+assert td.WORLD["x"] == -40.0
+td._prev.update(small=None, tr=(900.0, 900.0))  # the view jumped (zoom): start again from here
+td.scan(look)
+assert td.WORLD["x"] == -40.0 and td.TRACK.drop_ref
+td.TRACK = None
+td.WORLD.update(x=0.0, y=0.0)
+td._prev.update(small=None, rocks=None)
+
+# the thread itself: pictures of this screen keep coming, and it survives being asked for one
+import mss  # noqa: E402
+with mss.MSS() as sct0:
+    FakeScr.mon = dict(sct0.monitors[1])
+front, td.fm.roblox_in_front = td.fm.roblox_in_front, lambda: True
+live = td.Tracker(FakeScr())
+live.start()
+got = [live.get(2.0) for _ in range(5)]
+td.fm.roblox_in_front = front
+assert all(g is not None for g in got) and not live.dead, live.dead
+assert got[-1][1] > got[0][1] and got[0][0].shape[2] == 4
+print(f"tracker: steps add up at any pace, close-ups lose nothing, {live.n} live pictures ok")
 print("all checks passed")
