@@ -754,16 +754,23 @@ def inside_rock(bgr):
     55): 0.55-0.88 on the 9 frames of the first time (2026-12-06 15:16), at most 0.10 on normal
     screens and on top of the big dark-grey boulders. (Under 75 was the line before: a boulder's top
     is ~70, so a tester standing on one read as inside a rock - no rocks seen, no steps measured,
-    every walk 'blocked' after 0px, 2026-12-08.)"""
+    every walk 'blocked' after 0px, 2026-12-08.) A boulder in shade is darker still: see the
+    texture check below."""
     H, W = bgr.shape[:2]
     R = max(4, int(T.get("inside_rock_r", 100) * W / 2000))
     px, py = int(T["player_xy"][0] * W), int(T["player_xy"][1] * H)
     if py - R < 0 or px - R < 0 or py + R > H or px + R > W:
         return False
-    v = bgr[py - R:py + R + 1, px - R:px + R + 1].max(axis=2)
-    yy, xx = np.ogrid[-R:R + 1, -R:R + 1]
-    disk = xx * xx + yy * yy <= R * R
-    return float((v[disk] < T.get("inside_rock_v", 55)).mean()) >= T.get("inside_rock_dark", 0.4)
+    patch = cv2.resize(bgr[py - R:py + R + 1, px - R:px + R + 1], (201, 201), interpolation=cv2.INTER_AREA)
+    yy, xx = np.ogrid[-100:101, -100:101]
+    disk = xx * xx + yy * yy <= 100 * 100
+    dark = disk & (patch.max(axis=2) < T.get("inside_rock_v", 55))
+    if dark.sum() < T.get("inside_rock_dark", 0.4) * disk.sum():
+        return False
+    # the head is smooth (median Laplacian 0.0-0.2, also after Send logs' shrink + JPEG); the top
+    # of a boulder in shade is as dark but rough stone (1.5-2.4) - a tester stood on one, 2026-12-08
+    g = cv2.GaussianBlur(cv2.cvtColor(patch, cv2.COLOR_BGR2GRAY).astype(np.float32), (3, 3), 0)
+    return float(np.median(np.abs(cv2.Laplacian(g, cv2.CV_32F))[dark])) < T.get("inside_rock_rough", 0.8)
 
 
 _MENU_X = {}
