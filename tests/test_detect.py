@@ -64,6 +64,18 @@ assert td.violet_kind({"merfarukite": 326, "aidaite": 306, "fireatackkite": 11, 
 assert td.violet_kind({"merfarukite": 427, "aidaite": 428, "fireatackkite": 34, "other": 19}, 25) == "aidaite"
 assert td.violet_kind({"merfarukite": 163, "aidaite": 100, "fireatackkite": 29, "other": 22}, 25) == "aidaite"  # unsure
 assert td.violet_kind({"merfarukite": 218, "aidaite": 39, "fireatackkite": 15, "other": 13}, 25) == "merfarukite"
+# every rock finished 2026-12-07/08 (pop-ups: Fireatackkite at 02:01 03:46 08:11 08:48 09:57 11:00,
+# the rest Aidaite): Fireatackkite is told apart, and no Aidaite is ever called something else
+AIDS = [(940, 992, 46, 24), (513, 2053, 199, 55), (595, 1660, 120, 40), (257, 359, 45, 8), (683, 507, 30, 46),
+        (223, 1225, 37, 6), (353, 828, 39, 18), (94, 442, 22, 0), (353, 796, 47, 23), (98, 353, 13, 5),
+        (154, 700, 35, 2), (71, 251, 18, 3), (130, 549, 16, 3), (163, 100, 29, 22)]
+FIRES = [(15, 635, 271, 1), (16, 274, 146, 3), (14, 657, 191, 2), (15, 675, 207, 5), (31, 750, 273, 1), (18, 329, 114, 4)]
+KEYS = ("merfarukite", "aidaite", "fireatackkite", "other")
+assert all(td.violet_kind(dict(zip(KEYS, b)), 25) == "aidaite" for b in AIDS)
+assert all(td.violet_kind(dict(zip(KEYS, b)), 25) == "fireatackkite" for b in FIRES)
+td.T["hunt_fire_ratio"] = 0  # off: as before
+assert all(td.violet_kind(dict(zip(KEYS, b)), 25) == "aidaite" for b in FIRES)
+td.T.pop("hunt_fire_ratio")
 assert verdict({**TONIGHT, "hunt_label": True}, 0, FIRE) == "zoom"   # --label-ores: every rock looked at
 assert verdict({"hunt_label": True}, 0, FIRE, True, "") == "keep"      # ... and finished
 td.T.pop("hunt_label")

@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Ore hunt: Fireatackkite is no longer taken for Aidaite.** The close-up called all 6 Fireatackkite rocks of 2026-12-08 Aidaite, so with Fireatackkite turned off they were still finished. Fireatackkite's hat has far more of the redder violet beside the purple and almost no blue-violet; the close-up now needs both to call it Fireatackkite, so no Aidaite seen so far (13) is ever skipped. Setting: `hunt_fire_ratio` (0 turns it off).
+
 - **Ore hunt: Ewalkerite is spotted without zooming in, and plain white ores aren't zoomed on any more.** With *Detailed Textures* on, Ewalkerite is the only white ore with a touch of pink beside it: on 2026-12-08 the three real ones had 3-6 px of pink and the other 503 white blobs none. A yellow rock showing that is now simply finished. The close-up of every white blob (about 10 s each, 503 in one night) is gone; the close-up that tells Aidaite from Merfarukite stays.
 
 - **Ore hunt: Ewalkerite was being left.** Three white ghosts with pink horns were left half-mined on the morning of 2026-12-08. Two reasons: when the zoom couldn't be measured (more than half the close-ups), the camera stopped zooming early and the ore came out too small to check, so it now zooms the usual 10 steps anyway; and with *Ewalkerite by its white alone* turned on, the horn check didn't run at all, so an Ewalkerite with less white than the cutoff was left. Now both checks run.

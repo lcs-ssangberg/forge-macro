@@ -1847,6 +1847,13 @@ def violet_kind(bands, min_px):
     # 0.4 (2026-12-08, asked to widen it): 4 of 30 Merfarukite close-ups so far sat at 0.30-0.34.
     if name == "merfarukite" and bands.get("aidaite", 0) >= T.get("hunt_aid_ratio", 0.25) * bands[name]:
         name = "aidaite"
+    # Fireatackkite's witch hat lands in Aidaite's band too, but with much more of the redder violet
+    # beside it and hardly any blue-violet (2026-12-07/08, pop-up confirmed): Fireatackkite
+    # fire/aid 0.29-0.53 and merf/aid 0.02-0.06; Aidaite 0.03-0.13 and 0.18-1.35. Both must
+    # say Fireatackkite - a missed Aidaite costs more than finishing a Fireatackkite
+    a = bands.get("aidaite", 0)
+    if name == "aidaite" and T.get("hunt_fire_ratio", 0.2) and             bands.get("fireatackkite", 0) >= T.get("hunt_fire_ratio", 0.2) * a and             bands.get("merfarukite", 0) < T.get("hunt_fire_merf_ratio", 0.1) * a:
+        name = "fireatackkite"
     return name if bands[name] >= min_px else None
 
 
