@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **A reset no longer leaves the camera turned the wrong way.** After a reset the macro turns the camera until the spawn's brick tiles are level, then runs left to the rock field. It assumed every camera turns 6 px of mouse a degree. On a more sensitive camera a drag went too far, the macro took that for 'the wrong way' and turned further, so the run left went off in the wrong direction and the character got stuck on the tiles (a tester, 2026-12-08). It now learns from each drag how far and which way the camera turns, starts with a small drag, and if it still can't line up it puts the camera back as it was.
+
 - **No more corner emergency stop.** Moving the mouse into the top-left corner used to stop the macro. It went off by accident (a tester's run, 2026-12-08), and then crashed on the way out with keys possibly still held down in Roblox. It's gone: F8 quits.
 
 - **Another false "the camera zoom changed" warning fixed.** After every ore close-up the macro forgot the character's measured size, even though the zoom was back where it was. Its first new reading was taken standing in the rock being mined, read about 3x too big, and started the new list. The warning (and phone message) went off at 04:49 on 2026-12-08 with the camera at its normal zoom. The size is now only measured again when the zoom really changes.

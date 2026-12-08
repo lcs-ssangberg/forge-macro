@@ -409,4 +409,38 @@ for ore, want in (("fireatackkite", "fireatackkite"), ("invertite", "other"),
             assert kind == want, (folder, bands)
 print("violet ore kinds: ok")
 
+
+# after a reset, lining the camera up on the spawn's brick tiles never leaves it worse than it was,
+# whatever the player's camera sensitivity and drag direction (a fixed 6 px a degree left a
+# tester's camera turned far off; 62 of these 238 cases ended worse). Simulated camera: the tiles
+# are square, so 90 degrees apart looks the same, and edges past 30 degrees can't be read.
+def tiles_after(start, px_per_deg, drag_sign):
+    cam = {"r": float(start)}
+
+    def reading(_):
+        w = (cam["r"] + 45) % 90 - 45
+        return w if abs(w) <= 30 else None
+
+    def drag(scr, dx, dy):
+        cam["r"] -= drag_sign * dx / px_per_deg
+
+    saved = td.grab, td.tile_angle, td.right_drag, td.wait, td.log
+    td.grab, td.tile_angle, td.right_drag = (lambda s: (None, None)), reading, drag
+    td.wait, td.log = (lambda *a: None), (lambda m: None)
+    try:
+        td.straighten_on_tiles(None)
+    finally:
+        td.grab, td.tile_angle, td.right_drag, td.wait, td.log = saved
+    return cam["r"]
+
+
+levelled = 0
+for drag_sign in (1, -1):
+    for px_per_deg in (2, 3, 4, 6, 9, 12, 20):
+        for start in range(-40, 41, 5):
+            end = tiles_after(start, px_per_deg, drag_sign)
+            assert abs(end) <= 3.5 or abs(end - start) < 0.01, (drag_sign, px_per_deg, start, end)
+            levelled += abs(end) <= 3.5
+assert levelled >= 150, levelled
+print("camera lined up on the tiles after a reset: ok")
 print("all checks passed")

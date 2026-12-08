@@ -3451,11 +3451,20 @@ def tile_angle(bgr):
 def straighten_on_tiles(scr):
     """Right after a reset: turn the camera until the spawn's brick tiles are level on screen, so
     'run left' really runs along them to the rock field (a camera turned before the reset would
-    send the run off at an angle). Finds out which way a drag turns from its first try."""
+    send the run off at an angle). Learns from each drag which way and how far it turns (camera
+    sensitivity differs from player to player), and puts the camera back as it was when it can't
+    finish: with a fixed 6 px a degree, an overshoot read as 'the wrong way' and a tester's camera
+    ended up turned far off after a reset (2026-12-08)."""
     gain = abs(TS.get("yaw_px_per_deg", 6.0))
     sign = TS.get("yaw_cw_dx_sign", 1)
-    prev = None
-    for _ in range(4):
+    first, prev, last_px, total = None, None, 0.0, 0.0
+
+    def undo(why):
+        if total:
+            right_drag(scr, -total, 0)  # a reset doesn't turn the camera: as it was is the safe bet
+        log(f"[reset] {why} - camera put back as it was, running left")
+
+    for _ in range(T.get("respawn_tile_tries", 6)):
         vals = []
         for _ in range(3):
             _, bgr = grab(scr)
@@ -3464,19 +3473,36 @@ def straighten_on_tiles(scr):
                 vals.append(a)
             wait(0.08)
         if not vals:
-            log("[reset] can't see the brick tiles to line the camera up - running left as it is")
+            if total:
+                undo("lost sight of the brick tiles while turning")
+            else:
+                log("[reset] can't see the brick tiles to line the camera up - running left as it is")
             return
         ang = float(np.median(vals))
         if abs(ang) <= T.get("respawn_tile_tol_deg", 3.0):
             log(f"[reset] camera lined up with the brick tiles ({ang:+.1f} degrees)")
             return
-        if prev is not None and abs(ang) > abs(prev):
-            sign = -sign  # the last drag made it worse: the other way round
+        if prev is not None:
+            moved = prev - ang  # how far the last drag turned the tiles toward level
+            if 2.0 < abs(moved) < 45.0:  # (bigger: the other set of tile edges - can't tell)
+                if moved * prev < 0:
+                    sign = -sign  # it turned them away from level: dragging the other way is right
+                gain = min(max(abs(last_px) / abs(moved), 0.5), 100.0)
+        first = ang if first is None else first
+        # the first drag only a little (half way, at most 8 degrees' worth): until a drag has shown
+        # how far and which way it turns, a sensitive camera could jump onto the other set of tile
+        # edges (90 degrees off looks level)
+        deg = min(0.5 * abs(ang), 8.0) if prev is None else abs(ang)
+        px = sign * (1 if ang > 0 else -1) * min(800.0, deg * gain)
         log(f"[reset] the brick tiles are turned {ang:+.1f} degrees - turning the camera")
-        right_drag(scr, sign * (1 if ang > 0 else -1) * min(800.0, abs(ang) * gain), 0)
+        right_drag(scr, px, 0)
+        total += px
         wait(0.3)
-        prev = ang
-    log("[reset] camera still not quite lined up with the tiles - running left anyway")
+        prev, last_px = ang, px
+    if abs(prev) > abs(first):
+        undo(f"still {prev:+.1f} degrees off after a few tries (started at {first:+.1f})")
+    else:
+        log("[reset] camera still not quite lined up with the tiles - running left anyway")
 
 
 def right_drag(scr, dx, dy):
