@@ -29,6 +29,7 @@ It should end with `Successfully installed ...`.
 The launcher window also has:
 - **Tools:** Test selling (one trip, with the gamepass if you use it), Test selling at Greedy Cey (walks there even with the gamepass), Test what it sees, Teach the break sound, Set up phone messages.
 - **Export logs:** one zip on your Desktop with everything needed to look into a problem. Send it to whoever is helping you.
+- **Send logs:** the same zip, sent straight to the macro maker's Discord channel. It asks for your name and what went wrong first. Nothing is sent unless you press it.
 - **Update** and **Update to the test version**, and **Make a desktop shortcut**.
 - **Settings:** selling with the gamepass or walking, the ore hunt's Ewalkerite close-ups and phone messages, the rock-spot map, sprinting, how often stats are printed, and the F6/F8 keys. Saved into `config.json`, everything else in it stays as it is.
 - What the macro prints, live.
@@ -94,6 +95,7 @@ Each `.bat` file just runs a command, so you can also type the command in PowerS
 | `Test selling.bat` | Does one selling trip, then stops | `python forge_topdown.py --test-sell` |
 | | One selling trip walking to Greedy Cey, even with the gamepass | `python forge_topdown.py --test-sell --walk` |
 | `Collect logs.bat` | The zip of logs to send when something's wrong | `python collect_logs.py` |
+| `Send logs.bat` | The same zip, sent to the macro maker's Discord | `python collect_logs.py --send "name, what went wrong"` |
 | `Set up phone messages.bat` | Phone messages, see below | `python forge_topdown.py --setup-phone` |
 | `Update.bat` | Gets the newest version | `python update.py` |
 

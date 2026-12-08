@@ -7,7 +7,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
-Nothing yet.
+- **Send logs straight to the macro maker.** A new *Send logs* button in the launcher (and `Send logs.bat`) makes the usual log zip and posts it to the macro maker's Discord channel, with your name and what went wrong. Nothing is sent unless you press it. If the zip is over Discord's 10 MB it's made smaller first; if sending fails, the zip is still on your Desktop to send by hand.
 
 ## 2026-12-07 and 2026-12-08 (main)
 

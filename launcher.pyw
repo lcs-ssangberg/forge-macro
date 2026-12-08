@@ -339,6 +339,9 @@ class App:
             ("Export logs", self.export_logs,
              "Puts the newest logs and problem screenshots in one zip on your Desktop, to send to "
              "whoever is helping you.", True),
+            ("Send logs", self.send_logs,
+             "The same zip, sent straight to the macro maker's Discord channel (asks for your name "
+             "and what went wrong first).", True),
             ("Open logs folder", lambda: open_path(os.path.join(DATA, "logs")),
              "Every run's text log.", False),
             ("Open problem screenshots", lambda: open_path(os.path.join(DATA, "problems")),
@@ -603,6 +606,15 @@ class App:
     def export_logs(self):
         self.zip_path = None
         self.start("logs", ["collect_logs.py"], False, "tool", "Export logs")
+
+    def send_logs(self):
+        note = simpledialog.askstring(
+            "Send logs", "Sends the newest logs and problem screenshots to the macro maker's Discord.\n"
+            "Your name (Discord) and what went wrong:", parent=self.root)
+        if note is None:
+            return
+        self.zip_path = None
+        self.start("logs", ["collect_logs.py", "--send", note.strip()], False, "tool", "Send logs")
 
     def update(self, branch):
         which = "test (dev) version" if branch == "dev" else "version"

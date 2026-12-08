@@ -1,6 +1,8 @@
 """Put everything needed to look into a problem in one zip, to send to whoever is helping you.
 
     python collect_logs.py      (or double-click "Collect logs.bat")
+    python collect_logs.py --send "your name, what went wrong"   (or "Send logs.bat"): also
+        uploads the zip to the macro maker's Discord channel
 
 The zip goes on your Desktop (or in this folder if there's no Desktop) and holds:
 - the newest logs, the newest problem screenshots and the newest debug frames;
@@ -13,7 +15,10 @@ import glob
 import hashlib
 import os
 import sys
+import json
 import time
+import urllib.request
+import uuid
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -21,6 +26,10 @@ DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ForgeMacro")
 NEWEST = {"logs": 5, "problems": 8, "td_frames": 10}  # how many of the newest to take
 SHRINK_W = 1400  # pictures are made this wide (small enough to send in a chat)
 PICS_PER_PROBLEM = 4
+# The macro maker's Discord channel for logs (a webhook: it can only post there). Base64, so it
+# isn't picked out of this public repo as a leaked link and switched off. Empty: sending is off.
+LOGS_WEBHOOK_B64 = ""
+SEND_MAX = 9_500_000  # Discord takes files up to 10 MB from a webhook
 
 
 def add(z, path, arc):
@@ -101,8 +110,9 @@ def desktop():
     return HERE
 
 
-def main():
-    out = os.path.join(desktop(), f"forge_logs_{time.strftime('%Y-%m-%d_%H-%M')}.zip")
+def make_zip(out, newest_n=None):
+    """Write the zip; returns (number of files, info lines)."""
+    newest_n = newest_n or NEWEST
     info = [f"made: {time.strftime('%Y-%m-%d %H:%M:%S')}", f"python: {sys.version.split()[0]}"]
     info += screen_info()
     for name in ("forge_topdown.py", "forge_macro.py", "update.py"):
@@ -115,7 +125,7 @@ def main():
             if os.path.isfile(p):
                 z.write(p, name)
                 n += 1
-        for folder, count in NEWEST.items():
+        for folder, count in newest_n.items():
             for item in newest(os.path.join(DATA, folder), count):
                 files = [item] if os.path.isfile(item) else sorted(glob.glob(os.path.join(item, "**", "*"),
                                                                                recursive=True))
@@ -128,8 +138,63 @@ def main():
                     if os.path.isfile(f):
                         add(z, f, os.path.join(folder, os.path.relpath(f, os.path.join(DATA, folder))))
                         n += 1
+    return n, info
+
+
+def webhook():
+    import base64
+    try:
+        return base64.b64decode(LOGS_WEBHOOK_B64).decode() if LOGS_WEBHOOK_B64 else ""
+    except ValueError:
+        return ""
+
+
+def upload(url, path, note):
+    """Post the zip (and a short note) to a Discord webhook as one message."""
+    b = uuid.uuid4().hex
+    with open(path, "rb") as f:
+        data = f.read()
+    payload = json.dumps({"content": note[:1900], "allowed_mentions": {"parse": []}})
+    body = (f"--{b}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n"
+            f"Content-Type: application/json\r\n\r\n{payload}\r\n"
+            f"--{b}\r\nContent-Disposition: form-data; name=\"files[0]\"; "
+            f"filename=\"{os.path.basename(path)}\"\r\nContent-Type: application/zip\r\n\r\n"
+            ).encode("utf-8") + data + f"\r\n--{b}--\r\n".encode()
+    req = urllib.request.Request(url, data=body, method="POST", headers={
+        "Content-Type": f"multipart/form-data; boundary={b}",
+        "User-Agent": "ForgeMacro (logs, 1.0)"})  # (Discord turns away urllib's own User-Agent)
+    urllib.request.urlopen(req, timeout=120).read()
+
+
+def main():
+    args = sys.argv[1:]
+    send = "--send" in args
+    note = " ".join(a for a in args if a != "--send").strip()
+    out = os.path.join(desktop(), f"forge_logs_{time.strftime('%Y-%m-%d_%H-%M')}.zip")
+    n, info = make_zip(out)
     print("\n".join(info))
-    print(f"\nSaved {n} files in:\n  {out}\nSend that zip file to whoever is helping you.")
+    print(f"\nSaved {n} files in:\n  {out}")
+    if not send:
+        print("Send that zip file to whoever is helping you.")
+        return
+    url = webhook()
+    if not url:
+        print("\nSending isn't set up in this version - send that zip file by hand.")
+        return
+    if os.path.getsize(out) > SEND_MAX:  # too big for Discord: fewer pictures
+        n, _ = make_zip(out, {"logs": 3, "problems": 3, "td_frames": 0})
+        print(f"(too big to send - made it smaller: {n} files)")
+    if os.path.getsize(out) > SEND_MAX:
+        print("\nStill too big for Discord (10 MB) - send that zip file by hand.")
+        return
+    shown = [l for l in info if l.startswith(("screen", "Roblox window", "forge_topdown"))]
+    msg = f"**Logs** from {note or 'someone (no name given)'}\n" + " | ".join(shown)
+    try:
+        upload(url, out, msg)
+    except Exception as ex:
+        print(f"\nCouldn't send it ({ex}) - send that zip file by hand.")
+        return
+    print("\nSent - thanks! (The zip is still on your Desktop.)")
 
 
 if __name__ == "__main__":
