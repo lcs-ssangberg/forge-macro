@@ -46,6 +46,17 @@ T = CFG["topdown"]
 REF_W = 2000  # detection runs on the screen scaled to this width (settings are tuned for it)
 BREAK_PROFILE = os.path.join(fm.HERE, "break_profile.npz")
 BREAK_LISTENER = None  # hears the single 'rock broke' sound, if learned with --learn-break
+PROF = {}  # seconds spent in each part of a look (main thread), for the [speed] line
+
+
+@contextlib.contextmanager
+def timed(name):
+    """Adds the time spent inside to PROF[name] (also works as a decorator)."""
+    t = time.perf_counter()
+    try:
+        yield
+    finally:
+        PROF[name] = PROF.get(name, 0.0) + time.perf_counter() - t
 
 
 # --------------------------------------------------------------------------- break sound
@@ -140,6 +151,7 @@ def update_self_size(strong, px, py):
     return float(np.median(SELF_SIZES)) + 4
 
 
+@timed("rocks")
 def find_rocks(bgr):
     """Rocks seen from above: islands of 'not ground' surrounded by the plain ground.
     Returns [(x, y, area, gap)] in screen pixels, nearest first. gap = how far the rock's
@@ -527,6 +539,7 @@ def map_log(kind, data):
         log(f"[map] couldn't write the rock-map file: {ex} - not logging it any more")
 
 
+@timed("map")
 def map_log_rocks(rocks, P, W):
     """About once a second: our place and every rock in view, in normal-zoom px from the stall."""
     if SHED["x"] is None or ZOOM["z"] != 1.0 or time.time() - _MAP["t"] < T.get("map_log_every_s", 1.0):
@@ -596,6 +609,7 @@ def map_trusted():
     return MAPS["scr"] is not None and time.time() - MAPS["fix_t"] < T.get("map_trust_s", 1.5)
 
 
+@timed("map")
 def map_update(rocks, P, W):
     """Once a frame: where every spot is on screen now (MAPS['scr']), and - when at least
     map_fix_min_rocks full-size rocks in view sit on spots after one small shift - correct our
@@ -871,6 +885,7 @@ def dark_ring(bgr, r):
     return float(dark[ring].mean())
 
 
+@timed("pillar")
 def not_by_pillar(bgr, rocks):
     """Drop grey 'rocks' standing against something big and dark (the pillar's base): it never
     breaks, and up to 45 s went into swinging at it, several times an hour."""
@@ -888,16 +903,29 @@ def not_by_pillar(bgr, rocks):
 def speed_note():
     """Now and then, a line in the log: how long one look (rock finding and all) takes on this PC
     and how fast the tracker runs. Everything time-based depends on it."""
-    now = time.time()
-    sp = _prev.setdefault("speed", {"t": now, "dts": [], "log": now - 540, "n": 0})
+    now, cpu = time.time(), time.thread_time()
+    n = TRACK.n if tracking() else 0
+    sp = _prev.get("speed")
+    if sp is None:  # (the first line comes after a minute: short runs get one too)
+        sp = _prev["speed"] = {"t": now, "dts": [], "log": now - 540, "n": n, "nt": now, "cpu": cpu}
+        PROF.clear()
     if now - sp["t"] < 10:
         sp["dts"].append(now - sp["t"])
     sp["t"] = now
     if now - sp["log"] > 600 and len(sp["dts"]) >= 20:
-        n = TRACK.n if tracking() else 0
-        log(f"[speed] one look takes {float(np.median(sp['dts'])):.2f}s (slowest {max(sp['dts']):.1f}s)"
-            + (f"; tracker {(n - sp['n']) / (now - sp['log']):.0f} pictures/s" if tracking() and sp["n"] else ""))
-        sp.update(dts=[], log=now, n=n)
+        looks = len(sp["dts"])
+        wall = float(np.mean(sp["dts"]))
+        parts = sorted(((v / looks, k) for k, v in PROF.items()), reverse=True)
+        rest = wall - sum(v for v, _ in parts)
+        errs = _prev.pop("pred_err", [])
+        log(f"[speed] one look takes {float(np.median(sp['dts'])):.2f}s (slowest {max(sp['dts']):.1f}s; "
+            f"busy {(cpu - sp['cpu']) / looks:.2f}s of it): "
+            + ", ".join([f"{k} {v:.2f}s" for v, k in parts[:6] if v >= 0.005] + [f"rest {rest:.2f}s"])
+            + (f"; tracker {(n - sp['n']) / (now - sp['nt']):.0f} pictures/s" if tracking() else "")
+            + (f", its guess of where the rock would be was off by {float(np.median(errs)):.0f}px"
+               f" (median of {len(errs)} looks)" if errs else ""))
+        sp.update(dts=[], log=now, n=n, nt=now, cpu=cpu)
+        PROF.clear()
 
 
 def scan(bgr):
@@ -1256,14 +1284,15 @@ def grab(scr):
     if TRACK is None and T.get("tracker", True):
         TRACK = Tracker(scr)
         TRACK.start()
-    fr = TRACK.get() if tracking() else None
-    _prev["tr"] = fr and (fr[2], fr[3])  # scan: how far the picture had slid when this one was taken
-    if fr is None:
-        gray = scr.grab()
-    else:
-        scr.update_area()
-        fm.LAST_FRAME = fr[0]
-        gray = cv2.cvtColor(fr[0], cv2.COLOR_BGRA2GRAY)
+    with timed("picture"):
+        fr = TRACK.get() if tracking() else None
+        _prev["tr"] = fr and (fr[2], fr[3])  # scan: how far the picture had slid when this one was taken
+        if fr is None:
+            gray = scr.grab()
+        else:
+            scr.update_area()
+            fm.LAST_FRAME = fr[0]
+            gray = cv2.cvtColor(fr[0], cv2.COLOR_BGRA2GRAY)
     if time.time() - _prev.get("disc_t", 0) > 1.0:  # every action looks through here: once a second is enough
         _prev["disc_t"] = time.time()
         if disconnected(gray):
@@ -1318,6 +1347,7 @@ def check_brick(f, s):
     BRICK.update(dist=float(d[i] / s), dir=(vx / nv, vy / nv))
 
 
+@timed("danger")
 def check_danger(bgr):
     H0, W0 = bgr.shape[:2]
     s = 1000 / W0  # a quarter-ish resolution is plenty for a big floor
@@ -1627,6 +1657,7 @@ PROBLEMS_DIR = os.path.join(DATA_DIR, "problems")  # screenshots from around eac
 _snap = {"t": 0.0, "i": 0}
 
 
+@timed("snapshot")
 def snapshot(bgr, rocks, target, note):
     now = time.time()
     if now - _snap["t"] < 1.0:
@@ -1983,6 +2014,7 @@ def shell_misfit(bgr, target):
     return float(np.mean(np.abs(np.sqrt((x / a) ** 2 + (y / b) ** 2) - 1)))
 
 
+@timed("half-mined")
 def half_mined_far(bgr, r):
     """Ore hunt: is this yellow rock already half-mined (its shell broken open), with no wanted
     colour showing? Then don't go to it: it was usually one we left a moment ago, and walking
@@ -3046,6 +3078,7 @@ SHED = {"x": None, "y": None}  # where the seller's door spot is, relative to ho
 _SELLER = None
 
 
+@timed("stall")
 def find_shed(bgr, ignore_px=None):
     """The seller's stall seen from above: its big pink roof. The camera never turns sideways,
     so the stall always lies the same way, with its door at the LOWER end of the roof.
