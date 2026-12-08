@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **The emergency stop no longer crashes on the way out.** Moving the mouse into the top-left corner stops the macro. But the macro's last step, letting go of every held key, then ran with the mouse still in the corner. That raised the emergency stop again, so the macro crashed (exit code 1), and keys could stay held down in Roblox (a tester's run, 2026-12-08). Letting go now always works; the emergency stop still works everywhere else.
+
 - **Another false "the camera zoom changed" warning fixed.** After every ore close-up the macro forgot the character's measured size, even though the zoom was back where it was. Its first new reading was taken standing in the rock being mined, read about 3x too big, and started the new list. The warning (and phone message) went off at 04:49 on 2026-12-08 with the camera at its normal zoom. The size is now only measured again when the zoom really changes.
 
 - **Time spent zoomed in on an ore no longer counts as mining time.** A 10 s close-up made a normal rock look like a slow one. It set off "long_mine" problem screenshots, and made the macro back off and walk into a rock it was finishing, thinking it was swinging at the air (02:01 on 2026-12-08).

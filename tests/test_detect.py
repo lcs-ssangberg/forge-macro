@@ -408,4 +408,25 @@ for ore, want in (("fireatackkite", "fireatackkite"), ("invertite", "other"),
             kind, bands = td.closeup_kind(big, (big.shape[1] / 2, big.shape[0] / 2))
             assert kind == want, (folder, bands)
 print("violet ore kinds: ok")
+
+# letting go of held keys works even with the mouse in the fail-safe corner (it used to raise,
+# leave keys held and crash on the way out), and the fail-safe is back on afterwards
+pdi = td.fm.pydirectinput
+saved = pdi.position, pdi.keyUp, pdi.mouseUp, pdi.FAILSAFE
+sent = []
+try:
+    pdi.FAILSAFE = True
+    pdi.position = lambda *a: next(iter(pdi.FAILSAFE_POINTS))
+    pdi.keyUp = lambda k: (pdi.failSafeCheck(), sent.append(k))  # (like the real one: checks first)
+    pdi.mouseUp = lambda button="left": (pdi.failSafeCheck(), sent.append(button))
+    td.fm.HELD_KEYS.add("w")
+    td.fm.HELD_BUTTONS.add("left")
+    td.fm.release_all()
+    assert sent == ["w", "left"] and not td.fm.HELD_KEYS and not td.fm.HELD_BUTTONS, sent
+    assert pdi.FAILSAFE is True
+finally:
+    pdi.position, pdi.keyUp, pdi.mouseUp, pdi.FAILSAFE = saved
+    td.fm.HELD_KEYS.clear()
+    td.fm.HELD_BUTTONS.clear()
+print("letting go in the fail-safe corner: ok")
 print("all checks passed")
