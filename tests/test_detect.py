@@ -148,6 +148,26 @@ finally:
     td._prev.clear()
 print("stuck while backing off from the arena: swings")
 
+# --- walked into a wall over and over: reset the character, don't walk home (into it again)
+did = []
+names = ("problem", "release_all", "close_potion_prompt", "right_drag", "wait", "respawn_and_run_left",
+         "reequip_pickaxe", "walk_home")
+saved = {n: getattr(td, n) for n in names + ("STATS",)}
+for n in names:
+    setattr(td, n, (lambda name: lambda *a, **k: did.append(name))(n))
+td.STATS = type("Stats", (), {"count": lambda self, k: None, "t": {}})()
+try:
+    for respawn in (True, False):
+        did.clear()
+        td._prev.clear()
+        td.recover(None, "test", respawn=respawn)
+        assert ("respawn_and_run_left" in did) == respawn and ("walk_home" in did) != respawn, did
+finally:
+    for n, f in saved.items():
+        setattr(td, n, f)
+    td._prev.clear()
+print("lost against a wall: resets the character")
+
 # --- a rock the ore hunt is finishing goes unseen (its broken-open shell isn't seen as a rock):
 # keep swinging, and only call it gone after kept_gone_s. A normal rock: gone after gone_min_s
 did = []

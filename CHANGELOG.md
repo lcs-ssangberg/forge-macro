@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **No more minutes of walking into the same wall.** A tester's macro lost track of where it was (it thought home was 2075 px away, through a wall). With no rocks in view it kept walking home and pushed into that wall 81 times, about 10 minutes. Stepping around doesn't help when the way home really goes through the wall. Now, after 6 pushes in a row, it resets the character and runs from the spawn to the rock field, the same as the last-resort reset. To change the number, set `"wall_reset_tries"` in `config.json`. Not yet tried in the game.
+
 - **A rock kept for its Aidaite is really finished now.** Twice in one hour the macro decided to finish a rock and walked off a second later, leaving the rock standing with its ore. Two causes: what it saw and heard during the close-up zoom counted as the rock breaking, and a half-mined rock's broken-open shell often doesn't look like a rock to it. Now the zoom doesn't count, and a rock it's finishing keeps being hit until the pop-up shows its drops (or 15 s without seeing it: kept rocks take 4-14 s to break).
 
 - **For testing: `python forge_topdown.py --label-ores`.** An ore hunt that zooms in on every yellow rock at half health and then finishes it, and keeps each rock's pictures with the pop-up that names its ores. That builds a set of close-ups whose ores are known, to measure and improve the colour check. It spends more time per rock than the normal hunt.

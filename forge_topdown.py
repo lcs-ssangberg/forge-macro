@@ -4352,7 +4352,7 @@ def check_zoom(scr):
                 "the camera zoom changed (zoom back to the normal top-down view)")
 
 
-def recover(scr, why):
+def recover(scr, why, respawn=False):
     """The watchdog: no rock mined or sold for a long while, so something is off that the normal
     checks don't catch. Save what it looked like, then reset everything that can be reset: close a
     stray potion prompt, camera straight down, pickaxe out, forget skipped rocks, walk back to
@@ -4370,7 +4370,7 @@ def recover(scr, why):
     wait(0.5)
     MINED.clear()
     _prev.update(rocks=None, small=None, shift=(0.0, 0.0))
-    if n >= T.get("respawn_after_resets", 2):
+    if respawn or n >= T.get("respawn_after_resets", 2):
         # walking home hasn't helped (lost, or wedged somewhere): start again from the spawn
         respawn_and_run_left(scr)
     else:
@@ -4481,6 +4481,11 @@ def farm_loop(scr):
             stalled = sum(STATS.t.values()) - _prev.get("progress_at", 0)
             if stalled > 60 * T.get("watchdog_min", 10):
                 recover(scr, f"nothing mined or sold for {stalled / 60:.0f} minutes")
+            if _prev.get("detour_n", 0) >= T.get("wall_reset_tries", 6):
+                # still against the wall after 6 detours: we're lost (a tester's home had drifted
+                # 2075px, through a wall: 81 pushes in 10 min). Walking home would hit it again
+                _prev["detour_n"] = 0
+                recover(scr, "walked into a wall over and over (lost?)", respawn=True)
             if time.time() - _prev.get("zoom_check", 0) > 60 * T.get("camera_check_min", 5):
                 _prev["zoom_check"] = time.time()
                 check_zoom(scr)
