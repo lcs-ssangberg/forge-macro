@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **The debug screenshots show home.** Each picture in `td_frames` now has a magenta cross where the macro thinks home is, with how far away it is. When home is off screen, the cross sits at the screen's edge in its direction, marked "off screen". Once the stall has been seen, home is the middle of the rock field, about 980 px left of and 400 px below the stall's door. A cross somewhere odd shows that the macro has lost track of where it is.
+
 - **No more minutes of walking into the same wall.** A tester's macro lost track of where it was (it thought home was 2075 px away, through a wall). With no rocks in view it kept walking home and pushed into that wall 81 times, about 10 minutes. Stepping around doesn't help when the way home really goes through the wall. Now, after 6 pushes in a row, it resets the character and runs from the spawn to the rock field, the same as the last-resort reset. To change the number, set `"wall_reset_tries"` in `config.json`. Not yet tried in the game.
 
 - **A rock kept for its Aidaite is really finished now.** Twice in one hour the macro decided to finish a rock and walked off a second later, leaving the rock standing with its ore. Two causes: what it saw and heard during the close-up zoom counted as the rock breaking, and a half-mined rock's broken-open shell often doesn't look like a rock to it. Now the zoom doesn't count, and a rock it's finishing keeps being hit until the pop-up shows its drops (or 15 s without seeing it: kept rocks take 4-14 s to break).

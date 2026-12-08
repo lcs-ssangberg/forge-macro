@@ -1434,6 +1434,16 @@ def snapshot(bgr, rocks, target, note):
         cv2.circle(dbg, (int(r[0]), int(r[1])), int(rock_radius(r)), (0, 255, 0), 4)
     if target:
         cv2.circle(dbg, (int(target[0]), int(target[1])), int(rock_radius(target)) + 8, (0, 0, 255), 6)
+    # home in magenta; off screen, at the screen's edge in its direction
+    hp = home_point()
+    dx, dy = (hp[0] - WORLD["x"]) * ZOOM["z"], (hp[1] - WORLD["y"]) * ZOOM["z"]
+    h, w = dbg.shape[:2]
+    k = min([1.0] + [lim / abs(d) for d, lim in ((dx, (w - 120 - P[0]) if dx > 0 else P[0] - 120),
+                                                  (dy, (h - 120 - P[1]) if dy > 0 else P[1] - 120)) if d])
+    hx, hy = int(P[0] + dx * max(k, 0)), int(P[1] + dy * max(k, 0))
+    cv2.drawMarker(dbg, (hx, hy), (255, 0, 255), cv2.MARKER_CROSS, 90, 8)
+    cv2.putText(dbg, f"HOME {math.hypot(dx, dy):.0f}px" + ("" if k >= 1 else " (off screen)"),
+                (min(max(hx - 120, 20), w - 700), hy - 60), cv2.FONT_HERSHEY_SIMPLEX, 1.4, (255, 0, 255), 4)
     cv2.putText(dbg, f"{time.strftime('%H:%M:%S')} {note}", (40, 120), cv2.FONT_HERSHEY_SIMPLEX,
                 2, (0, 255, 255), 5)
     name = f"{_snap['i'] % 40:02d}"
