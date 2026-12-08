@@ -581,5 +581,6 @@ got = [live.get(2.0) for _ in range(5)]
 td.fm.roblox_in_front = front
 assert all(g is not None for g in got) and not live.dead, live.dead
 assert got[-1][1] > got[0][1] and got[0][0].shape[2] == 4
+assert live.danger_ok > 0  # it looked for the arena on its own pictures, without an error
 print(f"tracker: steps add up at any pace, close-ups lose nothing, {live.n} live pictures ok")
 print("all checks passed")

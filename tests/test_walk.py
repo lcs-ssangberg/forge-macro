@@ -135,4 +135,26 @@ tr.check_stop(time.time())
 assert "a" in td.fm.HELD_KEYS and td._prev["sent_keys"] == {"a"}
 td.fm.HELD_KEYS.clear()
 print("safety back-off keys: left alone")
+# wave 3: the tracker's safety between looks - it only ever lets go of keys
+def guarded(sent, held, keys_age=0.0, arena=None):
+    td.fm.HELD_KEYS.clear()
+    td.fm.HELD_KEYS.update(held)
+    td._prev.clear()
+    td._prev.update(sent_keys=set(sent), keys_t=time.time() - keys_age, screen_w=2880)
+    td.WORLD.update(x=0.0, y=0.0)
+    td.ZOOM["z"] = 1.0
+    td.DANGER.update(dist=float("inf"), dir=(0.0, 0.0))
+    if arena:
+        td.DANGER.update(dist=arena, dir=(-1.0, 0.0))  # the arena is to our left
+    td.Tracker(None).guard(None, time.time())
+    return set(td.fm.HELD_KEYS), td._prev["sent_keys"]
+
+
+keep = (td.T["arena_keep_px"] + td.T["arena_panic_px"]) / 2
+assert guarded({"a", "w"}, {"a", "w"}, arena=keep) == ({"w"}, {"w"})  # toward it: let go of A only
+assert guarded({"d"}, {"d"}, arena=keep) == ({"d"}, {"d"})  # away from it: left alone
+assert guarded({"d", "s"}, {"d", "s", "shift"}, keys_age=9) == ({"shift"} - {"shift"}, set())  # hung walk
+assert guarded(set(), {"a", "shift"}, keys_age=60, arena=keep) == ({"a", "shift"}, set())  # the reset run's own keys
+td.fm.HELD_KEYS.clear()
+print("tracker safety: lets go of keys toward the arena and of a hung walk's, leaves the rest")
 print("all walk checks passed")

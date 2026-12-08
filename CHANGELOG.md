@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **The boss-arena and brick-floor safety now checks about 5 times a second**, not once per look (2+ s on slow PCs, when a sprinting character covers ~700px). Between looks it lets go of any key heading toward the arena, the brick floor or out of the walk area; backing off still happens at the next look.
+- **Keys are let go if the walk stops deciding** for 8 s (it hung): no more running on with W held.
 - **Pressing T (the inventory) pauses the macro**, like F6. Before, it kept walking and swinging into the open window (the swings are clicks), and the window hid the ground it tracks your steps on. Close the inventory and press F6 to carry on. The macro's own T (opening the stash to sell) doesn't pause it.
 
 ## 2026-12-09 (main, new: please send logs - walking on slow PCs)

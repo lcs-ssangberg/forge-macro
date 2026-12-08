@@ -1185,6 +1185,7 @@ class Tracker(threading.Thread):
         self.dead = False
         self.n = 0  # pictures taken (for the speed line in the log)
         self.good_t = 0.0  # when the slide was last measured (not during a close-up or a blur)
+        self.danger_t = self.danger_ok = 0.0  # when it last looked for the boss arena / brick floor
         self.hist = collections.deque(maxlen=150)  # (time, cum x, cum y) of the last ~10 s
         self.stop = None  # see stop_at
 
@@ -1201,6 +1202,37 @@ class Tracker(threading.Thread):
         if old is None or self.good_t < t0:
             return None
         return math.hypot(self.cum[0] - old[1], self.cum[1] - old[2])
+
+    def guard(self, img, t):
+        """The safety rules between looks (a look takes 2+ s on slow PCs: a sprinting character
+        covers 700px in that time). Looks for the boss arena and the brick floor ~5 times a
+        second, and lets go of any key set_keys holds that now heads toward them (or out of the
+        walk box), and of keys the walk hasn't decided on for keys_stale_s (it hung). It only
+        ever lets go of keys: backing off stays the walk's job, at its next look."""
+        if img is not None and t - self.danger_t >= T.get("track_danger_s", 0.2):
+            self.danger_t = t
+            _danger(np.ascontiguousarray(img[..., :3]))
+            self.danger_ok = t
+        held = set(_prev.get("sent_keys") or ())
+        if not held:
+            return
+        drop = held - safe_keys(held)  # (safe_keys may also add keys: only what it drops counts)
+        stale = t - _prev.get("keys_t", t) > T.get("keys_stale_s", 8.0)
+        if stale:
+            drop = held
+        if not drop or not KEYS_LOCK.acquire(blocking=False):
+            return
+        try:
+            if set(_prev.get("sent_keys") or ()) == held:  # (unchanged meanwhile)
+                for k in drop:
+                    key_up(k)
+                _prev["sent_keys"] = held - drop
+                if stale:
+                    key_up("shift")
+                    log(f"[safety] keys {'+'.join(sorted(held))} held {t - _prev['keys_t']:.0f}s "
+                        "without the walk deciding again - letting go")
+        finally:
+            KEYS_LOCK.release()
 
     def check_stop(self, t):
         s = self.stop
@@ -1292,9 +1324,12 @@ class Tracker(threading.Thread):
                         self.cv.notify_all()
                     try:
                         self.check_stop(t)
-                    except Exception as ex:  # never let the stop take the tracking down with it
+                        self.guard(img, t)
+                    except Exception as ex:  # never let these take the tracking down with them
                         self.stop = None
-                        print(f"[walk] the tracker's stop failed ({ex!r})")
+                        if time.time() - getattr(self, "err_t", 0) > 60:
+                            self.err_t = time.time()
+                            print(f"[walk] the tracker's stop/safety failed ({ex!r})")
                 self.want.wait(max(0.005, period - (time.time() - t)))
         except Exception as ex:  # tracking falls back to the old way (measured in scan)
             self.dead = True
@@ -1353,7 +1388,8 @@ def grab(scr):
                     "(it never clicks Leave or Reconnect)", priority="urgent")
             raise Paused
     bgr = np.ascontiguousarray(fm.LAST_FRAME[..., :3])
-    check_danger(bgr)
+    if not tracking() or time.time() - TRACK.danger_ok > 1.0:
+        check_danger(bgr)  # (the tracker checks ~5 times a second between looks - unless it can't)
     return gray, bgr
 
 
@@ -1399,6 +1435,12 @@ def check_brick(f, s):
 
 @timed("danger")
 def check_danger(bgr):
+    _danger(bgr)
+
+
+def _danger(bgr):
+    """Looks for the boss arena and the previous area's brick floor; sets DANGER and BRICK.
+    With the tracker running it does this on its own pictures, ~5 times a second (Tracker.guard)."""
     H0, W0 = bgr.shape[:2]
     s = 1000 / W0  # a quarter-ish resolution is plenty for a big floor
     f = cv2.resize(bgr, (1000, int(round(H0 * s))), interpolation=cv2.INTER_AREA)
@@ -1568,6 +1610,7 @@ def set_keys(wanted):
         wanted = wall_check(wanted)
     with KEYS_LOCK:
         _prev["sent_keys"] = wanted
+        _prev["keys_t"] = time.time()
         for k in MOVE_KEYS:
             if k in wanted:
                 key_down(k)
@@ -4897,8 +4940,10 @@ def respawn_and_run_left(scr):
         # held directly, not through set_keys: right after a respawn the remembered position is
         # meaningless, so the walk-box and brick-floor rules would only get in the way here.
         # The boss arena is still watched: it's left of the rock field.
-        fm.key_down("shift")
-        fm.key_down("a")
+        with KEYS_LOCK:
+            _prev["sent_keys"] = set()  # (not set_keys' keys: the tracker's rules leave these alone)
+            fm.key_down("shift")
+            fm.key_down("a")
         while time.time() - start < T.get("respawn_run_max_s", 18.0):
             _, bgr = grab(scr)
             rocks = scan(bgr)
