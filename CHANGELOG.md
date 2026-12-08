@@ -7,9 +7,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
-- **Send logs straight to the macro maker.** A new *Send logs* button in the launcher (and `Send logs.bat`) makes the usual log zip and posts it to the macro maker's Discord channel, with your name and what went wrong. Nothing is sent unless you press it. If the zip is over Discord's 10 MB it's made smaller first; if sending fails, the zip is still on your Desktop to send by hand.
+Nothing yet.
 
 ## 2026-12-07 and 2026-12-08 (main)
+
+- **Send logs straight to the macro maker.** A new *Send logs* button in the launcher (and `Send logs.bat`) makes the usual log zip and posts it to the macro maker's Discord channel, with your name and what went wrong. Nothing is sent unless you press it. If the zip is over Discord's 10 MB it's made smaller first; if sending fails, the zip is still on your Desktop to send by hand.
 
 - **Ore hunt: Fireatackkite is no longer taken for Aidaite.** The close-up called all 6 Fireatackkite rocks of 2026-12-08 Aidaite, so with Fireatackkite turned off they were still finished. Fireatackkite's hat has far more of the redder violet beside the purple and almost no blue-violet; the close-up now needs both to call it Fireatackkite, so no Aidaite seen so far (13) is ever skipped. Setting: `hunt_fire_ratio` (0 turns it off).
 

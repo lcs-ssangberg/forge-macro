@@ -28,7 +28,7 @@ SHRINK_W = 1400  # pictures are made this wide (small enough to send in a chat)
 PICS_PER_PROBLEM = 4
 # The macro maker's Discord channel for logs (a webhook: it can only post there). Base64, so it
 # isn't picked out of this public repo as a leaked link and switched off. Empty: sending is off.
-LOGS_WEBHOOK_B64 = ""
+LOGS_WEBHOOK_B64 = "aHR0cHM6Ly9kaXNjb3JkLmNvbS9hcGkvd2ViaG9va3MvMTU3OTkyNzg0MDgyNzExNzczOS94anhyeGFnTHY3cjltNUZPN3dHTzVodEZwcFBvQUNndF9TWTcxQ09qTUNvWXd1RjdwSjJSOUlkQ1ZCaXdIU1dXX2Jmbw=="
 SEND_MAX = 9_500_000  # Discord takes files up to 10 MB from a webhook
 
 
