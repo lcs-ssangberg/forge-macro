@@ -217,6 +217,32 @@ finally:
     td._ore.pop("kept_px", None)
 print("a rock we're finishing isn't given up on when its shell goes unseen")
 
+# --- touching a whole rock that never breaks (not facing it): walk into it again before giving up
+steps = []
+saved = {n: getattr(td, n) for n in names + ("step_toward",)}
+saved_t = {k: td.T.get(k) for k in ("redo_min_s", "redo_every_s", "reface_every_s")}
+saved_max = td.CFG["mining"]["max_mine_s"]
+P = td.player_px(blank.shape)
+rock = (P[0] + 60, P[1], 4000, 0, False)  # touching (gap 0), whole the whole time
+td.press_into = lambda scr, t, px: (t, None, time.time())
+td.grab, td.scan, td.stash_full = (lambda scr: (None, blank)), (lambda bgr: [rock]), (lambda g: False)
+td.mouse_down, td.mouse_up, td.set_keys = (lambda b: None), (lambda b: None), (lambda k: None)
+td.log, td.snapshot, td.remember_mined = (lambda m: None), (lambda *a: None), (lambda *a, **k: None)
+td.wait, td.step_toward = (lambda s: time.sleep(0.02)), (lambda dx, dy, s: steps.append((dx > 0, s)))
+td.T.update(redo_min_s=0.3, redo_every_s=0.3, reface_every_s=0.05)
+td.CFG["mining"]["max_mine_s"] = 1.2
+td._prev["mine_times"] = [0.1] * 5  # (a run whose rocks break fast: redo after redo_min_s)
+try:
+    assert td._mine(None, rock) == "gave_up"
+    redo = [i for i in range(len(steps) - 1) if not steps[i][0] and steps[i + 1][0]]  # back, then in
+    assert len(redo) >= 2, steps
+finally:
+    for n, f in saved.items():
+        setattr(td, n, f)
+    td.T.update(saved_t)
+    td.CFG["mining"]["max_mine_s"] = saved_max
+print("swinging at a whole rock for too long: walks into it again")
+
 if not os.path.isdir(KO):
     sys.exit(f"no {KO} - the checks with pictures were skipped")
 

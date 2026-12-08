@@ -2581,6 +2581,10 @@ def _mine(scr, target):
     heard_at, heard_seen = None, start + 0.5  # a break sound waiting for the screen to confirm it
     facing = pressed_facing  # direction (0-7) of our last step = the way the character faces
     next_reface = 0.0
+    times = _prev.get("mine_times") or []
+    # still whole well past this run's usual time: we may be swinging past it (a whole rock, but
+    # not facing it - 45 s of air on 2026-12-08). Walking into a rock is what faces it
+    redo_at = start + max(T.get("redo_min_s", 15.0), 1.3 * (float(np.median(times[-30:])) if len(times) >= 5 else 12.0))
     zoom_seen = _prev.get("closeup_done")
     if swung:
         log(f"[mine] mining (swinging since {time.time() - swung:.1f}s ago, while walking in)")
@@ -2683,7 +2687,14 @@ def _mine(scr, target):
                     # direction (e.g. we slid past it), turn to face it. If it's in front, leave
                     # the character alone - adjusting while hitting makes it miss.
                     want = sector_toward(target[0] - P[0], target[1] - P[1])
-                    if facing is not None and min((want - facing) % 8, (facing - want) % 8) >= 2:
+                    if now >= redo_at and not kept:
+                        log(f"[mine] still whole after {now - start:.0f}s - not facing it? backing off "
+                            "and walking into it again")
+                        step_toward(-(target[0] - P[0]), -(target[1] - P[1]), T.get("redo_back_s", 0.3))
+                        step_toward(target[0] - P[0], target[1] - P[1], T.get("redo_in_s", 0.5))
+                        facing = want
+                        redo_at = now + T.get("redo_every_s", 10.0)
+                    elif facing is not None and min((want - facing) % 8, (facing - want) % 8) >= 2:
                         log("[mine] the rock isn't in front of us - turning to face it")
                         step_toward(target[0] - P[0], target[1] - P[1], T["nudge_s"])
                         facing = want

@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Swinging past a rock: it walks into it again.** The macro stood next to a whole rock without facing it and swung at the air for 45 s before giving up. Now, when a rock is still whole well past this run's usual mining time (1.3×, at least 15 s), it steps back and walks into the rock again, which is how it faces a rock normally. It does that every 10 s until the rock breaks or it gives up at 45 s. Not yet seen in the game.
+
 - **Ewalkerite by its white alone (optional).** With Roblox's *Detailed Textures* setting on (in the game's settings), the fossils show tan and brown instead of white. A large white blob in the close-up is then the Ewalkerite ghost, even when its horns can't be seen. Turn this on with `"hunt_ewalk_white_only": true` in `config.json` under `"topdown"`, and only with Detailed Textures on. With it off, white fossils would make the macro finish most yellow rocks. It found all 3 known Ewalkerite close-ups. Not yet tried on a real one in the game.
 
 - **The rock-spot map finds all the spots now.** It kept a spot only if a rock stood there 40% of the time it was in view. Spots the macro mines a lot are often empty, so it dropped about half of the real ones: 7 of 14 on one PC and 4 on a tester's. A spot with 3,699 sightings, 80% of them yellow rocks, was dropped. Now 5% is enough (the stall and pillar bases stay out), and two spots under 110 px apart count as one rock. The same data now gives 14 spots in two rows. A missing spot made the position fix snap rocks onto the wrong spot, which helped the macro get lost.
