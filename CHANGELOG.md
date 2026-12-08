@@ -11,6 +11,8 @@ Nothing yet.
 
 ## 2026-12-07 and 2026-12-08 (main)
 
+- **Walk log: when a walk gets 'blocked', the log now says how far the character actually moved** in those seconds and which keys were held, e.g. `blocked (gap 224px; we moved 0px in the last 2.1s, keys s)`. A tester's character stood still on almost every walk (2026-12-08); this tells a key that isn't reaching the game from a character that walks the wrong way. If yours mostly walks around without mining, press *Send logs* after a few minutes.
+
 - **Send logs straight to the macro maker.** A new *Send logs* button in the launcher (and `Send logs.bat`) makes the usual log zip and posts it to the macro maker's Discord channel, with your name and what went wrong. Nothing is sent unless you press it. If the zip is over Discord's 10 MB it's made smaller first; if sending fails, the zip is still on your Desktop to send by hand.
 
 - **Ore hunt: Fireatackkite is no longer taken for Aidaite.** The close-up called all 6 Fireatackkite rocks of 2026-12-08 Aidaite, so with Fireatackkite turned off they were still finished. Fireatackkite's hat has far more of the redder violet beside the purple and almost no blue-violet; the close-up now needs both to call it Fireatackkite, so no Aidaite seen so far (13) is ever skipped. Setting: `hunt_fire_ratio` (0 turns it off).

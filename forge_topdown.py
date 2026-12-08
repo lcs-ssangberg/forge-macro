@@ -2296,6 +2296,14 @@ def pity_rock_mined():
     log(f"[pity] {pity_text(p)} (next: {soon[0]} in {soon[1][1] - soon[1][0]} yellow rocks)")
 
 
+def screen_moved(slid, since):
+    """How far the screen slid (= how far we walked, in screen px) from time `since` on, from
+    (time, running total) pairs: tells a character that didn't move from one that moved the
+    wrong way when a walk stops getting closer."""
+    then = next((total for t, total in slid if t >= since), slid[-1][1] if slid else 0.0)
+    return (slid[-1][1] if slid else 0.0) - then
+
+
 # --------------------------------------------------------------------------- behaviours
 def approach(scr):
     """Walk (sprinting while far) to the nearest yellow Eclipse rock, or else the nearest grey
@@ -2309,6 +2317,7 @@ def approach(scr):
     going_round = None  # which way round a rock in the way we're going (logged once per rock)
     _prev.pop("avoid", None)
     best, last_better = float("inf"), time.time()
+    slid = []  # (time, total screen px slid so far) for the 'blocked' lines
     try:
         while True:
             if time.time() - start > T["approach_timeout_s"]:
@@ -2317,6 +2326,7 @@ def approach(scr):
             if stash_full(gray):
                 return "full", None
             rocks = scan(bgr)
+            slid.append((time.time(), (slid[-1][1] if slid else 0.0) + math.hypot(*_prev["shift"])))
             P = player_px(bgr.shape)
             if target is None:
                 # only rocks within the leash of home, so we don't wander off the rock field
@@ -2436,15 +2446,17 @@ def approach(scr):
                 return "arrived", target
             elif time.time() - last_better > T["stuck_s"]:
                 set_keys(set())
+                how = (f"gap {g:.0f}px; we moved {screen_moved(slid, last_better):.0f}px in the last "
+                       f"{time.time() - last_better:.1f}s, keys {'+'.join(sorted(SECTOR_KEYS[sector])) if sector is not None else 'none'}")
                 if sidesteps < 2:
                     # something (a pillar, a wall) is in the way: step sideways, then try again
                     sidesteps += 1
                     side = 1 if sidesteps == 1 else -1  # first one way, then the other
-                    log(f"[walk] blocked (gap {g:.0f}px) - stepping around ({sidesteps}/2)")
+                    log(f"[walk] blocked ({how}) - stepping around ({sidesteps}/2)")
                     step_toward(-dy * side, dx * side, T["sidestep_s"] * 1.5)
                     best, last_better = float("inf"), time.time()
                     continue
-                log(f"[walk] can't get to this rock (gap {g:.0f}px) - skipping it for a while")
+                log(f"[walk] can't get to this rock ({how}) - skipping it for a while")
                 remember_mined(target, T["skip_s"], hide_all=True)
                 return "stuck", None
             # optional sprint while far away (buffer zone between on and off, so Shift doesn't

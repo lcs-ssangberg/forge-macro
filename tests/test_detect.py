@@ -466,4 +466,10 @@ for drag_sign in (1, -1):
             levelled += abs(end) <= 3.5
 assert levelled >= 150, levelled
 print("camera lined up on the tiles after a reset: ok")
+# --- 'blocked' walk lines: how far we moved since the gap last shrank
+slid = [(10.0, 0.0), (10.5, 40.0), (11.0, 40.0), (12.0, 40.0)]
+assert td.screen_moved(slid, 10.6) == 0.0  # stood still after 10.5 s
+assert td.screen_moved(slid, 10.0) == 40.0
+assert td.screen_moved(slid, 99.0) == 0.0 and td.screen_moved([], 0.0) == 0.0
+print("blocked walks: screen moved: ok")
 print("all checks passed")
