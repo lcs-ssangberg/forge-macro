@@ -11,7 +11,7 @@ Nothing yet.
 
 ## 2026-12-07 and 2026-12-08 (main)
 
-- **Send logs also sends the rock-map records** of your last 3 runs: where the macro thought your character was and every correction of it. A tester's macro lost track of where he was by about 1,700 px (2026-12-08) and then walked off toward a 'home' past the stall; these records show how that happens.
+- **Send logs sends far less: about 1-2 MB instead of 7-8.** It takes the 2 newest logs (not 5), 3 problems (not 8), smaller pictures, and from the rock-map records of your last 2 runs only the position fixes: where the macro thought your character was and every correction of it. A tester's macro lost track of where he was by about 1,700 px (2026-12-08) and then walked off toward a 'home' past the stall; these records show how that happens.
 
 - **Walk log: when a walk gets 'blocked', the log now says how far the character actually moved** in those seconds and which keys were held, e.g. `blocked (gap 224px; we moved 0px in the last 2.1s, keys s)`. A tester's character stood still on almost every walk (2026-12-08); this tells a key that isn't reaching the game from a character that walks the wrong way. If yours mostly walks around without mining, press *Send logs* after a few minutes.
 

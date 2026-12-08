@@ -6,7 +6,8 @@
 
 The zip goes on your Desktop (or in this folder if there's no Desktop) and holds:
 - the newest logs, the newest problem screenshots and the newest debug frames;
-- the newest rock-map records (where the macro thought you were, and each correction of it);
+- from the newest rock-map records, only the position fixes (where the macro thought you were
+  and each correction of it);
 - config.json, sell_spots.json and runs.csv from this folder;
 - info.txt: your screen size, Windows display scaling, the Roblox window's size and
   which version of the macro files you have.
@@ -24,9 +25,10 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ForgeMacro")
-NEWEST = {"logs": 5, "problems": 8, "td_frames": 10, "rock_map": 3}  # how many of the newest to take
-SHRINK_W = 1400  # pictures are made this wide (small enough to send in a chat)
-PICS_PER_PROBLEM = 4
+NEWEST = {"logs": 2, "problems": 3, "td_frames": 6, "rock_map": 2}  # how many of the newest to take
+SHRINK_W = 1000  # pictures are made this wide (small enough to send in a chat)
+PICS_PER_PROBLEM = 3
+MAP_KINDS = {"kind", "fix", "bigfix", "mapfix"}  # rock-map lines kept: the header and the position fixes
 # The macro maker's Discord channel for logs (a webhook: it can only post there). Base64, so it
 # isn't picked out of this public repo as a leaked link and switched off. Empty: sending is off.
 LOGS_WEBHOOK_B64 = "aHR0cHM6Ly9kaXNjb3JkLmNvbS9hcGkvd2ViaG9va3MvMTU3OTkyNzg0MDgyNzExNzczOS94anhyeGFnTHY3cjltNUZPN3dHTzVodEZwcFBvQUNndF9TWTcxQ09qTUNvWXd1RjdwSjJSOUlkQ1ZCaXdIU1dXX2Jmbw=="
@@ -34,7 +36,12 @@ SEND_MAX = 9_500_000  # Discord takes files up to 10 MB from a webhook
 
 
 def add(z, path, arc):
-    """Add a file; pictures are shrunk first so the zip stays small."""
+    """Add a file; pictures are shrunk first and rock-map records cut to their position fixes,
+    so the zip stays small."""
+    if arc.startswith("rock_map") and path.endswith(".csv"):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            z.writestr(arc, "".join(l for l in f if l.split(",", 2)[1:2] and l.split(",", 2)[1] in MAP_KINDS))
+        return
     if path.lower().endswith((".jpg", ".png")):
         try:
             import cv2
@@ -183,7 +190,7 @@ def main():
         print("\nSending isn't set up in this version - send that zip file by hand.")
         return
     if os.path.getsize(out) > SEND_MAX:  # too big for Discord: fewer pictures
-        n, _ = make_zip(out, {"logs": 3, "problems": 3, "td_frames": 0, "rock_map": 1})
+        n, _ = make_zip(out, {"logs": 1, "problems": 2, "td_frames": 0, "rock_map": 1})
         print(f"(too big to send - made it smaller: {n} files)")
     if os.path.getsize(out) > SEND_MAX:
         print("\nStill too big for Discord (10 MB) - send that zip file by hand.")

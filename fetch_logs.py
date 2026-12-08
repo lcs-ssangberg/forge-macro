@@ -6,8 +6,11 @@
 Needs the reader bot's token in %LOCALAPPDATA%\\ForgeMacro\\discord_bot_token.txt (only on the
 maker's PC, never in this repo). Each upload is unpacked into
 %LOCALAPPDATA%\\ForgeMacro\\tester_logs\\<date>_<time>_<id>\\ with the message in note.txt."""
+import collections
+import glob
 import json
 import os
+import re
 import sys
 import urllib.request
 import zipfile
@@ -24,6 +27,34 @@ UA = {"User-Agent": "ForgeMacro (logs, 1.0)"}
 def get(url, token=None):
     headers = dict(UA, **({"Authorization": "Bot " + token} if token else {}))
     return urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=120).read()
+
+
+def summary(folder):
+    """A few lines about the newest log in an upload: what happened how often, the problems and
+    the refused big position fixes - enough to know where to look without reading it all."""
+    info = os.path.join(folder, "info.txt")
+    if os.path.isfile(info):
+        with open(info, encoding="utf-8", errors="replace") as f:
+            print("  " + " | ".join(l.strip() for l in f if l.startswith(("screen", "display", "Roblox"))))
+    logs = sorted(glob.glob(os.path.join(folder, "logs", "*.txt")))
+    if not logs:
+        return
+    with open(logs[-1], encoding="utf-8", errors="replace") as f:
+        ev = [l.rstrip() for l in f if re.match(r"\d\d:\d\d:\d\d ", l)]
+    if not ev:
+        return
+    print(f"  newest log {os.path.basename(logs[-1])}: {len(ev)} lines, {ev[0][:8]} to {ev[-1][:8]}")
+    kinds = collections.Counter(re.sub(r"[\d.,:()/-]+", "", e[9:])[:55].strip() for e in ev)
+    for k, n in kinds.most_common(8):
+        print(f"    {n:4d}x {k}")
+    for l in [l for l in ev if "[problem]" in l][-5:]:
+        print("    " + l.split(" (screenshots")[0][:110])
+    big = 0
+    for csv in glob.glob(os.path.join(folder, "rock_map", "*.csv")):
+        with open(csv, encoding="utf-8", errors="replace") as f:
+            big += sum(1 for l in f if ",bigfix," in l)
+    if big:
+        print(f"    {big} position fixes over 450px refused (rock_map bigfix lines)")
 
 
 def main():
@@ -61,7 +92,9 @@ def main():
             if path.endswith(".zip"):
                 with zipfile.ZipFile(path) as z:
                     z.extractall(folder)  # (extractall drops ".." and drive parts of names)
+                os.remove(path)  # unpacked: the zip itself isn't needed
         print(f"{folder}\n  {m['content'].splitlines()[0]}")
+        summary(folder)
     if msgs and not newest_n:
         with open(last_file, "w") as f:
             f.write(msgs[0]["id"])
