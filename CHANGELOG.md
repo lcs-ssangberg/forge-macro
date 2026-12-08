@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Ore hunt: a yellow rock that goes out of sight still gets its ore check.** When a yellow rock's shell broke open before the macro saw it break, the broken shell stopped looking like a rock. The macro called it "gone" after 6 seconds and walked off without looking at its ores, so an Aidaite or Ewalkerite there would have been missed. Now, once a yellow rock has been out of sight for 1 s, the macro treats that as half health and looks at its ores. It doesn't call the rock gone until it has decided, or until the pop-up shows the rock's drops.
+
 - **Swinging past a rock: it walks into it again.** The macro stood next to a whole rock without facing it and swung at the air for 45 s before giving up. Now, when a rock is still whole well past this run's usual mining time (1.3×, at least 15 s), it steps back and walks into the rock again, which is how it faces a rock normally. It does that every 10 s until the rock breaks or it gives up at 45 s. Not yet seen in the game.
 
 - **Ewalkerite by its white alone (optional).** With Roblox's *Detailed Textures* setting on (in the game's settings), the fossils show tan and brown instead of white. A large white blob in the close-up is then the Ewalkerite ghost, even when its horns can't be seen. Turn this on with `"hunt_ewalk_white_only": true` in `config.json` under `"topdown"`, and only with Detailed Textures on. With it off, white fossils would make the macro finish most yellow rocks. It found all 3 known Ewalkerite close-ups. Not yet tried on a real one in the game.

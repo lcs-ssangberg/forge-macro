@@ -2724,6 +2724,10 @@ def _mine(scr, target):
                 # the ore hunt keeps watching the rock's last spot: when its shell breaks open it
                 # can stop looking like a rock for a while, and without this the hunt never got
                 # to decide and the rock was mined all the way
+                if hunt and hunt.half_at is None and gone_since and                         now - gone_since >= T.get("hunt_unseen_half_s", 1.0):
+                    # out of sight before the hunt saw its shell break: the broken-open shell. Look
+                    # at its ores now (2026-12-08 01:01: called gone after 5.8 s, never checked)
+                    hunt.half_at, hunt.how = now, "it went out of sight - its shell broke open?"
                 if hunt:
                     ore_record(bgr, target, start, first_yellow)
                     hunt, res = hunt_check(hunt, bgr, target, now, scr)
@@ -2749,6 +2753,9 @@ def _mine(scr, target):
                     done = gone >= T["gone_checks"] and now - gone_since >= T.get("gone_min_s", 2.0)
                 if kept:
                     done = done and now - gone_since >= T.get("kept_gone_s", 15.0)  # (they broke 4-14 s after the decision)
+                if hunt and not pop["new"]:
+                    done = False  # a yellow rock the hunt hasn't decided on: not gone until it has
+                                  # (or its drops show in the pop-up: it really broke)
                 if done:
                     how = "heard it break and it's gone" if heard_at else "rock gone"
                     log(f"[mine] {how} after {time.time() - start:.1f}s")

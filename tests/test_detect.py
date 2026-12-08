@@ -213,7 +213,8 @@ try:
 finally:
     for n, f in saved.items():
         setattr(td, n, f)
-    td.T.update(saved_t)
+    for k, v in saved_t.items():  # (a setting that wasn't there is taken out again)
+        td.T.pop(k, None) if v is None else td.T.__setitem__(k, v)
     td._ore.pop("kept_px", None)
 print("a rock we're finishing isn't given up on when its shell goes unseen")
 
@@ -239,9 +240,31 @@ try:
 finally:
     for n, f in saved.items():
         setattr(td, n, f)
-    td.T.update(saved_t)
+    for k, v in saved_t.items():  # (a setting that wasn't there is taken out again)
+        td.T.pop(k, None) if v is None else td.T.__setitem__(k, v)
     td.CFG["mining"]["max_mine_s"] = saved_max
 print("swinging at a whole rock for too long: walks into it again")
+
+# --- ore hunt: a yellow rock goes out of sight before its shell was seen breaking - its ores are
+# still looked at (left half-mined here: nothing wanted on a blank screen), not 'rock gone'
+saved = {n: getattr(td, n) for n in names + ("remember_left",)}
+saved_t = {k: td.T.get(k) for k in ("mine", "gone_min_s", "gone_checks", "hunt_unseen_half_s", "hunt_look_s",
+                                     "hunt_settle_s")}
+td.press_into = lambda scr, t, px: (t, None, time.time())
+td.grab, td.scan, td.stash_full = (lambda scr: (None, blank)), (lambda bgr: []), (lambda g: False)
+td.mouse_down, td.mouse_up, td.set_keys = (lambda b: None), (lambda b: None), (lambda k: None)
+td.log, td.snapshot, td.remember_mined = (lambda m: None), (lambda *a: None), (lambda *a, **k: None)
+td.wait, td.remember_left = (lambda s: time.sleep(0.02)), (lambda r: None)
+td.T.update(mine="ore_hunt", gone_min_s=0.1, gone_checks=3, hunt_unseen_half_s=0.1, hunt_look_s=0.2,
+            hunt_settle_s=0.05)
+try:
+    assert td._mine(None, (1440, 900, 4000, 0, True)) == "half_left"
+finally:
+    for n, f in saved.items():
+        setattr(td, n, f)
+    for k, v in saved_t.items():  # (a setting that wasn't there is taken out again)
+        td.T.pop(k, None) if v is None else td.T.__setitem__(k, v)
+print("a yellow rock out of sight still gets its ore check")
 
 if not os.path.isdir(KO):
     sys.exit(f"no {KO} - the checks with pictures were skipped")
