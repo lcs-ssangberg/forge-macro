@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Ore hunt looks closer at more yellow rocks, so Aidaite and Ewalkerite aren't missed.** Every white blob on a half-mined yellow rock now gets a zoomed close-up, not only very bright ones; the close-ups are saved in `ghost_zoom`. That was about 1 in 5 yellow rocks on 2026-12-08, against 1 in 7 before. A little violet is enough for a close-up too: 10 px of anything from blue-violet to purple (before: 40 px of violet to purple), about 1 in 20 rocks. The close-up calls a rock Aidaite from 80 px (was 150). When it's unsure between Aidaite and Merfarukite, it now leans further toward Aidaite: Aidaite counts from a quarter of Merfarukite's colour (was 0.4). So a few more Merfarukite rocks get finished. Each zoom costs about 10 s. Turn the white zooms off with `"hunt_zoom_any_white": false`, and set the violet bar with `"hunt_violet_zoom_px"`.
+
 - **Rocks away from the map's spots are mined again.** The macro ignored a rock when it lay more than 100 px from every spot on its rock map. Every case that was checked (5, two of them yellow rocks) was a real rock: the spots sit 50–100 px off from the real rocks near the screen's edges. The map still corrects your position and remembers half-mined rocks, but it no longer makes the macro skip rocks. Set `"map_ignore_off_spot": true` in `config.json` for the old behaviour.
 - **New graphics advice in the README:** Roblox's graphics at the maximum, and in the game's own settings everything off except *Detailed Textures*. That makes the fossil ores tan instead of white, so Ewalkerite can be found by its white (see the ore hunt's `hunt_ewalk_white_only`).
 

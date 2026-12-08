@@ -1839,8 +1839,9 @@ def violet_kind(bands, min_px):
     name = max(bands, key=bands.get)
     # Aidaite's fox is half blue-violet too (2026-12-07, 7 pop-up-confirmed: its band 0.94-3.5x
     # Merfarukite's); Merfarukite (blue, red-edged) 0.18-0.61x. Plain 'most' called a fox Merfarukite.
-    # Unsure (0.4 and up) counts as Aidaite: the user would rather mine a Merfarukite than miss one.
-    if name == "merfarukite" and bands.get("aidaite", 0) >= T.get("hunt_aid_ratio", 0.4) * bands[name]:
+    # Unsure counts as Aidaite: the user would rather mine a Merfarukite than miss one. 0.25, not
+    # 0.4 (2026-12-08, asked to widen it): 4 of 30 Merfarukite close-ups so far sat at 0.30-0.34.
+    if name == "merfarukite" and bands.get("aidaite", 0) >= T.get("hunt_aid_ratio", 0.25) * bands[name]:
         name = "aidaite"
     return name if bands[name] >= min_px else None
 
@@ -1869,7 +1870,9 @@ def closeup_kind(crop, mid):
     disk = np.zeros((H, W), np.uint8)
     cv2.circle(disk, (int(cx), int(cy)), int(T.get("hunt_closeup_disk", 0.33) * W), 1, -1)
     bands = violet_bands(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV), disk.astype(bool))
-    return violet_kind(bands, T.get("hunt_closeup_violet_px", 150)), bands
+    # 80, not 150 (2026-12-08, asked to widen it): 4 close-ups with 80+ px of Aidaite + Fireatackkite
+    # violet between them were called "none"
+    return violet_kind(bands, T.get("hunt_closeup_violet_px", 80)), bands
 
 
 def _shell_inside(hsv, mid):
@@ -1925,8 +1928,10 @@ def ghost_look(hsv, mid):
         # (218, not 228, and pink beside it from 3 px: Ewalkerite is rare, a zoom only costs ~9 s and
         # the horn check on the close-up decides. The two seen were 237 and 247, 15:47's with 4 px
         # of pink by it; the common white ore is ~190-210)
-        g["suspect"] = bool(bright >= T.get("hunt_ghost_v", 218) or g["red"] >= T.get("hunt_ghost_red_px", 4)
-                            or g["pink"] >= T.get("hunt_ghost_pink_px", 3))
+        # (hunt_zoom_any_white: every white blob gets a close-up - the user would rather pay ~10 s
+        # a zoom than miss an Ewalkerite; 2026-12-08: ~1 in 5 yellow rocks showed white)
+        g["suspect"] = bool(T.get("hunt_zoom_any_white", True) or bright >= T.get("hunt_ghost_v", 218)
+                            or g["red"] >= T.get("hunt_ghost_red_px", 4) or g["pink"] >= T.get("hunt_ghost_pink_px", 3))
         key = (g["suspect"], bright + 3 * g["red"])
         if best is None or key > best[0]:
             best = (key, g)
@@ -2190,6 +2195,11 @@ class Hunt:
             if not self.zoomed and T.get("hunt_violet_zoom", True):
                 return "zoom"  # only some violet ores wanted: a close-up tells them apart
             return "keep" if violet_kind(self.bands, px) in wanted else "leave"  # (from afar)
+        # a little of any violet - blue-violet to purple, 112-170: a close-up is cheap next to a missed
+        # Aidaite (its fox can sit mostly behind the shell). 10 px: ~1 in 20 left rocks on 2026-12-08
+        if (not self.zoomed and T.get("hunt_violet_zoom", True)
+                and sum(self.bands.values()) >= T.get("hunt_violet_zoom_px", 10)):
+            return "zoom"
         return "leave"
 
 
