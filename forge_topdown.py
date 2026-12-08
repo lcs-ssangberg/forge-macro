@@ -750,9 +750,11 @@ def camera_closeup(small_bgr):
 def inside_rock(bgr):
     """True when we're standing INSIDE a rock (one spawned right where we stood): the camera then
     sits right on top of the character, and its black head fills the middle of the screen. Share
-    of a circle around the character (100 px on a 2000-wide screen) that's dark: 0.77-0.95 on the
-    9 frames of the first time (2026-12-06 15:16), at most 0.30 on 528 normal screenshots (the
-    pillar's dark base right next to us included)."""
+    of a circle around the character (100 px on a 2000-wide screen) that's dark (brightness under
+    55): 0.55-0.88 on the 9 frames of the first time (2026-12-06 15:16), at most 0.10 on normal
+    screens and on top of the big dark-grey boulders. (Under 75 was the line before: a boulder's top
+    is ~70, so a tester standing on one read as inside a rock - no rocks seen, no steps measured,
+    every walk 'blocked' after 0px, 2026-12-08.)"""
     H, W = bgr.shape[:2]
     R = max(4, int(T.get("inside_rock_r", 100) * W / 2000))
     px, py = int(T["player_xy"][0] * W), int(T["player_xy"][1] * H)
@@ -761,7 +763,7 @@ def inside_rock(bgr):
     v = bgr[py - R:py + R + 1, px - R:px + R + 1].max(axis=2)
     yy, xx = np.ogrid[-R:R + 1, -R:R + 1]
     disk = xx * xx + yy * yy <= R * R
-    return float((v[disk] < T.get("inside_rock_v", 75)).mean()) >= T.get("inside_rock_dark", 0.6)
+    return float((v[disk] < T.get("inside_rock_v", 55)).mean()) >= T.get("inside_rock_dark", 0.4)
 
 
 _MENU_X = {}

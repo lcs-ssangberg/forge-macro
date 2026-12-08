@@ -381,6 +381,8 @@ for f in normal:
 for f in stash:
     im = full(f)
     assert not td.inside_rock(im) or td.menu_open(im), f  # looks 'inside' only with the window seen
+for f in pics("screens", "on_boulder", "*.jpg"):  # standing ON a big dark-grey boulder (a tester, 2026-12-08)
+    assert not td.inside_rock(full(f)), f
 print("inside a rock / game window open: ok")
 
 # --- Ewalkerite on the zoomed close-ups: the two real ones, and nothing else
