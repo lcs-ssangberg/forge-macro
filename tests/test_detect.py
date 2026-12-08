@@ -68,6 +68,17 @@ assert verdict({**TONIGHT, "hunt_label": True}, 0, FIRE) == "zoom"   # --label-o
 assert verdict({"hunt_label": True}, 0, FIRE, True, "") == "keep"      # ... and finished
 td.T.pop("hunt_label")
 td.wanted_colour = real_wanted_colour
+# Ewalkerite from the normal height: a white blob with pink beside it is finished, no zoom; a
+# plain white blob is no reason to zoom (the 3 Ewalkerite on 2026-12-08: 3-6 px, 503 others 0)
+td.wanted_colour = lambda b, t: 0
+for pink, want in ((3, "keep"), (1, "keep"), (0, "leave")):
+    h = td.Hunt(0.0)
+    h.half_at, h.how, h.bands, h.colour = 0.0, "test", dict(LITTLE, aidaite=0, merfarukite=0), 0
+    h.ghost = {"px": 73, "bright": 243, "round": 0.65, "red": 1, "pink": pink, "suspect": True}
+    assert h.decide(None, (0, 0), 10.0) == want, (pink, want)
+    assert (want == "keep") == bool(getattr(h, "ewalk", False))
+td.wanted_colour = real_wanted_colour
+print("ewalkerite from the normal height (white + pink): ok")
 
 # 'already half-mined' but the ring is round and whole (03:17:53, 2026-12-08): back to mining
 saved_shape, saved_log = td.shell_shape, td.log

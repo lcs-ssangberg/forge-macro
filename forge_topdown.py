@@ -2201,7 +2201,14 @@ class Hunt:
             return "wait"
         if T.get("hunt_label"):  # --label-ores: a close-up of every rock, then finish it
             return "keep" if self.zoomed else "zoom"
-        if self.ghost and self.ghost["suspect"] and not self.zoomed:
+        # Ewalkerite: a white blob with any pink beside it, seen from the normal height. With
+        # Detailed Textures on, the 3 on 2026-12-08 had 3-6 px and the other 503 white blobs 0 px
+        # (the one at the close-up's edge on 2026-12-07 had 1). No zoom: they were left after it
+        if self.ghost and self.ghost.get("pink", 0) >= T.get("hunt_ewalk_pink_px", 1)                 and "ewalkerite" in hunt_wanted():
+            self.ewalk = True
+            return "keep"
+        # (a close-up of every white blob: off - 503 zooms that night, ~10 s each, none needed)
+        if self.ghost and self.ghost["suspect"] and not self.zoomed and T.get("hunt_zoom_white", False):
             return "zoom"  # a closer look first (hunt_check zooms in, saves it, zooms out)
         px, wanted = T.get("hunt_violet_px", 25), hunt_wanted()
         if self.colour >= px and {"aidaite", "fireatackkite", "other"} <= wanted:
@@ -2543,6 +2550,16 @@ def hunt_check(hunt, bgr, target, now, scr=None):
     elif hunt and hunt.looking and hunt.half_at is None:
         hunt.looking = False  # a false alarm: it's still whole - swing again
         mouse_down("left")
+    if verdict == "keep" and getattr(hunt, "ewalk", False):
+        g = hunt.ghost
+        log(f"[hunt] half health ({hunt.how}) - a white ore with pink beside it (white {g['px']}px, "
+            f"pink {g['pink']}px, red {g['red']}px) - Ewalkerite: finishing it")
+        if STATS:
+            STATS.count("hunt_kept")
+            STATS.count("ewalkerite")
+        _ore["tag"], _ore["kept_px"] = "_KEPT_ewalkerite", g["pink"]
+        mouse_down("left")
+        return None, None
     if verdict == "keep":
         seen = getattr(hunt, "colour_at", None)
         log(f"[hunt] half health ({hunt.how}) - violet/pink on it ({hunt.colour}px"

@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Ore hunt: Ewalkerite is spotted without zooming in, and plain white ores aren't zoomed on any more.** With *Detailed Textures* on, Ewalkerite is the only white ore with a touch of pink beside it: on 2026-12-08 the three real ones had 3-6 px of pink and the other 503 white blobs none. A yellow rock showing that is now simply finished. The close-up of every white blob (about 10 s each, 503 in one night) is gone; the close-up that tells Aidaite from Merfarukite stays.
+
 - **Ore hunt: Ewalkerite was being left.** Three white ghosts with pink horns were left half-mined on the morning of 2026-12-08. Two reasons: when the zoom couldn't be measured (more than half the close-ups), the camera stopped zooming early and the ore came out too small to check, so it now zooms the usual 10 steps anyway; and with *Ewalkerite by its white alone* turned on, the horn check didn't run at all, so an Ewalkerite with less white than the cutoff was left. Now both checks run.
 
 - **A reset no longer leaves the camera turned the wrong way.** After a reset the macro turns the camera until the spawn's brick tiles are level, then runs left to the rock field. It assumed every camera turns 6 px of mouse a degree. On a more sensitive camera a drag went too far, the macro took that for 'the wrong way' and turned further, so the run left went off in the wrong direction and the character got stuck on the tiles (a tester, 2026-12-08). It now learns from each drag how far and which way the camera turns, starts with a small drag, and if it still can't line up it puts the camera back as it was.
