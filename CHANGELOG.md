@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Time spent zoomed in on an ore no longer counts as mining time.** A 10 s close-up made a normal rock look like a slow one. It set off "long_mine" problem screenshots, and made the macro back off and walk into a rock it was finishing, thinking it was swinging at the air (02:01 on 2026-12-08).
+
 - **No more false "the camera zoom changed" warnings.** The zoom check compares the character's size against a reference taken at the start of the run. That reference came from a single reading, and one taken while standing in a rock read 54 px instead of about 20. After that, every check warned (and messaged the phone) that the zoom had changed, though it hadn't. The reference is now the middle of 3 readings, 5 minutes apart.
 
 - **Ore hunt: a whole yellow rock is no longer taken for a half-mined one.** Walking in over a rock's golden ring can make it look broken. The macro then thought the rock was already half-mined and left it at about 60% health, before its ores showed (03:17 on 2026-12-08, its shell round in every picture). The check that catches this for a rock that 'breaks' while being mined now covers this case too. When the ring looks round and whole twice more, the macro mines on.

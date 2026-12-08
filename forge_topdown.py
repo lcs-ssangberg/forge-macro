@@ -2051,6 +2051,7 @@ def ghost_closeup(scr, g, target=None):
         wait(T.get("hunt_zoom_settle_s", 0.8))  # the camera eases into its new zoom
 
     _prev["zooming"] = True  # (grab must not zoom back out while the close-up is being taken)
+    t_zoom = time.time()
     crop = None
     try:
         zoom_in(steps)
@@ -2096,6 +2097,8 @@ def ghost_closeup(scr, g, target=None):
         _prev["zooming"] = False
         pay_zoom_debt()
         _prev["closeup_done"] = time.time()  # (_mine: what it saw and heard while zoomed doesn't count)
+        # time spent zoomed in isn't mining time (long_mine, the walk-into-it-again timer)
+        _prev["closeup_s"] = _prev.get("closeup_s", 0.0) + time.time() - t_zoom
     _, after = grab(scr)
     back = zoom_ratio(before, after)
     if back is None or abs(back - 1) > T.get("hunt_zoom_back_tol", 0.08):
@@ -2603,7 +2606,7 @@ def _mine(scr, target):
     # still whole well past this run's usual time: we may be swinging past it (a whole rock, but
     # not facing it - 45 s of air on 2026-12-08). Walking into a rock is what faces it
     redo_at = start + max(T.get("redo_min_s", 15.0), 1.3 * (float(np.median(times[-30:])) if len(times) >= 5 else 12.0))
-    zoom_seen = _prev.get("closeup_done")
+    zoom_seen, zoom_s_seen = _prev.get("closeup_done"), _prev.get("closeup_s", 0.0)
     if swung:
         log(f"[mine] mining (swinging since {time.time() - swung:.1f}s ago, while walking in)")
     elif _prev.get("closeup"):
@@ -2622,6 +2625,10 @@ def _mine(scr, target):
                 # while zoomed in isn't it breaking (2026-12-07 18:05: 'heard it break and it shrank'
                 # 1 s after zooming back out, and a rock kept for its Aidaite was left standing)
                 zoom_seen = _prev.get("closeup_done")
+                # (the walk-into-it-again timer: 02:01 on 2026-12-08 backed off a rock it was finishing
+                # just because the 10 s zoom counted as mining time)
+                redo_at += _prev.get("closeup_s", 0.0) - zoom_s_seen
+                zoom_s_seen = _prev.get("closeup_s", 0.0)
                 gone, gone_since, shrunk, heard_at = 0, None, 0, None
                 if BREAK_LISTENER is not None:
                     heard_seen = BREAK_LISTENER.last_hit
@@ -4583,12 +4590,12 @@ def farm_loop(scr):
                     STATS.count("blocked")
                 # a blocked rock is already skipped; just pick the next one
             elif status == "arrived":
-                t0 = time.time()
+                t0, z0 = time.time(), _prev.get("closeup_s", 0.0)
                 pity_start_rock(target)
                 with STATS.timing("mining"):
                     result = mine(scr, target)
                 print(f"[macro] rock: {result}")
-                took = time.time() - t0
+                took = time.time() - t0 - (_prev.get("closeup_s", 0.0) - z0)  # (zoomed in: not mining)
                 times = _prev.setdefault("mine_times", [])
                 usual = float(np.median(times[-30:])) if len(times) >= 5 else 12.0
                 if took > max(T.get("long_mine_s", 20.0), 1.8 * usual):
