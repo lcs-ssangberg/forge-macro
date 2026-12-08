@@ -572,7 +572,8 @@ def map_load():
         log(f"[map] couldn't rebuild the rock-spot map: {ex}")
     MAPS["m"] = rock_map.load()
     if MAPS["m"]:
-        log(f"[map] rock-spot map loaded: {len(MAPS['m']['xy'])} spots "
+        log(f"[map] {'the starter map (this PC has fewer spots so far)' if MAPS['m'].get('starter') else 'rock-spot map'}"
+            f" loaded: {len(MAPS['m']['xy'])} spots "
             f"(built {MAPS['m'].get('built', '?')} from {MAPS['m'].get('looks', '?')} looks)")
 
 
@@ -1239,11 +1240,18 @@ def stall_box(name):
 
 
 def home_point():
-    """Where 'home' is (world px): the middle of the rock field once the stall is known (the
-    map never changes), else where F6 was pressed."""
+    """Where 'home' is (world px): the middle of the rock spots once the stall is known (the
+    middle of rock_box until the rock-spot map lines up), else where F6 was pressed."""
     b = stall_box("rock_box")
     if b is None:
         return 0.0, 0.0
+    m = MAPS["m"]
+    if m is not None and MAPS.get("turn") is not None:
+        # the middle of the spots' box (map units, from the stall's door) -> world px. rock_box's
+        # middle was 250px off it, and rock_box is in one PC's screen px
+        mid = (m["xy"].min(axis=0) + m["xy"].max(axis=0)) / 2
+        c = rock_map.rot(mid, MAPS["turn"])[0] * MAPS["scale"] / ZOOM["z"]
+        return SHED["x"] + c[0], SHED["y"] + c[1]
     return (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
 
 
@@ -4528,10 +4536,15 @@ def farm_loop(scr):
                     result = mine(scr, target)
                 print(f"[macro] rock: {result}")
                 took = time.time() - t0
-                if took > T.get("long_mine_s", 20.0):
-                    # rocks take ~12 s: this long often means it was hitting terrain (a pillar's
-                    # base) - keep the pictures from before, to see what it was
-                    problem("long_mine", scr, f"{result} after {took:.0f}s", phone=False)
+                times = _prev.setdefault("mine_times", [])
+                usual = float(np.median(times[-30:])) if len(times) >= 5 else 12.0
+                if took > max(T.get("long_mine_s", 20.0), 1.8 * usual):
+                    # much longer than this run's rocks take (~12 s here; 17-20 s with a tester's
+                    # pickaxe, which saved 6 false problems in 15 min) often means it was hitting
+                    # terrain (a pillar's base) - keep the pictures from before, to see what it was
+                    problem("long_mine", scr, f"{result} after {took:.0f}s (usually {usual:.0f}s)", phone=False)
+                if result == "mined":
+                    times.append(took)
                 _ore["force"] = []
                 if result == "mined" and target[4]:
                     cols = _ore.get("popup_colours")

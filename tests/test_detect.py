@@ -168,6 +168,23 @@ finally:
     td._prev.clear()
 print("lost against a wall: resets the character")
 
+# --- no map of its own yet: the shipped starter map, and home in the middle of its spots
+m = td.rock_map.load(os.path.join(os.path.dirname(__file__), "no_such_map.json"))
+assert m and m.get("starter") and len(m["xy"]) >= 12, m and len(m["xy"])
+saved = dict(td.MAPS), dict(td.SHED), dict(td.ZOOM)
+try:
+    td.MAPS.update(m=m, turn=90.0, scale=2.0)
+    td.SHED.update(x=100.0, y=50.0)
+    td.ZOOM["z"] = 1.0
+    mid = (m["xy"].min(axis=0) + m["xy"].max(axis=0)) / 2  # camera turned 90: (x, y) -> (-y, x)
+    hx, hy = td.home_point()
+    assert abs(hx - (100 - 2 * mid[1])) < 1 and abs(hy - (50 + 2 * mid[0])) < 1, (hx, hy, mid)
+finally:
+    for d, v in zip((td.MAPS, td.SHED, td.ZOOM), saved):
+        d.clear()
+        d.update(v)
+print("starter map: ok")
+
 # --- a rock the ore hunt is finishing goes unseen (its broken-open shell isn't seen as a rock):
 # keep swinging, and only call it gone after kept_gone_s. A normal rock: gone after gone_min_s
 did = []

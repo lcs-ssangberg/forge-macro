@@ -18,6 +18,9 @@ import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MAP_FILE = os.path.join(HERE, "rock_spots.json")
+# shipped: a map built on one PC (14 spots, 11682 looks). The field is the same for everyone and
+# map units are measured from the stall, so it fits any PC until that PC's own map is as good
+STARTER_FILE = os.path.join(HERE, "rock_spots_starter.json")
 
 
 def rot(v, deg):
@@ -82,7 +85,7 @@ def zoom_ratio(ruler, unit):
     return 1.0 if abs(r - 1.0) <= ZOOM_TOL else r
 
 
-def build(folder, out=MAP_FILE, min_area=1200, radius=45, min_seen=6, min_occ=0.4,
+def build(folder, out=MAP_FILE, min_area=1200, radius=45, min_seen=6, min_occ=0.05, merge=110,
           view=(800, 400), log=print):
     """Make rock_spots.json from the logged looks. Returns the map (dict) or None."""
     looks = read_looks(folder)
@@ -127,11 +130,12 @@ def build(folder, out=MAP_FILE, min_area=1200, radius=45, min_seen=6, min_occ=0.
         log("[map] no spots found")
         return None
     spots = np.array(spots)
-    # two peaks that settled on the same rock: keep the busier one
+    # two peaks on one rock (a big rock's middle wanders ~100px; spots are ~200px apart): keep
+    # the busier one
     order = np.argsort(-spots[:, 2])
     keep_i = []
     for i in order:
-        if all(np.hypot(*(spots[i, :2] - spots[j, :2])) >= radius for j in keep_i):
+        if all(np.hypot(*(spots[i, :2] - spots[j, :2])) >= merge for j in keep_i):
             keep_i.append(i)
     spots = spots[keep_i]
     # how often is a rock there when the spot is in view (and not right under us)?
@@ -145,6 +149,9 @@ def build(folder, out=MAP_FILE, min_area=1200, radius=45, min_seen=6, min_occ=0.
             dd = np.hypot(spots[:, None, 0] - big[None, :, 0], spots[:, None, 1] - big[None, :, 1]).min(axis=1)
             hits += iv & (dd < radius)
     occ = hits / np.maximum(inview, 1)
+    # (a spot the macro mines a lot is often empty: min_occ 0.4 dropped half the real spots, one
+    # seen 3699 times. Phantoms - the stall, a pillar's base - are filled under 5% of the time)
+    min_seen = max(min_seen, 0.003 * len(looks))
     keep = (spots[:, 2] >= min_seen) & (inview >= 5) & (occ >= min_occ)
     S = spots[keep]
     # where the map has looked, and how often (a coarse grid): only rocks in well-seen parts can
@@ -178,7 +185,16 @@ def build(folder, out=MAP_FILE, min_area=1200, radius=45, min_seen=6, min_occ=0.
     return m
 
 
-def load(path=MAP_FILE):
+def load(path=MAP_FILE, starter=STARTER_FILE):
+    """This PC's map, or the starter map while this PC's has fewer spots."""
+    own, start = read_map(path), read_map(starter)
+    if start is not None and (own is None or len(own["xy"]) < len(start["xy"])):
+        start["starter"] = True
+        return start
+    return own
+
+
+def read_map(path):
     try:
         with open(path, encoding="utf-8") as f:
             m = json.load(f)
