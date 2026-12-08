@@ -7,6 +7,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Another false "the camera zoom changed" warning fixed.** After every ore close-up the macro forgot the character's measured size, even though the zoom was back where it was. Its first new reading was taken standing in the rock being mined, read about 3x too big, and started the new list. The warning (and phone message) went off at 04:49 on 2026-12-08 with the camera at its normal zoom. The size is now only measured again when the zoom really changes.
+
 - **Time spent zoomed in on an ore no longer counts as mining time.** A 10 s close-up made a normal rock look like a slow one. It set off "long_mine" problem screenshots, and made the macro back off and walk into a rock it was finishing, thinking it was swinging at the air (02:01 on 2026-12-08).
 
 - **No more false "the camera zoom changed" warnings.** The zoom check compares the character's size against a reference taken at the start of the run. That reference came from a single reading, and one taken while standing in a rock read 54 px instead of about 20. After that, every check warned (and messaged the phone) that the zoom had changed, though it hadn't. The reference is now the middle of 3 readings, 5 minutes apart.

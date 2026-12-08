@@ -96,6 +96,13 @@ try:
     for _ in range(3):
         td.check_zoom(None)
     assert not fired
+    # zooming back to the same zoom after a close-up keeps the sizes; a real zoom change drops them
+    td.SELF_SIZES[:] = [20.0, 21.0]
+    td.set_zoom(1.0)
+    assert td.SELF_SIZES == [20.0, 21.0]
+    td.set_zoom(2.5)
+    assert td.SELF_SIZES == []
+    td.set_zoom(1.0)
 finally:
     td.SELF_SIZES[:], td.STATS, td.problem, td.log = saved_sizes, saved_stats, saved_problem, saved_log
     for k in ("ref_self", "self_reads", "zoom_off"):

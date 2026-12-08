@@ -380,7 +380,11 @@ def set_zoom(z, shape=None):
         for m in MINED:
             m[0] = px + (m[0] - px) * f
             m[1] = py + (m[1] - py) * f
-    SELF_SIZES.clear()  # the character's size changed: measure it again
+    if ZOOM["z"] != old:
+        # the character's size changed: measure it again. Not for the same zoom (after every
+        # close-up): the first new reading, inside the rock we mine, then had no check and the
+        # list read ~3x - 'zoom changed' at 04:49, 2026-12-08
+        SELF_SIZES.clear()
     _prev.update(rocks=None, small=None, shift=(0.0, 0.0), last_shift=(0.0, 0.0))
 
 
