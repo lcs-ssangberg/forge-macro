@@ -1283,6 +1283,7 @@ def set_keys(wanted):
     if wanted:
         _prev["last_move"] = time.time()
         wanted = wall_check(wanted)
+    _prev["sent_keys"] = wanted
     for k in MOVE_KEYS:
         if k in wanted:
             key_down(k)
@@ -2380,6 +2381,10 @@ def approach(scr):
                     yel = [r for r in near if r[4]]
                     near = yel or [r[:4] + (True,) + r[5:] for r in near
                                    if math.hypot(r[0] - target[0], r[1] - target[1]) < T.get("track_same_px", 80)]
+                elif not target[4]:
+                    # heading for a grey rock: a yellow one next to it isn't it (a half-mined yellow
+                    # taken as 'the target' ended 102 of a tester's 550 grey walks, 2026-12-08)
+                    near = [r for r in near if not r[4]]
                 if not near and target[4]:
                     # a yellow rock: there are few, so the nearest yellow one on screen is it
                     near = [r for r in rocks if r[4]]
@@ -2445,9 +2450,10 @@ def approach(scr):
                 wait_for_reset(target)
                 return "arrived", target
             elif time.time() - last_better > T["stuck_s"]:
-                set_keys(set())
                 how = (f"gap {g:.0f}px; we moved {screen_moved(slid, last_better):.0f}px in the last "
-                       f"{time.time() - last_better:.1f}s, keys {'+'.join(sorted(SECTOR_KEYS[sector])) if sector is not None else 'none'}")
+                       f"{time.time() - last_better:.1f}s, keys {'+'.join(sorted(SECTOR_KEYS[sector])) if sector is not None else 'none'}"
+                       f", sent {'+'.join(sorted(_prev.get('sent_keys') or ())) or 'none'}")
+                set_keys(set())
                 if sidesteps < 2:
                     # something (a pillar, a wall) is in the way: step sideways, then try again
                     sidesteps += 1

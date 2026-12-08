@@ -11,6 +11,10 @@ Nothing yet.
 
 ## 2026-12-07 and 2026-12-08 (main)
 
+- **Grey rocks are reached again.** On the way to a grey rock, a half-mined yellow rock next to it was taken for the target, judged 'already half-mined' and the walk given up: 102 of a tester's 550 grey-rock walks (2026-12-08). A walk to a grey rock now only follows grey rocks (a fresh yellow one coming into view still wins).
+
+- **Walk log: a 'blocked' line also says which keys actually went to the game** after the safety checks (`sent d`, or `sent none` if a safety check held them back).
+
 - **Losing track of where you are is fixed sooner.** When the macro's idea of where your character is drifts more than 450 px, it only believed the stall again once 4 sightings in 20 s agreed; a tester drifted 1,700 px and was never fixed, so the macro walked toward a 'home' past the stall. Now 3 agreeing sightings within a minute re-sync it.
 
 - **The boss-arena keep-away now allows for your screen size.** Its distances were in pixels of a 2880-wide screen, so on a bigger screen (4K) the character got about 25% closer to the boss than intended. The same goes for the brick-floor turn-back.
