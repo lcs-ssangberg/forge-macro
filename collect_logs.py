@@ -6,6 +6,7 @@
 
 The zip goes on your Desktop (or in this folder if there's no Desktop) and holds:
 - the newest logs, the newest problem screenshots and the newest debug frames;
+- the newest rock-map records (where the macro thought you were, and each correction of it);
 - config.json, sell_spots.json and runs.csv from this folder;
 - info.txt: your screen size, Windows display scaling, the Roblox window's size and
   which version of the macro files you have.
@@ -23,7 +24,7 @@ import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ForgeMacro")
-NEWEST = {"logs": 5, "problems": 8, "td_frames": 10}  # how many of the newest to take
+NEWEST = {"logs": 5, "problems": 8, "td_frames": 10, "rock_map": 3}  # how many of the newest to take
 SHRINK_W = 1400  # pictures are made this wide (small enough to send in a chat)
 PICS_PER_PROBLEM = 4
 # The macro maker's Discord channel for logs (a webhook: it can only post there). Base64, so it
@@ -182,7 +183,7 @@ def main():
         print("\nSending isn't set up in this version - send that zip file by hand.")
         return
     if os.path.getsize(out) > SEND_MAX:  # too big for Discord: fewer pictures
-        n, _ = make_zip(out, {"logs": 3, "problems": 3, "td_frames": 0})
+        n, _ = make_zip(out, {"logs": 3, "problems": 3, "td_frames": 0, "rock_map": 1})
         print(f"(too big to send - made it smaller: {n} files)")
     if os.path.getsize(out) > SEND_MAX:
         print("\nStill too big for Discord (10 MB) - send that zip file by hand.")

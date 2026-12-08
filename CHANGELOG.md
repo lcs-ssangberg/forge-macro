@@ -11,6 +11,8 @@ Nothing yet.
 
 ## 2026-12-07 and 2026-12-08 (main)
 
+- **Send logs also sends the rock-map records** of your last 3 runs: where the macro thought your character was and every correction of it. A tester's macro lost track of where he was by about 1,700 px (2026-12-08) and then walked off toward a 'home' past the stall; these records show how that happens.
+
 - **Walk log: when a walk gets 'blocked', the log now says how far the character actually moved** in those seconds and which keys were held, e.g. `blocked (gap 224px; we moved 0px in the last 2.1s, keys s)`. A tester's character stood still on almost every walk (2026-12-08); this tells a key that isn't reaching the game from a character that walks the wrong way. If yours mostly walks around without mining, press *Send logs* after a few minutes.
 
 - **Send logs straight to the macro maker.** A new *Send logs* button in the launcher (and `Send logs.bat`) makes the usual log zip and posts it to the macro maker's Discord channel, with your name and what went wrong. Nothing is sent unless you press it. If the zip is over Discord's 10 MB it's made smaller first; if sending fails, the zip is still on your Desktop to send by hand.
