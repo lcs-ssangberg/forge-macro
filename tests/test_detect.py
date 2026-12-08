@@ -80,6 +80,27 @@ try:
 finally:
     td.shell_shape, td.log = saved_shape, saved_log
 print("'already half-mined' false alarm: ok")
+
+# the zoom check's reference: the middle of 3 readings, so one odd one (54px for ~20) can't set it
+saved_sizes, saved_stats, saved_problem = list(td.SELF_SIZES), td.STATS, td.problem
+td.STATS = type("S", (), {"n": {"yellow": 3, "grey": 0}})()
+fired = []
+td.problem, td.log = (lambda *a, **k: fired.append(a)), (lambda m: None)
+try:
+    for k in ("ref_self", "self_reads", "zoom_off"):
+        td._prev.pop(k, None)
+    for size in (54.0, 20.0, 21.0):
+        td.SELF_SIZES[:] = [size]
+        td.check_zoom(None)
+    assert td._prev["ref_self"] == 21.0, td._prev
+    for _ in range(3):
+        td.check_zoom(None)
+    assert not fired
+finally:
+    td.SELF_SIZES[:], td.STATS, td.problem, td.log = saved_sizes, saved_stats, saved_problem, saved_log
+    for k in ("ref_self", "self_reads", "zoom_off"):
+        td._prev.pop(k, None)
+print("zoom check reference: ok")
 td.T.update(ALL)
 print("ore hunt choices: ok")
 

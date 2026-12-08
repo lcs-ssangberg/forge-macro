@@ -2159,7 +2159,7 @@ class Hunt:
             if sh and sh[1] > 0.9 and (b is None or sh[0] < T.get("hunt_whole_grow", 1.1) * b):
                 self.round_again += 1
                 if self.round_again >= 2:
-                    log(f"[hunt] false alarm: the ring is round and whole again - mining on")
+                    log(f"[hunt] false alarm ({self.how}): the ring is round and whole again - mining on")
                     if not self.base:
                         self.base.append(sh[0])  # its normal size: the real break is told by size now
                     self.half_at, self.hits, self.colour, self.round_again = None, 0, 0, 0
@@ -4402,9 +4402,15 @@ def check_zoom(scr):
         return
     size = float(np.median(SELF_SIZES))
     if _prev.get("ref_self") is None:
-        if (STATS.n["yellow"] + STATS.n["grey"]) >= 3:  # settled in: take the reference now
-            _prev["ref_self"] = size
-            log(f"[camera] character size {size:.0f}px - checking the zoom against this from now on")
+        if (STATS.n["yellow"] + STATS.n["grey"]) >= 3:  # settled in
+            # the middle of 3 readings, not 1: one taken while standing in a rock read 54px instead
+            # of ~20 (03:25, 2026-12-08) and every check after it 'saw the zoom change'
+            reads = _prev.setdefault("self_reads", [])
+            reads.append(size)
+            if len(reads) >= 3:
+                _prev["ref_self"] = float(np.median(reads))
+                log(f"[camera] character size {_prev['ref_self']:.0f}px (of {', '.join(f'{r:.0f}' for r in reads)})"
+                    " - checking the zoom against this from now on")
         return
     ratio = size / _prev["ref_self"]
     tol = T.get("zoom_check_tol", 0.3)
