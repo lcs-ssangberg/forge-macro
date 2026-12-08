@@ -1544,6 +1544,18 @@ def inside_bounds(wx, wy):
     return -left < wx < right and -up < wy < down
 
 
+def inventory_pause():
+    """You opened the game's inventory (T) while the macro runs: pause, as with F6. Left running,
+    it walked and swung (= clicked) into the open window, and the window hid the ground the
+    tracker measures our steps on (a tester, 2026-12-08). The macro's own T (opening the stash
+    to sell) doesn't count."""
+    key = CFG["hotkeys"].get("inventory", "t")
+    if Ctl.running and time.time() - fm.SENT_AT.get(key, 0.0) > 1.0:
+        fm.toggle()
+        print(f"[macro] you opened the inventory ({key.upper()}) - paused; "
+              f"close it and press {CFG['hotkeys']['toggle'].upper()} to carry on")
+
+
 # --------------------------------------------------------------------------- movement
 MOVE_KEYS = ("w", "a", "s", "d")
 KEYS_LOCK = threading.Lock()  # set_keys vs the tracker letting go of keys (Tracker.check_stop)
@@ -5209,6 +5221,7 @@ def main():
     start_log()
     map_load()
     fm.bind_key(CFG["hotkeys"]["toggle"], fm.toggle)
+    fm.bind_key(CFG["hotkeys"].get("inventory", "t"), inventory_pause)
     print("[macro] TOP-DOWN mode: camera zoomed out looking straight down, shift lock OFF.")
     print(f"[macro] press {CFG['hotkeys']['toggle'].upper()} to start/pause, "
           f"{CFG['hotkeys']['quit'].upper()} to quit")

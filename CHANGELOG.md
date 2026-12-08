@@ -5,6 +5,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
+## Coming next (dev, being tested)
+
+- **Pressing T (the inventory) pauses the macro**, like F6. Before, it kept walking and swinging into the open window (the swings are clicks), and the window hid the ground it tracks your steps on. Close the inventory and press F6 to carry on. The macro's own T (opening the stash to sell) doesn't pause it.
+
 ## 2026-12-09 (main, new: please send logs - walking on slow PCs)
 
 - **Walking to rocks should work much better on slow PCs** (checked with a pretend character, not yet in the game). On some testers' PCs one look at the screen takes 2-2.4 s. The walk used to decide from a picture that was a whole look old: it called almost every walk 'blocked' (the picture it judged by was taken just as the keys went down) and ran 400-500px past rocks. Now it works out where the rock is *now* from the tracker, and the tracker lets go of the keys the moment we reach the rock, even in the middle of a look. Near a rock it holds the keys instead of tapping them. (Mining itself - turning to face the rock, pressing into it - still goes one look at a time.) To go back to the old walk: in config.json, add `"tracker": false,` on a new line right after `"topdown": {`.

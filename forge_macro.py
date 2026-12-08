@@ -88,10 +88,12 @@ def wait(seconds):
 
 # --------------------------------------------------------------------------- input
 HELD_KEYS, HELD_BUTTONS = set(), set()
+SENT_AT = {}  # key -> when the macro itself last pressed it (so its own presses aren't taken for yours)
 
 
 def key_down(k):
     if k not in HELD_KEYS:
+        SENT_AT[k] = time.time()
         pydirectinput.keyDown(k)
         HELD_KEYS.add(k)
 
@@ -103,6 +105,7 @@ def key_up(k):
 
 
 def press(k):
+    SENT_AT[k] = time.time()
     pydirectinput.press(k)
 
 
