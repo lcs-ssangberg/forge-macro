@@ -1972,7 +1972,8 @@ def ewalkerite_seen(crop):
         white_px = int(sum(a for a in st[1:, cv2.CC_STAT_AREA] if a >= 300))
         if white_px >= T.get("hunt_ewalk_white_px", 1500):
             return {"pink": 0, "red": 0, "blue": 0, "white": white_px}
-        return None
+        # not instead of the horns: one at 07:38 on 2026-12-08 had 949 px of white and 128 px of
+        # horns, and was left
     # 500, not 1500: one at 2026-12-07 15:47 sat at the close-up's edge and its red glasses split the
     # white body - the biggest piece was 762 px, so it was left. 500 px: no other of 400 close-ups
     keep = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= T.get("hunt_horn_white_px", 500)]
@@ -2065,6 +2066,13 @@ def ghost_closeup(scr, g, target=None):
         while z is not None and z < T.get("hunt_zoom_target", 2.3) and \
                 _prev.get("zoom_debt", 0) < T.get("hunt_zoom_max_steps", 20):
             zoom_in(1)  # (3 at a time went from 2.3x at 7 steps to past 4x at 10: unmeasurable)
+            _, bgr = grab(scr)
+            z = zoom_ratio(before, bgr)
+        if z is None and _prev.get("zoom_debt", 0) < T.get("hunt_zoom_blind_steps", 10):
+            # the zoom couldn't be measured (395 of 635 close-ups on 2026-12-08, from 6 steps on):
+            # it stopped at 6-9 steps, the ore half size, and two Ewalkerite were left. 10 steps
+            # was 2.3-2.5x every time it could be measured - far from first person
+            zoom_in(T.get("hunt_zoom_blind_steps", 10) - _prev.get("zoom_debt", 0))
             _, bgr = grab(scr)
             z = zoom_ratio(before, bgr)
         log(f"[hunt] zoomed in {_prev.get('zoom_debt', 0)} steps = {z}x")
