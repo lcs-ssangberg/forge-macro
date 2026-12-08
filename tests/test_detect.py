@@ -68,6 +68,18 @@ assert verdict({**TONIGHT, "hunt_label": True}, 0, FIRE) == "zoom"   # --label-o
 assert verdict({"hunt_label": True}, 0, FIRE, True, "") == "keep"      # ... and finished
 td.T.pop("hunt_label")
 td.wanted_colour = real_wanted_colour
+
+# 'already half-mined' but the ring is round and whole (03:17:53, 2026-12-08): back to mining
+saved_shape, saved_log = td.shell_shape, td.log
+td.shell_shape, td.log = (lambda b, t: (30.0, 0.95)), (lambda m: None)
+try:
+    h = td.Hunt(0.0)
+    h.half_at, h.how = 2.0, "it was already half-mined when we got there"
+    assert h.decide(None, (0, 0), 2.1) == "wait" and h.half_at is not None
+    assert h.decide(None, (0, 0), 2.2) == "wait" and h.half_at is None and h.base == [30.0]
+finally:
+    td.shell_shape, td.log = saved_shape, saved_log
+print("'already half-mined' false alarm: ok")
 td.T.update(ALL)
 print("ore hunt choices: ok")
 

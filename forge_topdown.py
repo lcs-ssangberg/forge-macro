@@ -2149,17 +2149,21 @@ class Hunt:
             elif el > T.get("hunt_half_max_s", 8.0):
                 self.half_at, self.how = now, f"{el:.1f}s of mining (didn't see the shell break)"
             return "wait"
-        if self.base and self.how.startswith("its shell broke"):
+        if (self.base and self.how.startswith("its shell broke")) or self.how.startswith("it was already half"):
             # a false alarm? (our shirt touching the ring can make one look broken: 23:36:51 was
-            # left at full health.) The same round ring at its normal size twice more = still whole
+            # left at full health.) The same round ring at its normal size twice more = still whole.
+            # 'Already half-mined' too: 03:17:53 on 2026-12-08 walked in over the ring, called it
+            # half-mined and left it at ~60% health, its shell round in every picture
             sh = shell_shape(bgr, target)
-            b = float(np.median(self.base))
-            if sh and sh[1] > 0.9 and sh[0] < T.get("hunt_whole_grow", 1.1) * b:
+            b = float(np.median(self.base)) if self.base else None
+            if sh and sh[1] > 0.9 and (b is None or sh[0] < T.get("hunt_whole_grow", 1.1) * b):
                 self.round_again += 1
                 if self.round_again >= 2:
                     log(f"[hunt] false alarm: the ring is round and whole again - mining on")
+                    if not self.base:
+                        self.base.append(sh[0])  # its normal size: the real break is told by size now
                     self.half_at, self.hits, self.colour, self.round_again = None, 0, 0, 0
-                    self.colour_at = None
+                    self.colour_at, self.jagged, self.ghost = None, 0, None
                     return "wait"
             else:
                 self.round_again = 0
