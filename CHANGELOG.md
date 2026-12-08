@@ -7,7 +7,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
-- **The emergency stop no longer crashes on the way out.** Moving the mouse into the top-left corner stops the macro. But the macro's last step, letting go of every held key, then ran with the mouse still in the corner. That raised the emergency stop again, so the macro crashed (exit code 1), and keys could stay held down in Roblox (a tester's run, 2026-12-08). Letting go now always works; the emergency stop still works everywhere else.
+- **No more corner emergency stop.** Moving the mouse into the top-left corner used to stop the macro. It went off by accident (a tester's run, 2026-12-08), and then crashed on the way out with keys possibly still held down in Roblox. It's gone: F8 quits.
 
 - **Another false "the camera zoom changed" warning fixed.** After every ore close-up the macro forgot the character's measured size, even though the zoom was back where it was. Its first new reading was taken standing in the rock being mined, read about 3x too big, and started the new list. The warning (and phone message) went off at 04:49 on 2026-12-08 with the camera at its normal zoom. The size is now only measured again when the zoom really changes.
 

@@ -4645,12 +4645,6 @@ def farm_loop(scr):
                         sell_or_reset(scr)
         except Paused:
             pass
-        except fm.pydirectinput.FailSafeException:
-            print("[macro] emergency stop (mouse in the top-left corner) - quitting")
-            notify("Forge macro: stopped", "Emergency stop: the mouse went to the top-left corner "
-                   "(you, or a Windows security prompt). The macro has quit.", "urgent")
-            _prev["stop_told"] = True
-            Ctl.quit = True
         except Exception as ex:
             # one odd error mustn't end the night (a KeyError once did, at 00:00); 3 in 5 minutes = really broken
             import traceback

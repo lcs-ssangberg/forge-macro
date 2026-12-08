@@ -37,7 +37,6 @@ The launcher window also has:
 |---|---|
 | **F6** | Start or pause (you get 2 s to click into Roblox) |
 | **F8** | Quit |
-| Mouse into the **top-left corner** | Emergency stop |
 
 ## Game setup
 

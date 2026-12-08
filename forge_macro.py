@@ -24,7 +24,7 @@ except Exception:
     pass
 
 pydirectinput.PAUSE = 0.0
-pydirectinput.FAILSAFE = True  # slam the mouse into the top-left corner to abort
+pydirectinput.FAILSAFE = False  # no corner emergency stop (it went off by accident); F8 quits
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(HERE, "config.json"), encoding="utf-8") as f:
@@ -117,17 +117,10 @@ def mouse_up(b="left"):
 
 
 def release_all():
-    # letting go is always safe, so the corner fail-safe mustn't stop it: after an emergency stop
-    # the mouse was still in the corner, letting go raised again, keys stayed held and it crashed
-    # on the way out (a tester's run, 2026-12-08)
-    failsafe, pydirectinput.FAILSAFE = pydirectinput.FAILSAFE, False
-    try:
-        for k in list(HELD_KEYS):
-            key_up(k)
-        for b in list(HELD_BUTTONS):
-            mouse_up(b)
-    finally:
-        pydirectinput.FAILSAFE = failsafe
+    for k in list(HELD_KEYS):
+        key_up(k)
+    for b in list(HELD_BUTTONS):
+        mouse_up(b)
 
 
 # --------------------------------------------------------------------------- vision
