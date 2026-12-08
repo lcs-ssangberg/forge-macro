@@ -5,7 +5,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
-## Coming next (dev, being tested)
+## 2026-12-08 evening (main, new: please send logs if walking or tracking acts up)
 
 - **Where you are is now tracked about 15 times a second, however slow your PC is.** A helper keeps taking pictures in the background and adds up how far the ground has slid. Before, the macro measured its steps only between its own looks, and on some testers' PCs one look takes 0.5-2 s: steps got lost, the position drifted, and walks were called 'blocked, moved 0px' while the character was moving. Close-ups and 'inside a rock' moments no longer throw away the step count either.
 
