@@ -4,6 +4,7 @@ Most of them use real pictures from %LOCALAPPDATA%\\ForgeMacro\\known_ores (each
 samples, never deleted by the macro; not in the repo). Without that folder only the checks that
 need no pictures run."""
 import glob
+import math
 import os
 import sys
 import time
@@ -384,6 +385,18 @@ for f in stash:
 for f in pics("screens", "on_boulder", "*.jpg"):  # standing ON a big dark-grey boulder (a tester, 2026-12-08)
     assert not td.inside_rock(full(f)), f
 print("inside a rock / game window open: ok")
+
+# --- the game's orange waypoint marker ('64m') is not a rock, wherever on screen it sits
+marker = pics("screens", "waypoint_marker", "*.jpg")
+assert marker
+for f in marker:
+    im = cv2.imread(f)
+    glow = cv2.inRange(cv2.cvtColor(im, cv2.COLOR_BGR2HSV), (12, 150, 150), (16, 215, 255))
+    n, _, st, cen = cv2.connectedComponentsWithStats(glow)
+    i = 1 + int(np.argmax(st[1:, 4]))
+    near = [r for r in td.find_rocks(im) if math.hypot(r[0] - cen[i][0], r[1] - cen[i][1]) < 0.05 * im.shape[1]]
+    assert not near, (f, near)
+print(f"waypoint marker: not a rock in {len(marker)} pictures")
 
 # --- Ewalkerite on the zoomed close-ups: the two real ones, and nothing else
 white_only = td.T.pop("hunt_ewalk_white_only", None)  # (the horn rule; white-only is checked below)

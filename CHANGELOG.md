@@ -11,6 +11,8 @@ Nothing yet.
 
 ## 2026-12-07 and 2026-12-08 (main)
 
+- **The orange waypoint marker ('64m') is no longer taken for a moon rock.** In the screen's corners and by the hotbar it sits too far in for the edge strip that ignored it, so the macro walked at it - and it never gets nearer: 'blocked, moved 0px', walking off toward nowhere. Its glow is a redder orange than a moon rock's ring (hue 13-16 against 18+ on 610 real ones); such patches are now ignored. On 343 saved frames only non-rocks were dropped (markers, the character's orange armour).
+
 - **A boulder in shade no longer counts as 'inside a rock' either.** Its top is as dark as the character's head seen from right above, so the darkness test alone couldn't tell them apart; now the dark part must also be smooth like the head (a boulder is rough stone). Tested on the 9 real inside-rock pictures and 18 boulder ones from a tester; all of today's tester pictures now only flag real close-ups.
 
 - **Standing on a big dark-grey boulder no longer counts as 'inside a rock'.** The boulder's top is almost as dark as the character's head seen from right above, so the macro saw no rocks, measured no steps, swung to 'dig out' and called every walk blocked after 0 px (a tester, 2026-12-08). The darkness test is now strict enough to tell the two apart (tested on the 9 real inside-rock pictures and 6 of the tester's boulder ones).

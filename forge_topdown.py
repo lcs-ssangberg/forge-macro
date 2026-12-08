@@ -225,11 +225,20 @@ def find_rocks(bgr):
     ball[roof > 0] = 0
     bn0, blab0, bst0, _ = cv2.connectedComponentsWithStats(ball)
     gray8 = g.astype(np.uint8)
+    marks = []  # the game's orange waypoint marker ("64m"): not a rock, and never gets nearer
     for i in range(1, bn0):
         x, y, w, h, a = bst0[i]
         # (each shape is worked on inside its own box: same result, far less work than whole-screen masks)
         if a > T["ball_max_px"]:
             ball[y:y + h, x:x + w][blab0[y:y + h, x:x + w] == i] = 0
+            continue
+        # the marker's glow is a redder orange than an Eclipse ball: median hue 13-16 against 18+
+        # on 610 real ones. Off the screen edge (in the corners, by the hotbar) it got taken for a
+        # moon rock and walked at forever: 'blocked, moved 0px' (a tester, 2026-12-08)
+        # (only big patches: specks at a real ball's rim are reddish too)
+        if a >= T["ball_min_px"] and np.median(hh[y:y + h, x:x + w][blab0[y:y + h, x:x + w] == i]) < T.get("marker_max_hue", 16.5):
+            ball[y:y + h, x:x + w][blab0[y:y + h, x:x + w] == i] = 0
+            marks.append((x + w / 2, y + h / 2))
             continue
         # ...and it sits on the rock's near-black crystals; orange walls have no such dark base
         R = max(w, h)
@@ -350,6 +359,8 @@ def find_rocks(bgr):
             d = cv2.distanceTransform((~win).astype(np.uint8), cv2.DIST_L2, 3)
             return float(d[cy - y0, cx - x0])
         out = [r for r in out if roof_dist(r) >= keep]
+    # the marker's grey diamond can still pass as a grey rock on its own
+    out = [r for r in out if not any(math.hypot(r[0] * s - mx, r[1] * s - my) < T["ball_merge_px"] for mx, my in marks)]
     out.sort(key=lambda r: r[3])
     return out
 
