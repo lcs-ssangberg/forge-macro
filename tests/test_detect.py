@@ -472,4 +472,25 @@ assert td.screen_moved(slid, 10.6) == 0.0  # stood still after 10.5 s
 assert td.screen_moved(slid, 10.0) == 40.0
 assert td.screen_moved(slid, 99.0) == 0.0 and td.screen_moved([], 0.0) == 0.0
 print("blocked walks: screen moved: ok")
+# --- safety: never toward the boss arena, never off the field (every key press goes through this)
+inf = float("inf")
+td.ZOOM["z"], td._prev["selling"] = 1.0, False
+td.SHED.update(x=None, y=None)
+td.BRICK.update(dist=inf, dir=(0.0, 0.0))
+td.WORLD.update(x=0.0, y=0.0)
+td._prev["screen_w"] = 2880
+td.DANGER.update(dist=400.0, dir=(1.0, 0.0))  # arena close on the right: back away left
+assert td.safe_keys({"d"}) == {"a"}
+td.DANGER.update(dist=700.0)  # in the keep-away zone: no step toward it, other keys pass
+assert td.safe_keys({"d", "s"}) == {"s"}
+td.DANGER.update(dist=600.0)
+assert td.safe_keys({"d"}) == set()  # 600 px on a 2880-wide screen: keep away, no panic
+td._prev["screen_w"] = 3840
+assert td.safe_keys({"d"}) == {"a"}  # the same 600 px on a 4K screen is closer: back away
+td._prev["screen_w"] = 2880
+td.DANGER.update(dist=inf)
+td.WORLD.update(x=-1300.0)  # 300 px past the left limit: no further left, step back in
+assert td.safe_keys({"a"}) == {"d"}
+td.WORLD.update(x=0.0)
+print("safety keys: ok")
 print("all checks passed")

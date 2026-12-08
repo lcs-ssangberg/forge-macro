@@ -110,11 +110,6 @@ def start_break_listener():
 
 
 # --------------------------------------------------------------------------- detection
-def _odd(n):
-    n = max(1, int(round(n)))
-    return n if n % 2 else n + 1
-
-
 FIELD = {"on": True}  # are we standing on the rock field? (set by find_rocks)
 SELF_SIZES = []  # recent measurements of the character's radius (2000-wide px)
 SELF_RAW = []    # every raw measurement (used to match the zoom after selling)
@@ -428,11 +423,11 @@ def allowed_rock(r, P):
         wx = WORLD["x"] + (r[0] - P[0]) / ZOOM["z"]
         wy = WORLD["y"] + (r[1] - P[1]) / ZOOM["z"]
         return (rb[0] <= wx <= rb[2] and rb[1] <= wy <= rb[3]
-                and danger_at(r[0], r[1]) > T["arena_keep_px"] * ZOOM["z"]
+                and danger_at(r[0], r[1]) > safe_px("arena_keep_px")
                 and not near_stall(r, P))
     unsure = _prev.get("home_unsure")
     return ((unsure or from_home(r, P) <= T["leash_px"])
-            and danger_at(r[0], r[1]) > T["arena_keep_px"] * ZOOM["z"]
+            and danger_at(r[0], r[1]) > safe_px("arena_keep_px")
             and (unsure or inside_bounds(WORLD["x"] + (r[0] - P[0]) / ZOOM["z"],
                                          WORLD["y"] + (r[1] - P[1]) / ZOOM["z"]))
             and not near_stall(r, P))
@@ -462,10 +457,10 @@ def stall_seen(door, P):
         map_log("bigfix", f"{WORLD['x'] - SHED['x']:.0f},{WORLD['y'] - SHED['y']:.0f},"
                           f"{fx - WORLD['x']:.0f}:{fy - WORLD['y']:.0f}")
         # the error itself (not our position - we keep walking between sightings)
-        big = ([b for b in _prev.get("big_fix", []) if now - b[2] < 20]
+        big = ([b for b in _prev.get("big_fix", []) if now - b[2] < T.get("landmark_agree_s", 60)]
                + [(fx - WORLD["x"], fy - WORLD["y"], now)])
         _prev["big_fix"] = big[-6:]
-        need = T.get("landmark_agree", 4)
+        need = T.get("landmark_agree", 3)
         last = big[-need:]
         if len(last) >= need:
             mx = sum(b[0] for b in last) / need
@@ -1192,12 +1187,17 @@ def danger_at(x, y):
 KEY_DIR = {"w": (0, -1), "s": (0, 1), "a": (-1, 0), "d": (1, 0)}
 
 
+def safe_px(name):
+    """A keep-away distance from config (tuned on a 2880-wide screen) in this screen's px."""
+    return T[name] * ZOOM["z"] * (_prev.get("screen_w") or 2880) / 2880
+
+
 def safe_keys(wanted):
     """Drop any key that would move us toward the boss arena; if it's close, back away. Also a
     backstop by position: never further left of home than left_limit_px."""
     wanted = set(wanted)
     d, (ax, ay) = DANGER["dist"], DANGER["dir"]
-    if d < T["arena_panic_px"] * ZOOM["z"]:
+    if d < safe_px("arena_panic_px"):
         away = SECTOR_KEYS[sector_toward(-ax, -ay)]
         if wanted != away and time.time() - _prev.get("arena_log", 0) > 2:
             _prev["arena_log"] = time.time()
@@ -1205,12 +1205,12 @@ def safe_keys(wanted):
         if wanted != away:
             _prev["safety_moved"] = time.time()
         return set(away)
-    if d < T["arena_keep_px"] * ZOOM["z"]:
+    if d < safe_px("arena_keep_px"):
         wanted = {k for k in wanted if KEY_DIR[k][0] * ax + KEY_DIR[k][1] * ay <= 0.3}
     # the previous area's brick floor (right, past the stall): never toward it; close = go left
     if BRICK["dist"] < float("inf"):
         bx, by = BRICK["dir"]
-        if BRICK["dist"] < T.get("brick_turn_px", 700) * ZOOM["z"]:
+        if BRICK["dist"] < safe_px("brick_turn_px"):
             if wanted != {"a"} and time.time() - _prev.get("brick_log", 0) > 5:
                 _prev["brick_log"] = time.time()
                 log(f"[safety] previous area only {BRICK['dist']:.0f}px away - turning back left")
@@ -1316,7 +1316,7 @@ def wall_check(wanted):
     if moved >= T.get("wall_move_px", 60):
         return wanted
     tr.clear()
-    if now - _prev.get("safety_moved", 0) < 1.5 and DANGER["dist"] < T["arena_panic_px"] * ZOOM["z"]:
+    if now - _prev.get("safety_moved", 0) < 1.5 and DANGER["dist"] < safe_px("arena_panic_px"):
         # backing off from the 'arena' gets nowhere, and the safety would overrule any detour: a
         # tester stood stuck in a rock whose colours read as the arena (1, 110, 4, 63px away
         # without moving, 2026-12-07). We face what blocks us: swing at it instead
@@ -4563,7 +4563,7 @@ def respawn_and_run_left(scr):
             # (not in the first seconds: the spawn's orange brick floor reads as the arena - the first
             # in-game try stopped after 1.5 s, still deep in the brick area. The real arena is past
             # the rock field, and the rocks stop us before it.)
-            if DANGER["dist"] < T["arena_keep_px"] * ZOOM["z"] and \
+            if DANGER["dist"] < safe_px("arena_keep_px") and \
                     time.time() - start >= T.get("respawn_run_min_s", 9.0):
                 why = f"the boss arena came into view after {time.time() - start:.1f}s - stopped"
                 break

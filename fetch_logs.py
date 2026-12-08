@@ -22,6 +22,7 @@ OUT = os.path.join(DATA, "tester_logs")
 TOKEN_FILE = os.path.join(DATA, "discord_bot_token.txt")
 API = "https://discord.com/api/v10"
 UA = {"User-Agent": "ForgeMacro (logs, 1.0)"}
+MAX_UNPACKED = 200_000_000  # a real upload unpacks to ~10 MB; more = a zip bomb
 
 
 def get(url, token=None):
@@ -62,7 +63,8 @@ def main():
         print("Not set up on this PC (no reader bot token) - this is only for the macro's maker.")
         return
     token = open(TOKEN_FILE).read().strip()
-    channel = json.loads(get(collect_logs.webhook()))["channel_id"]  # the channel "Send logs" posts in
+    hook = json.loads(get(collect_logs.webhook()))
+    channel = hook["channel_id"]  # the channel "Send logs" posts in
     last_file = os.path.join(OUT, "last_id.txt")
     os.makedirs(OUT, exist_ok=True)
     newest_n = int(sys.argv[1]) if len(sys.argv) > 1 else 0
@@ -75,7 +77,8 @@ def main():
         if len(page) < 100 or (newest_n and len(msgs) >= newest_n):
             break
         before = "&before=" + page[-1]["id"]
-    msgs = [m for m in msgs if m["attachments"]]
+    # only uploads made by Send logs (its webhook): anyone in the server could post other files
+    msgs = [m for m in msgs if m["attachments"] and m.get("webhook_id") == hook["id"]]
     if newest_n:
         msgs = msgs[:newest_n]
     if not msgs:
@@ -91,6 +94,9 @@ def main():
                 f.write(get(a["url"]))
             if path.endswith(".zip"):
                 with zipfile.ZipFile(path) as z:
+                    if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED:
+                        print(f"  {a['filename']} would unpack to over 200 MB - not unpacked")
+                        continue
                     z.extractall(folder)  # (extractall drops ".." and drive parts of names)
                 os.remove(path)  # unpacked: the zip itself isn't needed
         print(f"{folder}\n  {m['content'].splitlines()[0]}")

@@ -11,6 +11,12 @@ Nothing yet.
 
 ## 2026-12-07 and 2026-12-08 (main)
 
+- **Losing track of where you are is fixed sooner.** When the macro's idea of where your character is drifts more than 450 px, it only believed the stall again once 4 sightings in 20 s agreed; a tester drifted 1,700 px and was never fixed, so the macro walked toward a 'home' past the stall. Now 3 agreeing sightings within a minute re-sync it.
+
+- **The boss-arena keep-away now allows for your screen size.** Its distances were in pixels of a 2880-wide screen, so on a bigger screen (4K) the character got about 25% closer to the boss than intended. The same goes for the brick-floor turn-back.
+
+- **Send logs.bat: a note with quote marks in it no longer gets cut in half.**
+
 - **Send logs sends far less: about 1-2 MB instead of 7-8.** It takes the 2 newest logs (not 5), 3 problems (not 8), smaller pictures, and from the rock-map records of your last 2 runs only the position fixes: where the macro thought your character was and every correction of it. A tester's macro lost track of where he was by about 1,700 px (2026-12-08) and then walked off toward a 'home' past the stall; these records show how that happens.
 
 - **Walk log: when a walk gets 'blocked', the log now says how far the character actually moved** in those seconds and which keys were held, e.g. `blocked (gap 224px; we moved 0px in the last 2.1s, keys s)`. A tester's character stood still on almost every walk (2026-12-08); this tells a key that isn't reaching the game from a character that walks the wrong way. If yours mostly walks around without mining, press *Send logs* after a few minutes.
