@@ -1209,11 +1209,11 @@ class Tracker(threading.Thread):
         second, and lets go of any key set_keys holds that now heads toward them (or out of the
         walk box), and of keys the walk hasn't decided on for keys_stale_s (it hung). It only
         ever lets go of keys: backing off stays the walk's job, at its next look."""
-        if img is not None and t - self.danger_t >= T.get("track_danger_s", 0.2):
+        if img is not None and t - self.danger_t >= T.get("track_danger_s", 0.2) and not _prev.get("zooming"):
             self.danger_t = t
             _danger(np.ascontiguousarray(img[..., :3]))
             self.danger_ok = t
-        held = set(_prev.get("sent_keys") or ())
+        held = set(_prev.get("sent_keys") or ()) & fm.HELD_KEYS  # (a pause let go of them all)
         if not held:
             return
         drop = held - safe_keys(held)  # (safe_keys may also add keys: only what it drops counts)
@@ -1223,7 +1223,7 @@ class Tracker(threading.Thread):
         if not drop or not KEYS_LOCK.acquire(blocking=False):
             return
         try:
-            if set(_prev.get("sent_keys") or ()) == held:  # (unchanged meanwhile)
+            if set(_prev.get("sent_keys") or ()) & fm.HELD_KEYS == held:  # (unchanged meanwhile)
                 for k in drop:
                     key_up(k)
                 _prev["sent_keys"] = held - drop
@@ -1239,9 +1239,14 @@ class Tracker(threading.Thread):
         if s is None:
             return
         rock, P, seen_at, keys = s
-        g = gap_now(rock, P, (self.cum[0] - seen_at[0], self.cum[1] - seen_at[1]))
+        d = (self.cum[0] - seen_at[0], self.cum[1] - seen_at[1])
+        g = gap_now(rock, P, d)
         blind = t - self.good_t > T.get("track_blind_s", 0.25)
-        if g > T.get("stop_px", T["touch_px"]) and not (blind and g < T["slow_zone_px"]):
+        # the rock now behind us (the way the keys walk): we went past it between two pictures
+        # (a stalled tracker on a slow PC, or a fast character)
+        kx, ky = sum(KEY_DIR[k][0] for k in keys), sum(KEY_DIR[k][1] for k in keys)
+        past = kx * (rock[0] + d[0] - P[0]) + ky * (rock[1] + d[1] - P[1]) < 0
+        if g > T.get("stop_px", T["touch_px"]) and not (blind and g < T["slow_zone_px"]) and not past:
             return
         if not KEYS_LOCK.acquire(blocking=False):
             return  # the main thread is changing the keys right now: next picture
@@ -1592,7 +1597,7 @@ def inventory_pause():
     tracker measures our steps on (a tester, 2026-12-08). The macro's own T (opening the stash
     to sell) doesn't count."""
     key = CFG["hotkeys"].get("inventory", "t")
-    if Ctl.running and time.time() - fm.SENT_AT.get(key, 0.0) > 1.0:
+    if Ctl.running and not _prev.get("stashing") and time.time() - fm.SENT_AT.get(key, 0.0) > 1.0:
         fm.toggle()
         print(f"[macro] you opened the inventory ({key.upper()}) - paused; "
               f"close it and press {CFG['hotkeys']['toggle'].upper()} to carry on")
@@ -4021,7 +4026,11 @@ def sell(scr):
     shop), sell everything, put the camera back. Returns True if it sold."""
     ok = False
     if TS.get("method", "walk") == "stash":
-        ok = sell_from_stash(scr)
+        _prev["stashing"] = True  # (it presses T itself: that's not you opening the inventory)
+        try:
+            ok = sell_from_stash(scr)
+        finally:
+            _prev["stashing"] = False
         if not ok and TS.get("stash_fallback_walk", True):
             log("[sell] selling from the inventory didn't work - walking to Greedy Cey instead")
     if not ok and (TS.get("method", "walk") != "stash" or TS.get("stash_fallback_walk", True)):

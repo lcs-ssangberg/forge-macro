@@ -68,6 +68,7 @@ def walk(look_s, rock_at, wall=False, blind_from=None):
                     tr.good_t = t
                     tr.hist.append((t, tr.cum[0], tr.cum[1]))
                 tr.check_stop(t)
+                tr.guard(None, t)  # (wave 3's safety, as in the real tracker; no arena here)
             time.sleep(0.003)
 
     seen = {}
@@ -157,4 +158,20 @@ assert guarded({"d", "s"}, {"d", "s", "shift"}, keys_age=9) == ({"shift"} - {"sh
 assert guarded(set(), {"a", "shift"}, keys_age=60, arena=keep) == ({"a", "shift"}, set())  # the reset run's own keys
 td.fm.HELD_KEYS.clear()
 print("tracker safety: lets go of keys toward the arena and of a hung walk's, leaves the rest")
+
+# T: yours pauses the macro; the macro's own (opening the stash to sell) never does
+td.Ctl.running = True
+td.fm.SENT_AT["t"] = time.time()
+td.inventory_pause()
+assert td.Ctl.running
+td.fm.SENT_AT["t"] = 0.0
+td._prev["stashing"] = True
+td.inventory_pause()
+assert td.Ctl.running
+td._prev["stashing"] = False
+td.inventory_pause()
+assert not td.Ctl.running
+td.inventory_pause()
+assert not td.Ctl.running  # (T again doesn't un-pause: F6 does)
+print("T pauses; the macro's own T doesn't")
 print("all walk checks passed")
