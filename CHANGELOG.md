@@ -5,7 +5,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
-## Coming next (dev, being tested)
+## 2026-12-09 later (main, new: please send logs)
 
 - **The boss-arena and brick-floor safety now checks about 5 times a second**, not once per look (2+ s on slow PCs, when a sprinting character covers ~700px). Between looks it lets go of any key heading toward the arena, the brick floor or out of the walk area; backing off still happens at the next look.
 - **The walk also lets go once a rock is behind us**, not only at touching range: if the PC stalls for a moment, it no longer runs on past the rock.
