@@ -7,6 +7,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
+- **Rocks away from the map's spots are mined again.** The macro ignored a rock when it lay more than 100 px from every spot on its rock map. Every case that was checked (5, two of them yellow rocks) was a real rock: the spots sit 50–100 px off from the real rocks near the screen's edges. The map still corrects your position and remembers half-mined rocks, but it no longer makes the macro skip rocks. Set `"map_ignore_off_spot": true` in `config.json` for the old behaviour.
+- **New graphics advice in the README:** Roblox's graphics at the maximum, and in the game's own settings everything off except *Detailed Textures*. That makes the fossil ores tan instead of white, so Ewalkerite can be found by its white (see the ore hunt's `hunt_ewalk_white_only`).
+
 - **Ore hunt: a yellow rock that goes out of sight still gets its ore check.** When a yellow rock's shell broke open before the macro saw it break, the broken shell stopped looking like a rock. The macro called it "gone" after 6 seconds and walked off without looking at its ores, so an Aidaite or Ewalkerite there would have been missed. Now, once a yellow rock has been out of sight for 1 s, the macro treats that as half health and looks at its ores. It doesn't call the rock gone until it has decided, or until the pop-up shows the rock's drops.
 
 - **Swinging past a rock: it walks into it again.** The macro stood next to a whole rock without facing it and swung at the air for 45 s before giving up. Now, when a rock is still whole well past this run's usual mining time (1.3×, at least 15 s), it steps back and walks into the rock again, which is how it faces a rock normally. It does that every 10 s until the rock breaks or it gives up at 45 s. Not yet seen in the game.

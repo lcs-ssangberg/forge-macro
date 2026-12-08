@@ -185,6 +185,27 @@ finally:
         d.update(v)
 print("starter map: ok")
 
+# --- a rock far from every map spot is still mined (the spots were off; it ignored real rocks)
+saved = {n: getattr(td, n) for n in ("map_trusted", "map_spot", "map_seen", "map_snapshot", "log")}
+saved_m = dict(td.MAPS)
+td.map_trusted, td.map_spot, td.map_seen = (lambda: True), (lambda r: (0, 500.0)), (lambda r: True)
+td.map_snapshot, td.log = (lambda r, note: None), (lambda m: None)
+td.MAPS.update(any_scr=np.array([[5000.0, 5000.0]]), scale=1.0)
+try:
+    flag = td.T.pop("map_ignore_off_spot", None)
+    assert td.map_allows((100, 100, 3000, 0, False))
+    td.T["map_ignore_off_spot"] = True  # the old rule, still there to turn on
+    assert not td.map_allows((100, 100, 3000, 0, False))
+finally:
+    td.T.pop("map_ignore_off_spot", None)
+    if flag is not None:
+        td.T["map_ignore_off_spot"] = flag
+    for n, f in saved.items():
+        setattr(td, n, f)
+    td.MAPS.clear()
+    td.MAPS.update(saved_m)
+print("rocks off the map's spots: still mined")
+
 # --- a rock the ore hunt is finishing goes unseen (its broken-open shell isn't seen as a rock):
 # keep swinging, and only call it gone after kept_gone_s. A normal rock: gone after gone_min_s
 did = []

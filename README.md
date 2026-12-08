@@ -64,7 +64,8 @@ The first picture shows where Field of View and Dungeon Guides are, but not the 
 </details>
 
 **Also:**
-- Graphics on **potato** (the lowest).
+- **Roblox's graphics quality at the maximum** (Roblox menu > Settings > Graphics Quality: Manual, all the way up).
+- **In the game's own settings, everything graphics-related off except *Detailed Textures*, which is on.** That means Effects, Other Players' Effects, Event Screen Effects, Admin Event Visuals and World Event Visuals off. With Detailed Textures on, the fossil ores show tan and brown instead of white, so a white ore in a close-up can only be Ewalkerite. You can then set `"hunt_ewalk_white_only": true` in `config.json` (under `"topdown"`) and the ore hunt keeps a rock for its white alone.
 - **Hide all armour pieces.** A dark avatar works best.
 - The **yin-yang pickaxe skin** if you have it.
 - **Pickaxe in hotbar slot 1**, in your hand.
@@ -169,7 +170,7 @@ The macro was made on a 2880×1800 screen and adjusts itself to others, but sell
 - Compare your screen with the example picture above, especially the zoom and which way the camera is turned.
 - Run `Test what it sees.bat` and look at `topdown_debug.png`.
 - If it walks into walls a lot, close any panels over the rock field.
-- It's made for potato graphics: higher settings put more detail on the ground that can look like rocks.
+- Check the graphics settings under *Game setup*: maximum Roblox graphics, and in the game's own settings everything off except Detailed Textures.
 </details>
 
 ## More details

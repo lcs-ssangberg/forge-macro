@@ -669,6 +669,10 @@ def map_allows(r):
     if i is None:
         return True
     if d > T.get("map_off_spot", 100):
+        if not T.get("map_ignore_off_spot", False):
+            # off by default: every 'off every spot' rock looked at (5, 2026-12-07/08) was a real
+            # rock - 2 of them yellow. The spots sit 50-100px from the rocks at the screen's edges
+            return True
         # in a part of the field the map hasn't seen well? It may have spots the map doesn't
         # know about: no opinion
         if not map_seen(r):
