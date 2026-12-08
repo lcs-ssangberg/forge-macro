@@ -248,6 +248,7 @@ for f in stash:
 print("inside a rock / game window open: ok")
 
 # --- Ewalkerite on the zoomed close-ups: the two real ones, and nothing else
+white_only = td.T.pop("hunt_ewalk_white_only", None)  # (the horn rule; white-only is checked below)
 yes = pics("closeups", "ewalkerite", "*.jpg")
 assert yes and all(td.ewalkerite_seen(cv2.imread(f)) for f in yes)
 no = pics("closeups", "not_ewalkerite", "*.jpg")
@@ -257,6 +258,14 @@ for f in pics("merfarukite_by_colour", "*", "0*.jpg")[-8:]:  # Merfarukite blown
     for z in (2.0, 3.0):
         assert td.ewalkerite_seen(cv2.resize(cv2.imread(f), None, fx=z, fy=z, interpolation=cv2.INTER_CUBIC)) is None, f
 print(f"ewalkerite: {len(yes)} of {len(yes)} found, 0 of {len(no)} other close-ups, Merfarukite never")
+# white only (Detailed Textures on): every real one by its white, and a plain rock isn't one
+td.T["hunt_ewalk_white_only"] = True
+assert all(td.ewalkerite_seen(cv2.imread(f)) for f in yes)
+assert td.ewalkerite_seen(np.full((900, 1267, 3), (90, 95, 100), np.uint8)) is None
+td.T.pop("hunt_ewalk_white_only")
+if white_only is not None:
+    td.T["hunt_ewalk_white_only"] = white_only
+print("ewalkerite by its white alone: ok")
 
 
 # --- which violet ore: each known rock's most violet frame, far and as a close-up

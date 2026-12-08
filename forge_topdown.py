@@ -1951,6 +1951,15 @@ def ewalkerite_seen(crop):
     white = ((s < 45) & (v > 200)).astype(np.uint8)
     white = cv2.morphologyEx(white, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
     n, lab, st, _ = cv2.connectedComponentsWithStats(white)
+    if T.get("hunt_ewalk_white_only"):
+        # with Roblox's Detailed Textures on, the fossils are tan, not white: a large white blob
+        # alone is the ghost. Its 3 close-ups had 1767-11970 px of white in pieces of 300+ px
+        # (a name tag's text is thinner than the 5x5 opening). With textures off, 30 of 65 other
+        # close-ups had white fossils this big - so it's off unless config.json turns it on
+        white_px = int(sum(a for a in st[1:, cv2.CC_STAT_AREA] if a >= 300))
+        if white_px >= T.get("hunt_ewalk_white_px", 1500):
+            return {"pink": 0, "red": 0, "blue": 0, "white": white_px}
+        return None
     # 500, not 1500: one at 2026-12-07 15:47 sat at the close-up's edge and its red glasses split the
     # white body - the biggest piece was 762 px, so it was left. 500 px: no other of 400 close-ups
     keep = [i for i in range(1, n) if st[i, cv2.CC_STAT_AREA] >= T.get("hunt_horn_white_px", 500)]
@@ -2481,7 +2490,9 @@ def hunt_check(hunt, bgr, target, now, scr=None):
             log(f"[hunt] close-up violet: " + ", ".join(f"{k} {v}px" for k, v in bands.items())
                 + f" - {kind or 'no violet ore'}")
         if horns:
-            log(f"[hunt] the close-up shows a white ghost with violet-pink horns ({horns['pink']}px, "
+            log(f"[hunt] the close-up shows a large white blob ({horns['white']}px) - Ewalkerite: finishing it"
+                if "white" in horns else
+                f"[hunt] the close-up shows a white ghost with violet-pink horns ({horns['pink']}px, "
                 f"red {horns['red']}px) - Ewalkerite: finishing it")
             if STATS:
                 STATS.count("hunt_kept")
