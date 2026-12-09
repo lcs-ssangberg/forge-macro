@@ -23,6 +23,7 @@ Settings: config.json, "topdown" section.
 """
 import collections
 import contextlib
+import cProfile
 import csv
 import ctypes
 import hashlib
@@ -58,6 +59,9 @@ def timed(name):
         yield
     finally:
         PROF[name] = PROF.get(name, 0.0) + time.perf_counter() - t
+
+
+wait = timed("waiting")(wait)  # (sleeping between looks: in a look's time, not its busy part)
 
 
 # --------------------------------------------------------------------------- break sound
@@ -817,6 +821,7 @@ def menu_open(bgr):
 _DISC = {}
 
 
+@timed("disconnect check")
 def disconnected(gray):
     """Roblox's 'Disconnected' message (kicked, or the account started on another device). Its
     blurred dark screen reads as standing inside a rock: digging out would swing at its Leave /
@@ -901,6 +906,40 @@ def not_by_pillar(bgr, rocks):
     return out
 
 
+def profile_note(now):
+    """Now and then (after 2 minutes, then every 30), profile the main thread for 20 s and log
+    which functions took the time. On a tester's PC a look took 2.3 s, 1.6 s of it busy, yet
+    everything timed in the [speed] line came to 0.35 s - and here a look is 0.3 s (2026-12-08)."""
+    pr = _prev.get("prof")
+    if pr is None:
+        if now >= _prev.setdefault("prof_next", now + T.get("profile_after_s", 120.0)):
+            p = cProfile.Profile()
+            try:
+                p.enable()
+            except ValueError:  # (another profiler is already running)
+                _prev["prof_next"] = now + 1800
+                return
+            _prev["prof"] = (p, now, _prev.get("n", 0), time.thread_time())
+        return
+    p, t0, n0, c0 = pr
+    if now - t0 < T.get("profile_s", 20.0):
+        return
+    p.disable()
+    _prev["prof"], _prev["prof_next"] = None, now + T.get("profile_every_s", 1800.0)
+    looks = max(1, _prev.get("n", 0) - n0)
+    st = p.getstats()
+    def name(e):
+        c = e.code
+        return c if isinstance(c, str) else f"{c.co_name} ({os.path.basename(c.co_filename)}:{c.co_firstlineno})"
+    own = sorted(st, key=lambda e: e.inlinetime, reverse=True)[:8]
+    ours = sorted((e for e in st if not isinstance(e.code, str) and "forge" in e.code.co_filename),
+                  key=lambda e: e.totaltime, reverse=True)[:8]
+    log(f"[speed] profile of {now - t0:.0f}s ({looks} looks, busy {time.thread_time() - c0:.1f}s): own time per look: "
+        + ", ".join(f"{name(e)} {e.inlinetime / looks:.3f}s" for e in own))
+    log("[speed] profile, ours with what they call, per look: "
+        + ", ".join(f"{name(e)} {e.totaltime / looks:.3f}s" for e in ours))
+
+
 def speed_note():
     """Now and then, a line in the log: how long one look (rock finding and all) takes on this PC
     and how fast the tracker runs. Everything time-based depends on it."""
@@ -913,6 +952,11 @@ def speed_note():
     if now - sp["t"] < 10:
         sp["dts"].append(now - sp["t"])
     sp["t"] = now
+    try:
+        profile_note(now)
+    except Exception as ex:  # a note must never stop the mining
+        _prev["prof"], _prev["prof_next"] = None, now + 1800
+        log(f"[speed] couldn't profile ({ex!r})")
     if now - sp["log"] > 600 and len(sp["dts"]) >= 20:
         looks = len(sp["dts"])
         wall = float(np.mean(sp["dts"]))
@@ -1848,6 +1892,7 @@ ORE_DIR = os.path.join(DATA_DIR, "ore_shots")
 _ore = {"dir": None, "t": 0.0, "n": 0}
 
 
+@timed("ore shots")
 def ore_record(bgr, target, start, yellow=None):
     """While mining: save a close-up of the yellow rock we're mining (about 2.5 a second).
     yellow: was the rock yellow when we walked up to it (a grey rock can look yellow for a moment
@@ -1951,6 +1996,7 @@ def popup_crop(bgr):
     return bgr[int(0.5 * H):int(0.93 * H), :int(0.25 * W)]
 
 
+@timed("pop-up")
 def pop_watch(pop, bgr, t, near, target, baseline):
     """Timing only, nothing acts on it yet: note when a new line comes up in the pick-up pop-up
     while mining (the gold one = an Eclipse Stone), to compare with when the rock counts as gone.
@@ -2923,6 +2969,7 @@ def press_into(scr, target, swing_px=None):
     return target, facing, swung
 
 
+@timed("hunt")
 def hunt_check(hunt, bgr, target, now, scr=None):
     """Ask the ore hunt about the rock being mined. Returns (the hunt, or None once it's decided to
     finish the rock; 'half_left' if it's leaving the rock, else None)."""
@@ -4011,6 +4058,7 @@ def fix_turn(scr):
     log("[sell] camera turn still a little off after a few tries")
 
 
+@timed("stash check")
 def stash_full(gray):
     """The 'stash full' notice - ignored for a few seconds right after a sale (it can still be
     fading out, and a stash sale is over quickly)."""

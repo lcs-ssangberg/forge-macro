@@ -5,6 +5,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
+## Coming next (dev, being tested)
+
+- **The log finds out what makes a look slow on your PC.** On slow PCs one look takes 2.3 s, but everything the `[speed]` line timed came to about 0.35 s (on the maker's PC the whole look is 0.3 s). Now, 2 minutes into a run (then every 30 minutes), the macro profiles itself for 20 s and writes two `[speed] profile` lines with the functions that took the time. The `[speed]` line also times the stash-full check, the disconnect check, the pop-up watch, the ore close-ups, the ore hunt's checks and the waiting between looks. Please send logs after a run of 3+ minutes.
+
 ## 2026-12-09 later (main, new: please send logs)
 
 - **The boss-arena and brick-floor safety now checks about 5 times a second**, not once per look (2+ s on slow PCs, when a sprinting character covers ~700px). Between looks it lets go of any key heading toward the arena, the brick floor or out of the walk area; backing off still happens at the next look.
