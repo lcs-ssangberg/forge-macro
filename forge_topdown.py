@@ -2737,7 +2737,7 @@ def approach(scr):
     target = None
     sector = None
     sidesteps = 0
-    misses, closeup_t = 0, None
+    misses = 0
     going_round = None  # which way round a rock in the way we're going (logged once per rock)
     _prev.pop("avoid", None)
     best, last_better = float("inf"), time.time()
@@ -2795,13 +2795,7 @@ def approach(scr):
                 # did (we measure that shift in scan), so look for it there
                 sx, sy = _prev["shift"]
                 target = (target[0] + sx, target[1] + sy) + tuple(target[2:])
-                reach = T["track_px"]
-                if closeup_t and not _prev.get("closeup"):
-                    # the camera is back after a close-up: the tracker couldn't measure the walking
-                    # meanwhile, so the rock can be that much further off (~310 px a second on a
-                    # 2880-wide screen = 215 in the 2000-wide units the settings use)
-                    reach += T.get("walk_px_s", 215.0) * bgr.shape[1] / REF_W * (time.time() - closeup_t)
-                near = [r for r in rocks if math.hypot(r[0] - target[0], r[1] - target[1]) < reach
+                near = [r for r in rocks if math.hypot(r[0] - target[0], r[1] - target[1]) < T["track_px"]
                         and wanted(r)]
                 if target[4] and near:
                     # heading for a yellow rock: a grey rock next to it isn't it. Taking the grey one
@@ -2820,15 +2814,9 @@ def approach(scr):
                     near = [r for r in rocks if r[4]]
                 if not near:
                     if not _prev.get("closeup"):
-                        closeup_t = None
+                        # (a close-up frame shows no rocks at all: that's not missing ours. 4 of them
+                        # in a row - one second on a fast PC - lost 20 of a tester's 146 walks)
                         misses += 1
-                    else:
-                        # a close-up frame shows no rocks at all: that's not missing ours (4 of them
-                        # in a row - one second on a fast PC - lost 20 of a tester's 146 walks). But
-                        # not walking on blind for long either: after closeup_walk_s they count again
-                        closeup_t = closeup_t or time.time()
-                        if time.time() - closeup_t > T.get("closeup_walk_s", 2.0):
-                            misses += 1
                     if misses > T["track_misses"]:
                         snapshot(bgr, rocks, target, "lost it")
                         set_keys(set())
@@ -2842,7 +2830,7 @@ def approach(scr):
                     hold_toward(SECTOR_KEYS[sector_toward(dx, dy, sector)], target, P, seen_at)
                     wait(0.03)
                     continue
-                misses, closeup_t = 0, None  # (found again: back to the normal search)
+                misses = 0
                 guess = target
                 target = min(near, key=lambda r: math.hypot(r[0] - target[0], r[1] - target[1]))
                 if tracking() and _prev.get("shift") != (0.0, 0.0):
