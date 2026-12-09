@@ -5,7 +5,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
-## Coming next (dev, being tested)
+## 2026-12-09 night (main: faster looks on most screens)
 
 - **Much faster on screens other than 2880x1800.** The self-profile found it: the check for the 'stash full' notice searched the whole screen at 38 sizes on every look whenever the notice wasn't there - about 1 s of a 2.2 s look on a 1920x1080 tester's PC. Now that wide search runs at most every 15 s, and once the notice has been found its size is remembered. (The notice is normally found at the menus' size anyway, so selling isn't delayed.)
 
