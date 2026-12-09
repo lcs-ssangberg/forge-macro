@@ -33,7 +33,7 @@ td.T["mine"] = "all"
 td.T["sprint"] = False
 
 
-def walk(look_s, rock_at, wall=False, blind_from=None, closeup=()):
+def walk(look_s, rock_at, wall=False, blind_from=None):
     """Walk to one rock at rock_at (px from us). Returns (result, log lines, closest gap, last gap)."""
     W, H = 2880, 1800
     P = (td.T["player_xy"][0] * W, td.T["player_xy"][1] * H)
@@ -79,12 +79,6 @@ def walk(look_s, rock_at, wall=False, blind_from=None, closeup=()):
         return None, np.zeros((H, W, 3), np.uint8)
 
     def scan(bgr):
-        seen["n"] = seen.get("n", 0) + 1
-        if seen["n"] in closeup:  # the camera jumped in close: no rocks, nothing measured (as in scan)
-            td._prev["closeup"] = td._prev.get("closeup", 0) + 1
-            time.sleep(look_s)
-            return []
-        td._prev["closeup"] = 0
         tr_now, tr_old = td._prev["tr"], td._prev.get("tr_base")
         td._prev["shift"] = (tr_now[0] - tr_old[0], tr_now[1] - tr_old[1]) if tr_old else (0.0, 0.0)
         td._prev["tr_base"] = tr_now
@@ -131,11 +125,6 @@ for look in (2.4, 0.24):
     assert closest > -SPEED * (0.25 + 1 / 15) - 15 and res == "arrived", (look, res, closest, lines)
     assert not [ln for ln in lines if "blocked" in ln or "can't get" in ln], lines
 print("tracker blind near the rock: lets go, then still gets there")
-
-# the camera jumps in close (under an overhang) for 6 looks on the way: not 'lost track'
-res, lines, _, _ = walk(0.24, (900, 0), closeup=range(3, 9))
-assert res == "arrived" and not [ln for ln in lines if "lost" in ln], (res, lines)
-print("camera close-up on the way: keeps going for the rock")
 
 # a safety back-off (other keys than the ones chosen for the rock) is never let go of
 tr = td.Tracker(None)

@@ -926,9 +926,6 @@ def profile_note(now):
         return
     p.disable()
     _prev["prof"], _prev["prof_next"] = None, now + T.get("profile_every_s", 1800.0)
-    if now - t0 > T.get("profile_s", 20.0) + 10:  # paused in the middle (a tester's ran 160 s): try again later
-        _prev["prof_next"] = now + 120
-        return
     looks = max(1, _prev.get("n", 0) - n0)
     st = p.getstats()
     def name(e):
@@ -2719,16 +2716,6 @@ def screen_moved(slid, since):
 
 
 # --------------------------------------------------------------------------- behaviours
-def lost_note(target, P):
-    """Lost the rock on the way to it: keep the pictures from before (the first few of a run),
-    to see why. On a tester's PC 21 of 76 walks ended so (2026-12-09), and the log alone
-    couldn't tell why."""
-    n = _prev["lost_n"] = _prev.get("lost_n", 0) + 1
-    if n <= T.get("lost_problems", 4):
-        problem("lost_track", None, f"lost the {'yellow' if target[4] else 'grey'} rock we were walking to "
-                f"(last seen {gap(target, P):.0f}px away)", phone=False)
-
-
 def approach(scr):
     """Walk (sprinting while far) to the nearest yellow Eclipse rock, or else the nearest grey
     one. No swinging on the way. Arrived = touching the rock's edge (or bumped into it).
@@ -2813,15 +2800,11 @@ def approach(scr):
                     # a yellow rock: there are few, so the nearest yellow one on screen is it
                     near = [r for r in rocks if r[4]]
                 if not near:
-                    if not _prev.get("closeup"):
-                        # (a close-up frame shows no rocks at all: that's not missing ours. 4 of them
-                        # in a row - one second on a fast PC - lost 20 of a tester's 146 walks)
-                        misses += 1
+                    misses += 1
                     if misses > T["track_misses"]:
                         snapshot(bgr, rocks, target, "lost it")
                         set_keys(set())
                         log("[walk] lost track of the rock")
-                        lost_note(target, P)
                         return "lost", None
                     # keep heading for where it should be; it's probably just a missed frame
                     snapshot(bgr, rocks, target, f"target not seen ({misses})")
