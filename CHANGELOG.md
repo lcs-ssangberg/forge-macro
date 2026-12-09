@@ -5,9 +5,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
-## Coming next (dev, being tested)
+## 2026-12-09 (main: fewer lost rocks)
 
-- **Fewer 'lost track of the rock'.** When the camera jumps in close (walking under an overhang), the screen shows no rocks for a moment, and each of those looks counted as not finding the rock: on a fast PC 1 second of it gave up the walk (20 of one tester's 146 walks). Close-up looks no longer count; it keeps heading for the rock.
+- **Fewer 'lost track of the rock'.** When the camera jumps in close (walking under an overhang), the screen shows no rocks for a moment, and each of those looks counted as not finding the rock: on a fast PC 1 second of it gave up the walk (20 of one tester's 146 walks). Now it keeps heading for the rock for up to 2 s of close-up, and when the camera is back it looks for the rock further out (the walking during the close-up couldn't be measured).
 - **Pictures when a rock is lost.** The first 4 times a run loses the rock it's walking to, the pictures from before are kept in `problems` (sent with Send logs), to find the other causes.
 - The 20 s self-profile is skipped if you pause in the middle of it.
 
