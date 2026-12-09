@@ -5,6 +5,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
+## Coming next (dev, being tested)
+
+- **Much faster on screens other than 2880x1800.** The self-profile found it: the check for the 'stash full' notice searched the whole screen at 38 sizes on every look whenever the notice wasn't there - about 1 s of a 2.2 s look on a 1920x1080 tester's PC (and the 'Disconnected' check another 0.2 s). Now that wide search runs at most every 15 s, and once the notice has been found its size is remembered. The first 'stash full' on a new screen size can be noticed up to 15 s later.
+
 ## 2026-12-09 evening (main, new: please send logs after 3+ minutes)
 
 - **The log finds out what makes a look slow on your PC.** On slow PCs one look takes 2.3 s, but everything the `[speed]` line timed came to about 0.35 s (on the maker's PC the whole look is 0.3 s). Now, 2 minutes into a run (then every 30 minutes), the macro profiles itself for 20 s and writes two `[speed] profile` lines with the functions that took the time. The `[speed]` line also times the stash-full check, the disconnect check, the pop-up watch, the ore close-ups, the ore hunt's checks and the waiting between looks. Please send logs after a run of 3+ minutes.

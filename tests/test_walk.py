@@ -174,4 +174,30 @@ assert not td.Ctl.running
 td.inventory_pause()
 assert not td.Ctl.running  # (T again doesn't un-pause: F6 does)
 print("T pauses; the macro's own T doesn't")
+# watchers on another screen size (1920x1080): the wide search for the 'stash full' notice ran on
+# every look (1 s of a tester's 2.2 s look). Now: at most every 15 s, and the size it was found
+# at is remembered and tried first.
+import cv2  # noqa: E402
+fm = td.fm
+fm.MENU.update(sizes=fm._menu_sizes(1920, 1080), ref=False)
+fm.WATCH.clear()
+rng = np.random.default_rng(1)
+screen = rng.integers(0, 255, (1080, 1920), np.uint8)
+plain = screen.copy()
+note = cv2.cvtColor(fm.STASH[0][1], cv2.COLOR_GRAY2BGR) if fm.STASH[0][1].ndim == 2 else fm.STASH[0][1]
+note = cv2.resize(cv2.cvtColor(note, cv2.COLOR_BGR2GRAY), None, fx=0.71, fy=0.71, interpolation=cv2.INTER_AREA)
+screen[300:300 + note.shape[0], 700:700 + note.shape[1]] = note
+assert fm.stash_full(screen)  # found by the wide search, its size remembered
+t0 = time.perf_counter()
+assert not fm.stash_full(plain)  # nothing there: no wide search again so soon - quick
+quick = time.perf_counter() - t0
+assert fm.stash_full(screen)  # and it's found at the remembered size
+fm.WATCH.clear()
+t0 = time.perf_counter()
+fm.stash_full(plain)  # (the wide search: what every look cost before)
+wide = time.perf_counter() - t0
+assert quick < wide / 4, (quick, wide)
+print(f"stash-full watch on 1920x1080: {quick * 1000:.0f} ms a look instead of {wide * 1000:.0f} ms; still found")
+fm.MENU.update(sizes=fm._menu_sizes(*fm._screen_size()), ref=fm._is_ref_screen(*fm._screen_size()))
+fm.WATCH.clear()
 print("all walk checks passed")

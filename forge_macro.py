@@ -262,20 +262,28 @@ MENU = {"sizes": _menu_sizes(*_screen_size()), "ref": _is_ref_screen(*_screen_si
 # scored 0.78 at 0.42x; the real buttons scored 0.87-0.96)
 WIDE_MENU_SCALES = [round(0.45 * 1.03 ** i, 3) for i in range(38)]  # 0.45 - 1.35, 3% apart
 WIDE_MENU_MIN_SCORE = 0.82
+# Watchers (stash full, disconnected, a window open) look on EVERY look, and usually find nothing:
+# then the wide search ran every time - 1 s of a tester's 2.2 s look (1920x1080, 2026-12-09).
+# So they do it at most every watch_wide_every_s, and remember the size it found them at.
+WATCH = {}  # watcher -> {"scale": size it was last found at, "t": when it last searched wide}
 
 
 def match(gray, templates, region, threshold, scales, report=None, ds=None, bright=None,
-          accept=None, peaks=1, return_all=False, menu=False):
+          accept=None, peaks=1, return_all=False, menu=False, watch=None):
     """Best match of any template inside region (fractions x0,y0,x1,y1 of the screen).
     Returns {score, name, x, y, w, h} in screen pixels, or None.
     If report is a dict, it is filled with each template's best (score, scale), even below threshold.
     bright: if set, match only pixels brighter than this (0-255).
     accept: optional check each candidate must pass; peaks: candidates kept per template size.
-    menu: the templates are pictures of the game's menus (see MENU above)."""
+    menu: the templates are pictures of the game's menus (see MENU above).
+    watch: a name for a check made on every look (see WATCH above)."""
     if not templates:
         return None
     sizes = MENU["sizes"] if menu else [1.0]
     tries = [s * m for m in sizes for s in scales]
+    w = WATCH.setdefault(watch, {"scale": None, "t": 0.0}) if watch else None
+    if w and w["scale"] and all(abs(w["scale"] - s) > 0.01 for s in tries):
+        tries.insert(0, w["scale"])
     H, W = gray.shape
     x0, y0 = int(region[0] * W), int(region[1] * H)
     x1, y1 = int(region[2] * W), int(region[3] * H)
@@ -331,8 +339,15 @@ def match(gray, templates, region, threshold, scales, report=None, ds=None, brig
     if menu and not MENU.get("ref", True) and not return_all:
         # another screen and nothing at the menus' size: once more over a wide range of sizes
         # (not changing the size kept for the other menus)
-        return match(gray, templates, region, max(threshold, WIDE_MENU_MIN_SCORE), WIDE_MENU_SCALES, report, ds, bright,
-                     accept, peaks, return_all, menu=False)
+        if w:
+            if time.time() - w["t"] < CFG.get("watch_wide_every_s", 15.0):
+                return None
+            w["t"] = time.time()
+        c = match(gray, templates, region, max(threshold, WIDE_MENU_MIN_SCORE), WIDE_MENU_SCALES, report, ds, bright,
+                  accept, peaks, return_all, menu=False)
+        if c and w:
+            w["scale"] = c["w"] / c["tpl_w"]  # tried first from now on
+        return c
     return None
 
 
@@ -341,18 +356,18 @@ STASH = load_templates(CFG["stash_full"]["templates"])
 
 def stash_full(gray):
     S = CFG["stash_full"]
-    return match(gray, STASH, S["region"], S["threshold"], S["scales"], menu=True) is not None
+    return match(gray, STASH, S["region"], S["threshold"], S["scales"], menu=True, watch="stash_full") is not None
 
 
-def template_finder(step):
-    """Detector for a sell-sequence step that names its own templates."""
+def template_finder(step, watch=None):
+    """Detector for a sell-sequence step that names its own templates (watch: see match)."""
     tpls = load_templates(step["templates"])
     if not tpls:
         print(f"[warn] no templates match {step['templates']}")
     region = step.get("region", [0, 0, 1, 1])
     thr = step.get("threshold", 0.75)
     scales = step.get("scales", [0.5, 0.7, 1.0, 1.4])
-    return lambda gray: match(gray, tpls, region, thr, scales, menu=True)
+    return lambda gray: match(gray, tpls, region, thr, scales, menu=True, watch=watch)
 
 
 # --------------------------------------------------------------------------- audio
