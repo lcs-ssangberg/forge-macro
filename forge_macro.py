@@ -262,9 +262,11 @@ MENU = {"sizes": _menu_sizes(*_screen_size()), "ref": _is_ref_screen(*_screen_si
 # scored 0.78 at 0.42x; the real buttons scored 0.87-0.96)
 WIDE_MENU_SCALES = [round(0.45 * 1.03 ** i, 3) for i in range(38)]  # 0.45 - 1.35, 3% apart
 WIDE_MENU_MIN_SCORE = 0.82
-# Watchers (stash full, disconnected, a window open) look on EVERY look, and usually find nothing:
-# then the wide search ran every time - 1 s of a tester's 2.2 s look (1920x1080, 2026-12-09).
-# So they do it at most every watch_wide_every_s, and remember the size it found them at.
+# The stash-full check looks on EVERY look, and usually finds nothing: then the wide search ran
+# every time - 1 s of a tester's 2.2 s look (1920x1080, 2026-12-09). So it does that at most every
+# watch_wide_every_s and remembers the size it found the notice at. (On a tester's 1920x1009
+# screen the notice was found at the menus' size anyway.) Not for checks that guard an action
+# (disconnected, a window open): a skipped search there would read as "not there".
 WATCH = {}  # watcher -> {"scale": size it was last found at, "t": when it last searched wide}
 
 
@@ -328,7 +330,9 @@ def match(gray, templates, region, threshold, scales, report=None, ds=None, brig
         return kept
     for c in cands:
         if accept is None or accept(c):
-            if len(sizes) > 1:  # found the menus' size on this screen: only use that from now on
+            if len(sizes) > 1 and min(abs(z - c["w"] / c["tpl_w"]) for z in sizes) <= 0.03 * c["w"] / c["tpl_w"]:
+                # found the menus' size on this screen: only use that from now on (not when found
+                # at a watcher's remembered size, which needn't be the menus')
                 # (the size it was really found at, as some pictures are also tried a bit bigger
                 # and smaller)
                 size = min(sizes, key=lambda z: abs(z - c["w"] / c["tpl_w"]))

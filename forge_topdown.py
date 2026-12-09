@@ -812,7 +812,7 @@ def menu_open(bgr):
     the middle of the screen reads like our character's head seen from right on top (inside a
     rock) - and digging out swings, i.e. clicks, into the window. Only looked for when needed."""
     if "find" not in _MENU_X:
-        _MENU_X["find"] = fm.template_finder(TS["stash"]["close"], "window open") if TS.get("stash", {}).get("close") else None
+        _MENU_X["find"] = fm.template_finder(TS["stash"]["close"]) if TS.get("stash", {}).get("close") else None
     if _MENU_X["find"] is None:
         return False
     return bool(_MENU_X["find"](cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)))
@@ -829,7 +829,7 @@ def disconnected(gray):
     if "find" not in _DISC:
         _DISC["find"] = fm.template_finder(T.get("disconnected", {
             "templates": "templates/disconnected*.png", "region": [0.3, 0.2, 0.7, 0.6],
-            "threshold": 0.8, "scales": [0.85, 0.92, 1.0, 1.08, 1.16]}), "disconnected")
+            "threshold": 0.8, "scales": [0.85, 0.92, 1.0, 1.08, 1.16]}))
     return bool(_DISC["find"](gray))
 
 

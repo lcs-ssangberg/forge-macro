@@ -191,7 +191,9 @@ assert fm.stash_full(screen)  # found by the wide search, its size remembered
 t0 = time.perf_counter()
 assert not fm.stash_full(plain)  # nothing there: no wide search again so soon - quick
 quick = time.perf_counter() - t0
+sizes = list(fm.MENU["sizes"])
 assert fm.stash_full(screen)  # and it's found at the remembered size
+assert fm.MENU["sizes"] == sizes, (fm.MENU["sizes"], sizes)  # a notice at 0.71x doesn't set the menus' size
 fm.WATCH.clear()
 t0 = time.perf_counter()
 fm.stash_full(plain)  # (the wide search: what every look cost before)

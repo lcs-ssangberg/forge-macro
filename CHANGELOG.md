@@ -7,7 +7,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## Coming next (dev, being tested)
 
-- **Much faster on screens other than 2880x1800.** The self-profile found it: the check for the 'stash full' notice searched the whole screen at 38 sizes on every look whenever the notice wasn't there - about 1 s of a 2.2 s look on a 1920x1080 tester's PC (and the 'Disconnected' check another 0.2 s). Now that wide search runs at most every 15 s, and once the notice has been found its size is remembered. The first 'stash full' on a new screen size can be noticed up to 15 s later.
+- **Much faster on screens other than 2880x1800.** The self-profile found it: the check for the 'stash full' notice searched the whole screen at 38 sizes on every look whenever the notice wasn't there - about 1 s of a 2.2 s look on a 1920x1080 tester's PC. Now that wide search runs at most every 15 s, and once the notice has been found its size is remembered. (The notice is normally found at the menus' size anyway, so selling isn't delayed.)
 
 ## 2026-12-09 evening (main, new: please send logs after 3+ minutes)
 
