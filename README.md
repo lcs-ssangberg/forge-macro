@@ -52,7 +52,7 @@ The macro finds things by their colour and shape, so the game has to look the wa
 | Golems | **Hide All** |
 | Show My Race Look | **Off** |
 | Body Type | **Use My Avatar** |
-| Field of View | **Max** (slider all the way right) |
+| ~~Field of View | **Max** (slider all the way right)~~ |
 | Dungeon Guides | **Off** |
 
 <details>
