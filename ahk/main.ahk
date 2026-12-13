@@ -1,251 +1,194 @@
 #Requires AutoHotkey v2.0
 #SingleInstance Force
-#Include helper.ahk
-; The mining loop, run from AutoHotkey (the Python side only looks): walk to the next rock, swing
-; at it until it's gone, repeat. F6 starts / pauses, F8 quits.
-; Not ported yet: selling (stops when the stash is full), the ore hunt, the break sound, sprinting,
-; and the Python macro's watchdog / respawn. Don't run this and forge_topdown.py together.
-; Safety is the helper's (boss arena, brick floor, the leash around home). Every key and the
-; mouse button are let go when the loop stops, on any error, when Roblox leaves the front, and on exit.
+#Include proc.ahk
+; The launcher. Farming (walking, mining, the ore hunt) is the Python macro, forge_topdown.py, exactly as
+; it runs from a terminal; this window starts it with --launcher and talks to it the way launcher.pyw does:
+; a line "toggle" = the run/pause key, "quit" = the quit key. What it prints is shown here.
+;
+; No F6 / F8 hotkeys in this script: the Python macro binds them itself (they work in Roblox as always), and
+; a second binding here would toggle twice. Quitting is polite (lets go of every key, saves the stats): "quit",
+; then up to 20 s of waiting, and only then a hard end. Closing this window while it runs asks first.
 
 PYTHON := "python"                   ; change if python isn't on PATH
-DIRECT_KEYS := true                  ; true: the helper presses W/A/S/D itself, like forge_topdown.py (the walking logic is the same either way);
-                                     ; false: it asks us to (events) - for comparing the two
-TICK_MS := 20                        ; pause between looks while walking (a look itself takes ~0.3 s)
-NO_ROCKS_S := 30                     ; stop after this long with no rock near home
+GRACE_MS := 20000                    ; how long a quit may take before it is ended (as launcher.pyw)
+ROOT := A_ScriptDir "\.."
 
-h := VisionHelper(PYTHON, A_ScriptDir "\..\vision_helper.py", A_ScriptDir "\..", DIRECT_KEYS ? "--direct-keys" : "")
-EVENT_LOG := EnvGet("LOCALAPPDATA") "\ForgeMacro\ahk_events.log"
-AHK_LOG := EnvGet("LOCALAPPDATA") "\ForgeMacro\ahk_macro.log"  ; what this script did and why it stopped (the helper's own log is vision_helper.log)
-lastState := ""
-held := Map()                        ; "w" -> true while that key is down
-swinging := false                    ; is the left mouse button down?
-running := false
-busy := false                        ; Run() hasn't finished yet
-started := false                     ; has this run been started (home set) yet? Pausing keeps it
+MODES := [
+    ["Ore hunt", "--ore-hunt", "Yellow rocks are mined to half health and finished only when a wanted ore shows on them. Grey rocks are mined as usual."],
+    ["Mine everything", "--all", "Mines every rock, yellow Eclipse rocks first, and sells when full."],
+    ["Moon rocks only", "--moon-only", "Mines only the grey Moon rocks and leaves the yellow ones for you."],
+    ["Mine + record ores", "--all --record-ores", "Mines everything and saves close-ups of every yellow rock (for checking the ore colours)."],
+]
+
+proc := ""                           ; the ProcPipe while the macro runs
+state := "stopped"                   ; stopped | paused | running | stopping
+stopDeadline := 0
+closing := false
+
+keyToggle := HotkeyName("toggle", "F6")
+keyQuit := HotkeyName("quit", "F8")
+
+g := Gui(, "Forge macro")
+g.SetFont("s10")
+g.AddText(, "Mode")
+modeBox := g.AddDropDownList("w260 Choose1", ModeNames())   ; Choose1 = Ore hunt: the main mode
+hint := g.AddText("w640 h40", MODES[1][3])
+modeBox.OnEvent("Change", (*) => hint.Text := MODES[modeBox.Value][3])
+bStart := g.AddButton("w110 Section", "Start")
+bPause := g.AddButton("x+8 w170", "Run / Pause  (" keyToggle ")")
+bStop := g.AddButton("x+8 w110", "Stop  (" keyQuit ")")
+bRoblox := g.AddButton("x+8 w130", "Roblox to front")
+bLogs := g.AddButton("x+8 w110", "Open logs")
+status := g.AddText("xm w640 h40", "")
+g.SetFont("s9", "Consolas")
+out := g.AddEdit("xm w640 r18 ReadOnly -Wrap +VScroll")
+bStart.OnEvent("Click", (*) => Start())
+bPause.OnEvent("Click", (*) => Toggle())
+bStop.OnEvent("Click", (*) => Stop())
+bRoblox.OnEvent("Click", (*) => RobloxToFront())
+bLogs.OnEvent("Click", (*) => Run('"' EnvGet("LOCALAPPDATA") '\ForgeMacro"'))
+g.OnEvent("Close", OnClose)
 OnExit(Quit)
-h.OnEvent := ApplyEvent  ; the helper decides when to hold / let go of keys and the mouse button: we press them
-ToolTip "starting the vision helper..."
-Log("started, direct keys: " DIRECT_KEYS)
-Tip(h.WaitReady() ? "ready - click into Roblox and press F6 to start / pause, F8 to quit" : "the helper didn't start (see %LOCALAPPDATA%\ForgeMacro\vision_helper.log)")
+SetState("stopped")
+g.Show()
+SetTimer(Tick, 100)
 
-F6:: running ? Halt("paused") : Start()
-F8:: ExitApp
+ModeNames() {
+    names := []
+    for m in MODES
+        names.Push(m[1])
+    return names
+}
+
+HotkeyName(which, default) {  ; the key names in config.json (hotkeys section), only for the button labels
+    try {
+        if RegExMatch(FileRead(ROOT "\config.json"), '"' which '"\s*:\s*"(\w+)"', &m)
+            return StrUpper(m[1])
+    }
+    return default
+}
 
 Start() {
-    global running
-    if busy
-        return Tip("still stopping - try again in a second")
-    running := true
-    SetTimer(Run, -1)
-}
-
-Run() {
-    global running, busy, started, lastState
-    busy := true
-    try {
-        ToolTip "starting in 2 s - click into Roblox now"
-        Sleep 2000
-        if running && !started {
-            h.Request("reset")  ; here is home (a pause and resume keeps it)
-            started := true
-        }
-        noRocks := 0
-        while running {
-            r := h.Request("walk", "", 6000)  ; (the first look of a run takes 2+ s: tracker, map)
-            if r = ""
-                {
-                    Halt("the helper didn't answer the walk request (6 s)")
-                    break
-                }
-            err := VisionHelper.Get(r, "error")
-            if err = "roblox_not_in_front" {
-                ReleaseAll()
-                ToolTip "waiting for Roblox to be in front..."
-                Sleep 300
-                continue
-            }
-            if err
-                {
-                    Halt("error: " err)
-                    break
-                }
-            state := VisionHelper.Get(r, "state")
-            if state != lastState {
-                Log("walk state " lastState " -> " state)
-                lastState := state
-            }
-            if state != "inside_rock"
-                SetSwing(false)
-            if state != "none"
-                noRocks := 0
-            switch state {
-                case "walking":  ; the helper holds / releases the keys (events); we only look again
-                    ToolTip("walking to the rock, " VisionHelper.Get(r, "gap") " px")
-                    h.Nap(TICK_MS)
-                case "lost":  ; lost track of the rock: the helper let go; pick again
-                    ReleaseAll()
-                    ToolTip "lost the rock - picking another"
-                case "arrived":
-                    Mine()
-                case "stuck":  ; couldn't get to that rock: the helper skips that spot for a while
-                    ReleaseAll()
-                    ToolTip "couldn't reach that rock - skipping it"
-                    h.Nap(200)
-                case "none":
-                    ReleaseAll()
-                    ToolTip("no rock near home (" Round(++noRocks / 2) " s)")
-                    if noRocks / 2 > NO_ROCKS_S
-                        {
-                            Halt("no rock near home for " NO_ROCKS_S " s")
-                            break
-                        }
-                    Sleep 500
-                case "inside_rock":  ; a rock spawned on us: swing our way out
-                    SetKeys([])
-                    SetSwing(true)
-                    ToolTip "inside a rock - mining out"
-                    Sleep 150
-                case "full":
-                    {
-                        Halt("the stash is full - selling isn't in the AHK macro yet")
-                        break
-                    }
-                default:
-                    {
-                        Halt("unknown state: " state)
-                        break
-                    }
-            }
-        }
-    } catch as e {
-        Log("ERROR " e.Message " (" e.What ", line " e.Line ")")
-        Halt("stopped: " e.Message)
+    global proc
+    if proc
+        return
+    mode := MODES[modeBox.Value]
+    EnvSet("PYTHONIOENCODING", "utf-8")
+    EnvSet("PYTHONUNBUFFERED", "1")
+    cmd := Format('"{1}" -u forge_topdown.py {2} --launcher', PYTHON, mode[2])
+    Say("[launcher] " mode[1] "  (" FormatTime(, "HH:mm:ss") ")")
+    try
+        proc := ProcPipe(cmd, ROOT)
+    catch as e {
+        Say("[launcher] couldn't start it: " e.Message)
+        return
     }
-    ReleaseAll()
-    try h.Request("stop")
-    busy := false
+    SetState("paused")  ; it starts paused: Run / Pause (or the key in Roblox) sets it going
 }
 
-Mine() {  ; swing at the rock we're at until the helper says it's gone
-    ReleaseAll()
-    Log("mine: start " h.Request("mine_start"))
-    while running {
-        r := h.Request("mine_check", "", 3000)
-        if r = ""
-            return Halt("the helper didn't answer")
-        err := VisionHelper.Get(r, "error")
-        if err = "roblox_not_in_front" {
-            ReleaseAll()
-            ToolTip "waiting for Roblox to be in front..."
-            Sleep 300
-            continue
-        }
-        if err
-            return Halt("error: " err)
-        state := VisionHelper.Get(r, "state")
-        SetSwing(VisionHelper.Get(r, "swing") = "true")
-        keys := ParseKeys(r)
-        ms := Integer(VisionHelper.Get(r, "hold_ms") || 0)
-        if keys.Length && ms > 0 {  ; a short step: face the rock / get closer / back off
-            SetKeys(keys)
-            Sleep ms
-            SetKeys([])
-        }
-        if state = "full"
-            return Halt("the stash is full - selling isn't in the AHK macro yet")
-        if state != "mining" {
-            Log("mine: " state " after " VisionHelper.Get(r, "elapsed") " s")
-            break
-        }
-        ToolTip("mining (" VisionHelper.Get(r, "elapsed") " s)")
-        Sleep 120
-    }
-    ReleaseAll()
-}
-
-ParseKeys(reply) {
-    keys := []
-    if RegExMatch(reply, '"keys":\s*\[([^\]]*)\]', &m) {
-        pos := 1
-        while pos := RegExMatch(m[1], '"(\w)"', &k, pos) {
-            keys.Push(k[1])
-            pos += k.Len
-        }
-    }
-    return keys
-}
-
-SetKeys(keys) {  ; our own presses (the short steps while mining): exactly these keys down, the others up
-    for k in ["w", "a", "s", "d"] {
-        want := false
-        for x in keys
-            want := want || x = k
-        SetKey(k, want)
+Toggle() {
+    if proc && (state = "paused" || state = "running") {
+        proc.Send("toggle")
+        if state = "paused"
+            SetTimer(RobloxToFront, -150)
     }
 }
 
-SetKey(k, down) {
-    if down && !held.Has(k) {
-        SendInput "{" k " down}"
-        held[k] := true
-    } else if !down && held.Has(k) {
-        SendInput "{" k " up}"
-        held.Delete(k)
+Stop() {
+    global stopDeadline
+    if proc && state != "stopping" {
+        proc.Send("quit")
+        stopDeadline := A_TickCount + GRACE_MS
+        SetState("stopping")
     }
 }
 
-ApplyEvent(line) {  ; {"event":"key","key":"d","down":true} / {"event":"mouse","button":"left","down":true}
-    ft := 0
-    DllCall("GetSystemTimeAsFileTime", "int64*", &ft)
-    lag := Round((ft / 10000000 - 11644473600 - Number(VisionHelper.Get(line, "t") || 0)) * 1000)  ; ms from the helper's decision to now
-    try FileAppend(FormatTime(, "HH:mm:ss") " " VisionHelper.Get(line, "key") VisionHelper.Get(line, "button") " "
-        (VisionHelper.Get(line, "down") = "true" ? "down" : "up") " lag " lag " ms`n", EVENT_LOG)
-    down := VisionHelper.Get(line, "down") = "true"
-    if VisionHelper.Get(line, "event") = "key"
-        SetKey(VisionHelper.Get(line, "key"), down)
-    else if VisionHelper.Get(line, "button") = "left"
-        SetSwing(down)
-}
-
-SetSwing(on) {
-    global swinging
-    if on && !swinging {
-        Click "Down"
-        swinging := true
-    } else if !on && swinging {
-        Click "Up"
-        swinging := false
+Tick() {  ; read what the macro prints (always: a full pipe would freeze it mid-walk) and follow its state
+    global proc
+    if !proc
+        return
+    proc.Poll()
+    for line in proc.Lines() {
+        Say(line)
+        if InStr(line, "[macro] RUNNING")
+            SetState("running")
+        else if InStr(line, "[macro] PAUSED")
+            SetState("paused")
+        else if InStr(line, "[macro] quitting")
+            SetState("stopping")
+    }
+    if state = "stopping" && A_TickCount > stopDeadline && proc.Alive() {
+        Say("[launcher] it didn't stop in " GRACE_MS // 1000 " s - ending it")
+        proc.Terminate()
+    }
+    if !proc.Alive() {
+        proc.Poll()
+        for line in proc.Lines()
+            Say(line)
+        Say("[launcher] finished")
+        proc.CloseHandles()
+        proc := ""
+        SetState("stopped")
+        if closing
+            ExitApp
     }
 }
 
-ReleaseAll() {
-    for k in held.Clone()
-        SetKey(k, false)
-    SetSwing(false)
+SetState(s) {
+    global state
+    state := s
+    titles := Map(
+        "stopped", "Not running. Pick a mode and press Start. It starts paused: then press Run / Pause (or " keyToggle " in Roblox). Roblox must stay in front while it runs.",
+        "paused", "Paused. Press Run / Pause (or " keyToggle " in Roblox) to go. Roblox is brought to the front for you.",
+        "running", "Running. Keep Roblox in front. " keyToggle " pauses, " keyQuit " quits.",
+        "stopping", "Stopping... letting go of the keys and saving the stats.")
+    status.Text := titles[s]
+    busy := s != "stopped"
+    bStart.Enabled := !busy
+    modeBox.Enabled := !busy
+    bPause.Enabled := s = "paused" || s = "running"
+    bStop.Enabled := busy && s != "stopping"
 }
 
-Halt(why) {
-    global running
-    Log("halt: " why)
-    running := false
-    ReleaseAll()
-    Tip(why)
+Say(text) {  ; append a line to the output box, keeping it from growing without end
+    if SendMessage(0xE, 0, 0, out) > 60000                ; WM_GETTEXTLENGTH
+        out.Value := ""
+    SendMessage(0xB1, -1, -1, out)                        ; EM_SETSEL: the end
+    line := text "`r`n"
+    SendMessage(0xC2, 0, StrPtr(line), out)               ; EM_REPLACESEL
+    SendMessage(0x115, 7, 0, out)                         ; WM_VSCROLL, SB_BOTTOM
 }
 
-Quit(*) {
-    global running
-    Log("exit")
-    running := false
-    ReleaseAll()
-    h.Close()
+RobloxToFront() {
+    if WinExist("ahk_exe RobloxPlayerBeta.exe")
+        WinActivate
 }
 
-Log(msg) {
-    try FileAppend(FormatTime(, "HH:mm:ss") " " msg "`n", AHK_LOG)
+OnClose(*) {
+    global closing
+    if !proc
+        ExitApp
+    if MsgBox("Something is still running. Stop it and close?", "Forge macro", "YesNo Icon?") != "Yes"
+        return true  ; stay open
+    closing := true
+    Stop()
+    return true     ; ...and close when it has stopped (Tick)
 }
 
-Tip(text) {
-    ToolTip(text)
-    SetTimer(() => ToolTip(), -3000)
+Quit(*) {  ; however this script ends: ask the macro to stop, wait, and only then end it
+    global proc
+    if !proc
+        return
+    if proc.Alive() {
+        proc.Send("quit")
+        end := A_TickCount + GRACE_MS
+        while proc.Alive() && A_TickCount < end {
+            proc.Poll()  ; (keep its output flowing while it stops)
+            proc.Lines()
+            Sleep 50
+        }
+        proc.Terminate()
+    }
+    proc.CloseHandles()
+    proc := ""
 }

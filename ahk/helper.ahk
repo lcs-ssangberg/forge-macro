@@ -6,66 +6,13 @@
 ;   reply := h.Request("nearest_rock")  ; the reply line, or "" on timeout / helper gone
 ;   VisionHelper.Get(reply, "x")        ; one scalar field (first match); arrays/objects: use RegExMatch
 ;   h.Close()
-class VisionHelper {
-    hProc := 0
-    hIn := 0
-    hOut := 0
-    buf := ""
+#Include proc.ahk
+class VisionHelper extends ProcPipe {
     id := 0
     OnEvent := ""    ; called with each {"event":"key"|"mouse",...} line (the helper asks us to press / release something)
 
     __New(python, script, workdir, args := "") {
-        p := A_PtrSize
-        sa := Buffer(p * 3, 0)                       ; SECURITY_ATTRIBUTES (inheritable handles)
-        NumPut("uint", sa.Size, sa, 0)
-        NumPut("int", 1, sa, p * 2)
-        inR := inW := outR := outW := 0
-        DllCall("CreatePipe", "ptr*", &inR, "ptr*", &inW, "ptr", sa, "uint", 0)
-        DllCall("CreatePipe", "ptr*", &outR, "ptr*", &outW, "ptr", sa, "uint", 0)
-        DllCall("SetHandleInformation", "ptr", inW, "uint", 1, "uint", 0)   ; our ends are not inherited
-        DllCall("SetHandleInformation", "ptr", outR, "uint", 1, "uint", 0)
-        si := Buffer(p = 8 ? 104 : 68, 0)            ; STARTUPINFOW
-        NumPut("uint", si.Size, si, 0)
-        NumPut("uint", 0x100, si, p = 8 ? 60 : 44)   ; STARTF_USESTDHANDLES
-        NumPut("ptr", inR, si, p = 8 ? 80 : 56)
-        NumPut("ptr", outW, si, p = 8 ? 88 : 60)
-        NumPut("ptr", outW, si, p = 8 ? 96 : 64)
-        pi := Buffer(p * 2 + 8, 0)                   ; PROCESS_INFORMATION
-        ok := DllCall("CreateProcessW", "ptr", 0, "str", Format('"{1}" -u "{2}" {3}', python, script, args),
-            "ptr", 0, "ptr", 0, "int", 1, "uint", 0x08000000, "ptr", 0, "str", workdir, "ptr", si, "ptr", pi)  ; no console window
-        DllCall("CloseHandle", "ptr", inR)
-        DllCall("CloseHandle", "ptr", outW)
-        if !ok {
-            DllCall("CloseHandle", "ptr", inW)
-            DllCall("CloseHandle", "ptr", outR)
-            throw OSError("couldn't start " python)
-        }
-        DllCall("CloseHandle", "ptr", NumGet(pi, p, "ptr"))   ; the thread handle
-        this.hProc := NumGet(pi, 0, "ptr")
-        this.hIn := inW
-        this.hOut := outR
-    }
-
-    Alive() {
-        code := 0
-        return this.hProc && DllCall("GetExitCodeProcess", "ptr", this.hProc, "uint*", &code) && code = 259
-    }
-
-    Send(text) {
-        n := StrPut(text "`n", "UTF-8") - 1
-        b := Buffer(n + 1)
-        StrPut(text "`n", b, "UTF-8")
-        written := 0
-        DllCall("WriteFile", "ptr", this.hIn, "ptr", b, "uint", n, "uint*", &written, "ptr", 0)
-    }
-
-    Poll() {
-        avail := got := 0
-        while DllCall("PeekNamedPipe", "ptr", this.hOut, "ptr", 0, "uint", 0, "ptr", 0, "uint*", &avail, "ptr", 0) && avail {
-            b := Buffer(avail)
-            DllCall("ReadFile", "ptr", this.hOut, "ptr", b, "uint", avail, "uint*", &got, "ptr", 0)
-            this.buf .= StrGet(b, got, "UTF-8")
-        }
+        super.__New(Format('"{1}" -u "{2}" {3}', python, script, args), workdir)
     }
 
     NextLine() {  ; the next protocol line (stray lines not starting with "{" are dropped), or ""
@@ -128,11 +75,9 @@ class VisionHelper {
             return
         if this.Alive() {
             this.Send('{"id":0,"cmd":"quit"}')
-            if DllCall("WaitForSingleObject", "ptr", this.hProc, "uint", 1500) != 0
-                DllCall("TerminateProcess", "ptr", this.hProc, "uint", 1)
+            if !this.WaitExit(1500)
+                this.Terminate()
         }
-        for h in [this.hProc, this.hIn, this.hOut]
-            DllCall("CloseHandle", "ptr", h)
-        this.hProc := 0
+        this.CloseHandles()
     }
 }

@@ -5,6 +5,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
+## 2026-12-13 late (dev: farming stays in Python; AHK is the launcher)
+
+- **`ahk/main.ahk` is now a launcher window** for the Python macro (ore hunt is the default mode; also mine everything, moon rocks only, record ores): Start, Run / Pause, Stop, Roblox to front, Open logs, and the macro's output. It runs `forge_topdown.py --launcher` and sends `toggle` / `quit` like launcher.pyw. It binds no keys (the Python macro keeps F6 / F8). Quit is polite: `quit`, up to 20 s, then ended; killing the launcher makes the macro quit too (closed stdin). `launcher.pyw` lists Ore hunt first as well.
+- **Why:** the AHK + helper version of walking and mining reached about a third of the Python macro's speed (about 1 rock a minute against 3.5), so that loop stays in Python. The experiment is kept in `ahk/vision_loop.ahk` + `vision_helper.py`; `ahk/proc.ahk` is the shared hidden-process-with-pipes class.
+
 ## 2026-12-13 (dev: first step of the AutoHotkey move)
 
 - **New `vision_helper.py`: the Python side of the hybrid.** AutoHotkey starts it once and asks `nearest_rock` over stdin/stdout (one JSON line each way, described in `docs/protocol.md`). It reuses `find_rocks` and `not_by_pillar` from `forge_topdown.py` and never presses a key or clicks. The macro itself is unchanged.

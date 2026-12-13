@@ -5,15 +5,19 @@ the screen and presses keys/mouse; it never touches the Roblox client. Personal 
 GitHub (private): `main` = working version, `dev` = being worked on.
 
 ## Direction (hybrid)
-- AutoHotkey v2 runs the macro: hotkeys, main loop, walking, menus, selling, OCR reads.
-- Python is only the vision helper: finding rocks and ores, tracking movement.
-- AHK starts the Python helper once and they talk in JSON, one message per line
-  (AHK sends a request on stdin, Python answers on stdout). Keep that format documented in docs/protocol.md.
-- Port to AHK one feature at a time; the Python macro keeps working until each part is replaced.
+- **Decided 2026-12-13: farming stays in Python.** Walking, mining and the ore hunt run in `forge_topdown.py` exactly
+  as before (its tracker, `approach()` and `_mine()` are tuned and work). Porting that loop to AHK was tried
+  (`ahk/vision_loop.ahk` + `vision_helper.py`, protocol in docs/protocol.md): it reached about a third of the
+  Python macro's speed, because a real-time loop split over two processes loses what the tracker thread does
+  within ms. Kept as an experiment, not the way forward for farming.
+- AutoHotkey v2 is the launcher and takes over the parts that are not real-time: `ahk/main.ahk` starts
+  `forge_topdown.py --launcher` (ore hunt is the default mode) and sends `toggle` / `quit` lines on its stdin, the
+  same way launcher.pyw does. Later candidates: menus, selling, OCR reads. Ask before porting a piece.
+- Python keeps the vision. Port one feature at a time; the Python macro keeps working until each part is replaced.
 
 ## Commands
 - Run: `python forge_topdown.py` (modes: `--moon-only`, `--ore-hunt`, `--record-ores`, `--test`, `--test-sell`)
-- Run the AHK side: `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\main.ahk`
+- Run the AHK launcher: `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\main.ahk` (F6 / F8 are the Python macro's own keys; the launcher binds none)
 - Tests (no game needed): `python tests/test_detect.py`, `python tests/test_walk.py` and `python tests/test_helper.py`
 - Launcher window: `pythonw launcher.pyw`
 
@@ -28,4 +32,4 @@ GitHub (private): `main` = working version, `dev` = being worked on.
 - Screen coordinates were tuned on 2880x1800; pixel values in config.json assume that unless scaled.
 - Debug images (topdown_frame.png, topdown_debug.png) are large and gitignored; don't open them unless asked.
 - Logs and problem screenshots live in %LOCALAPPDATA%\ForgeMacro, not in this folder.
-- launcher.pyw still drives the Python macro over stdin ("toggle" / "quit"). It gets replaced by the AHK side, then later a Rust UI.
+- launcher.pyw and ahk/main.ahk both drive the Python macro over stdin ("toggle" / "quit"); the AHK one is meant to replace launcher.pyw, then later a Rust UI.

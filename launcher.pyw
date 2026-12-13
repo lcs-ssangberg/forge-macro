@@ -25,9 +25,9 @@ NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: no black console window for the macr
 MAX_LINES = 4000
 
 MODES = [
-    ("Mine everything", ["--all"], "Mines every rock, yellow Eclipse rocks first, and sells when full."),
     ("Ore hunt", ["--ore-hunt"], "Yellow rocks are mined to half health and finished only when a wanted "
                                  "ore shows on them. Grey rocks are mined as usual."),
+    ("Mine everything", ["--all"], "Mines every rock, yellow Eclipse rocks first, and sells when full."),
     ("Moon rocks only", ["--moon-only"], "Mines only the grey Moon rocks and leaves the yellow ones for you."),
     ("Mine + record ores", ["--all", "--record-ores"], "Mines everything and saves close-ups of every yellow "
                                                        "rock (for checking the ore colours)."),
