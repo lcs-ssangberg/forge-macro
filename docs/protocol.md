@@ -86,6 +86,10 @@ phone message), `no_mine_started` (`mine_check` before `mine_start`).
 
 ## Events (no `id`)
 
+`vision_helper.py --direct-keys` (an A/B switch, off by default): the helper presses the movement keys and the
+mouse button itself with pydirectinput, as `forge_topdown.py` does, and sends no `key`/`mouse` events. It
+exists to tell a problem of the AHK key path from one of the walking logic. The `ready` event says which.
+
 - `{"event":"key","key":"d","down":true}` / `{"event":"mouse","button":"left","down":false}` - **the helper asks
   you to press or release something.** It presses nothing itself: the macro's own movement code (`set_keys`,
   the tracker letting go at the rock, the sprint key) calls key/mouse down/up, and those calls come out here

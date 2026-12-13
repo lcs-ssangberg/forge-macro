@@ -33,7 +33,7 @@ def ask(text):
 
 try:
     ready = get()
-    assert ready == {"event": "ready", "version": 1}, ready
+    assert ready == {"event": "ready", "version": 1, "direct_keys": False}, ready
     assert ask('{"id":1,"cmd":"ping"}') == {"id": 1, "ok": True}
     assert ask("this is not json") == {"id": None, "ok": False, "error": "bad_json"}
     assert ask('[1,2]')["error"] == "bad_json"
@@ -55,6 +55,20 @@ finally:
     if p.poll() is None:
         p.kill()
 print(f"pipe protocol ok ({len(seen)} lines, all JSON)")
+
+# --direct-keys: same protocol, says so in `ready`
+p2 = subprocess.Popen([sys.executable, "-u", os.path.join(ROOT, "vision_helper.py"), "--direct-keys"], cwd=ROOT,
+                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+try:
+    assert json.loads(p2.stdout.readline()) == {"event": "ready", "version": 1, "direct_keys": True}
+    p2.stdin.write('{"id":1,"cmd":"quit"}\n')
+    p2.stdin.flush()
+    assert json.loads(p2.stdout.readline()) == {"id": 1, "ok": True}
+    assert p2.wait(10) == 0
+finally:
+    if p2.poll() is None:
+        p2.kill()
+print("direct-keys mode starts and quits")
 
 # ---- in this process: the rock mapping, and 'never sends input' ------------------------------------
 import vision_helper as vh  # noqa: E402

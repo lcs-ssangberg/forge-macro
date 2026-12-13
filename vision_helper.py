@@ -16,6 +16,7 @@ import time
 import traceback
 
 VERSION = 1
+DIRECT_KEYS = "--direct-keys" in sys.argv
 fm = td = None  # forge_macro / forge_topdown, imported by _load() (after stdout is made safe)
 _scr = None     # the Screen, made on the first look
 _proto = None   # the protocol stream (stdout as it was at start); set by main()
@@ -83,10 +84,12 @@ def _load():
         for n in names.split():
             if hasattr(mod, n):
                 setattr(mod, n, refuse)
-    fm.pydirectinput.keyDown = lambda key, *a, **k: send({"event": "key", "key": str(key), "down": True})
-    fm.pydirectinput.keyUp = lambda key, *a, **k: send({"event": "key", "key": str(key), "down": False})
-    fm.pydirectinput.mouseDown = lambda *a, button="left", **k: send({"event": "mouse", "button": button, "down": True})
-    fm.pydirectinput.mouseUp = lambda *a, button="left", **k: send({"event": "mouse", "button": button, "down": False})
+    if DIRECT_KEYS:  # A/B switch (--direct-keys): the helper presses the movement keys / mouse button ITSELF, as
+        return        # forge_topdown.py does - to tell a problem of the AHK key path from one of the walking logic
+    fm.pydirectinput.keyDown = lambda key, *a, **k: send({"event": "key", "key": str(key), "down": True, "t": time.time()})
+    fm.pydirectinput.keyUp = lambda key, *a, **k: send({"event": "key", "key": str(key), "down": False, "t": time.time()})
+    fm.pydirectinput.mouseDown = lambda *a, button="left", **k: send({"event": "mouse", "button": button, "down": True, "t": time.time()})
+    fm.pydirectinput.mouseUp = lambda *a, button="left", **k: send({"event": "mouse", "button": button, "down": False, "t": time.time()})
 
 
 def _rocks(bgr):
@@ -522,7 +525,8 @@ def main():
         traceback.print_exc()
         send({"event": "fatal", "error": f"{type(ex).__name__}: {ex}"})
         return 1
-    send({"event": "ready", "version": VERSION})
+    td.log(f"[helper] started, keys: {'pressed by the helper itself (--direct-keys)' if DIRECT_KEYS else 'pressed by AHK (events)'}")
+    send({"event": "ready", "version": VERSION, "direct_keys": DIRECT_KEYS})
     for line in sys.stdin:  # ends when AHK closes the pipe (or dies): no orphan helper
         if not line.strip():
             continue

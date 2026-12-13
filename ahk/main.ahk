@@ -9,10 +9,13 @@
 ; mouse button are let go when the loop stops, on any error, when Roblox leaves the front, and on exit.
 
 PYTHON := "python"                   ; change if python isn't on PATH
+DIRECT_KEYS := true                  ; true: the helper presses W/A/S/D itself, like forge_topdown.py (the walking logic is the same either way);
+                                     ; false: it asks us to (events) - for comparing the two
 TICK_MS := 20                        ; pause between looks while walking (a look itself takes ~0.3 s)
 NO_ROCKS_S := 30                     ; stop after this long with no rock near home
 
-h := VisionHelper(PYTHON, A_ScriptDir "\..\vision_helper.py", A_ScriptDir "\..")
+h := VisionHelper(PYTHON, A_ScriptDir "\..\vision_helper.py", A_ScriptDir "\..", DIRECT_KEYS ? "--direct-keys" : "")
+EVENT_LOG := EnvGet("LOCALAPPDATA") "\ForgeMacro\ahk_events.log"
 held := Map()                        ; "w" -> true while that key is down
 swinging := false                    ; is the left mouse button down?
 running := false
@@ -183,6 +186,11 @@ SetKey(k, down) {
 }
 
 ApplyEvent(line) {  ; {"event":"key","key":"d","down":true} / {"event":"mouse","button":"left","down":true}
+    ft := 0
+    DllCall("GetSystemTimeAsFileTime", "int64*", &ft)
+    lag := Round((ft / 10000000 - 11644473600 - Number(VisionHelper.Get(line, "t") || 0)) * 1000)  ; ms from the helper's decision to now
+    try FileAppend(FormatTime(, "HH:mm:ss") " " VisionHelper.Get(line, "key") VisionHelper.Get(line, "button") " "
+        (VisionHelper.Get(line, "down") = "true" ? "down" : "up") " lag " lag " ms`n", EVENT_LOG)
     down := VisionHelper.Get(line, "down") = "true"
     if VisionHelper.Get(line, "event") = "key"
         SetKey(VisionHelper.Get(line, "key"), down)

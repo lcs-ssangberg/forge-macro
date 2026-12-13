@@ -14,7 +14,7 @@ class VisionHelper {
     id := 0
     OnEvent := ""    ; called with each {"event":"key"|"mouse",...} line (the helper asks us to press / release something)
 
-    __New(python, script, workdir) {
+    __New(python, script, workdir, args := "") {
         p := A_PtrSize
         sa := Buffer(p * 3, 0)                       ; SECURITY_ATTRIBUTES (inheritable handles)
         NumPut("uint", sa.Size, sa, 0)
@@ -31,7 +31,7 @@ class VisionHelper {
         NumPut("ptr", outW, si, p = 8 ? 88 : 60)
         NumPut("ptr", outW, si, p = 8 ? 96 : 64)
         pi := Buffer(p * 2 + 8, 0)                   ; PROCESS_INFORMATION
-        ok := DllCall("CreateProcessW", "ptr", 0, "str", Format('"{1}" -u "{2}"', python, script),
+        ok := DllCall("CreateProcessW", "ptr", 0, "str", Format('"{1}" -u "{2}" {3}', python, script, args),
             "ptr", 0, "ptr", 0, "int", 1, "uint", 0x08000000, "ptr", 0, "str", workdir, "ptr", si, "ptr", pi)  ; no console window
         DllCall("CloseHandle", "ptr", inR)
         DllCall("CloseHandle", "ptr", outW)
