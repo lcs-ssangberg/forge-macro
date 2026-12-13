@@ -17,7 +17,7 @@ import traceback
 VERSION = 1
 fm = td = None  # forge_macro / forge_topdown, imported by _load() (after stdout is made safe)
 _scr = None     # the Screen, made on the first look
-S = {"on": False, "target": None, "mine": None, "disc_t": 0.0, "picked_at": 0.0}  # the walk/mine session (see reset)
+S = {"on": False, "target": None, "mine": None, "disc_t": 0.0, "picked_at": 0.0, "sector": None, "last_state": None}  # the walk/mine session (see reset)
 
 
 def _quiet_stdout():
@@ -26,7 +26,13 @@ def _quiet_stdout():
     proto = os.fdopen(os.dup(1), "w", buffering=1, newline="\n", encoding="utf-8")  # (python -u doesn't cover this one)
     base = os.environ.get("LOCALAPPDATA") or os.path.dirname(os.path.abspath(__file__))
     os.makedirs(os.path.join(base, "ForgeMacro"), exist_ok=True)
-    fd = os.open(os.path.join(base, "ForgeMacro", "vision_helper.log"), os.O_WRONLY | os.O_CREAT | os.O_APPEND)
+    path = os.path.join(base, "ForgeMacro", "vision_helper.log")
+    try:  # one run's log is a few hundred KB: keep the last two files, not an ever-growing one
+        if os.path.getsize(path) > 2_000_000:
+            os.replace(path, path + ".old")
+    except OSError:
+        pass
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND)
     os.dup2(fd, 1)
     os.dup2(fd, 2)
     try:  # a child process gets the Windows handle, not the C fd: move that too
@@ -169,10 +175,11 @@ def _dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
-def walk():
+def _walk():
     """One step of walking to the next rock: which keys to hold, as `step`, but with the macro's
     own picking (rocks within the leash, yellow first, then nearest) and following the same rock
     from look to look. state: walking | arrived | none (nothing near home) | inside_rock | full | stuck."""
+    t0 = time.time()
     if td.T.get("mine") == "ore_hunt":  # its rock choice (rock_cost, the ore checks) isn't ported: don't quietly do something else
         return {"ok": False, "error": "ore_hunt_not_supported"}
     look = _session_look()
@@ -197,7 +204,9 @@ def walk():
             S["target"] = None
             return {**out, "state": "none"}
         t = min([r for r in inside if r[4]] or inside, key=lambda r: r[3])
-        S["picked_at"] = time.time()
+        S["picked_at"], S["sector"] = time.time(), None
+        td.log(f"[walk] going to {'YELLOW ' if t[4] else ''}rock at ({t[0]:.0f},{t[1]:.0f}), edge {td.gap(t, P):.0f}px away, "
+               f"{td.from_home(t, P):.0f}px from home")
     elif time.time() - S["picked_at"] > td.T["approach_timeout_s"]:
         # not there after all this time (a wall, the pillar): skip that spot for a while
         td.remember_mined(t, td.T["skip_s"], hide_all=True)
@@ -205,13 +214,44 @@ def walk():
         return {**out, "state": "stuck"}
     S["target"] = t
     out["rock"] = _rock(t, left, top)
-    if td.gap(t, P) <= td.T["touch_px"]:
+    g = td.gap(t, P)
+    out.update(gap=round(float(g), 1), hold_ms=0)
+    if g <= td.T["touch_px"]:
+        S["sector"] = None
         return {**out, "state": "arrived", "arrived": True}
-    out["keys"] = sorted(td.safe_keys(td.SECTOR_KEYS[td.sector_toward(t[0] - P[0], t[1] - P[1])]))
+    # keep the direction until the rock is clearly in another one (as the macro does): no flickering near a diagonal
+    S["sector"] = td.sector_toward(t[0] - P[0], t[1] - P[1], S.get("sector"))
+    keys = td.safe_keys(td.SECTOR_KEYS[S["sector"]])
+    # the picture is already `age` old when this goes out and the caller keeps walking until it hears
+    # from us: when the rock would be touched sooner than the next look, say how long to hold (0 = keep holding)
+    speed = bgr.shape[1] / (2880 * td.T.get("walk_s_per_px", 0.00324))  # px/s (the macro's measured walking speed)
+    ms = 1000 * (g - td.T["touch_px"]) / speed - 1000 * (time.time() - t0)
+    if keys and ms <= 0:
+        keys = set()
+    elif keys and ms < 600:
+        out["hold_ms"] = max(int(ms), 30)
+    out["keys"] = sorted(keys)
+    return out
+
+
+def walk():
+    t0 = time.time()
+    out = _walk()
+    if out.get("ok"):
+        state = out["state"]
+        if state != S.get("last_state"):
+            td.log(f"[walk] {S.get('last_state')} -> {state}")
+            S["last_state"] = state
+        if "gap" in out:
+            td.log(f"[walk] look {time.time() - t0:.2f}s, gap {out['gap']:.0f}px, keys {''.join(out['keys']) or '-'}, "
+                   f"hold {out['hold_ms']}ms, slid {math.hypot(*td._prev['shift']):.0f}px")
+    else:
+        td.log(f"[walk] {out['error']}")
     return out
 
 
 def mine_start():
+    td.log("[mine] at the rock - swinging")
     S["mine"] = {"start": time.time(), "target": S["target"], "sizes": [], "baseline": None, "shrunk": 0,
                  "gone": 0, "gone_since": None, "first": True, "next_nudge": 0.0, "closeups": 0, "backs": 0}
     return {"ok": True}
@@ -287,7 +327,14 @@ def _mine_check():
 
 
 def mine_check():
+    M = S["mine"]
     out = _mine_check()
+    if M is not None and out.get("ok"):
+        td.log(f"[mine] {out['state']} {out['elapsed']}s, swing {out['swing']}, keys {''.join(out['keys']) or '-'}"
+               f"{' hold ' + str(out['hold_ms']) + 'ms' if out['hold_ms'] else ''}, gone {out['gone']}, "
+               f"baseline {M['baseline'] and round(M['baseline'])}, shrunk {M['shrunk']}")
+    elif not out.get("ok"):
+        td.log(f"[mine] {out['error']}")
     if out.get("state") in ("mined", "full", "gave_up", "closeup"):  # done with this rock: the walk picks a new one
         S["target"], S["mine"] = None, None
     return out

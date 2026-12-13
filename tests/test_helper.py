@@ -124,6 +124,7 @@ try:
     looks["rocks"] = [(1200.0, 454.0, 900.0, 100.0, False), (800.0, 100.0, 900.0, 400.0, True)]
     w = vh.walk()
     assert w["state"] == "walking" and w["rock"]["kind"] == "yellow" and w["keys"] == ["w"], w
+    assert w["hold_ms"] == 0, w  # far away: keep holding the keys
     looks["rocks"] = [(1200.0, 454.0, 900.0, 50.0, False), (805.0, 110.0, 900.0, 390.0, True)]
     assert vh.walk()["rock"]["kind"] == "yellow"  # still the same one, though the grey is nearer now
     looks["rocks"] = [(805.0, 440.0, 900.0, 10.0, True)]
@@ -132,6 +133,21 @@ try:
     fresh()
     looks["rocks"] = []
     assert vh.walk()["state"] == "none"
+    # close: hold only as long as it takes to touch it (the picture is old by the time we answer); at it already: let go
+    fresh()
+    looks["rocks"] = [(1100.0, 454.0, 900.0, 60.0, False)]  # 1600 px wide: ~171 px/s, so 34 px to go = ~200 ms
+    w = vh.walk()
+    assert w["keys"] == ["d"] and 150 < w["hold_ms"] < 250 and w["gap"] == 60.0, w
+    looks["rocks"] = [(1100.0, 454.0, 900.0, 27.0, False)]
+    assert vh.walk()["hold_ms"] == 30
+    # no direction flicker near a diagonal: 5 degrees picks d, and 25 degrees stays d (fresh it would be d+s)
+    fresh()
+    looks["rocks"] = [(1100.0, 480.5, 900.0, 300.0, False)]
+    assert vh.walk()["keys"] == ["d"]
+    looks["rocks"] = [(1100.0, 594.5, 900.0, 300.0, False)]
+    assert vh.walk()["keys"] == ["d"]
+    looks["rocks"] = [(1000.0, 800.0, 900.0, 300.0, False)]  # now clearly below-right: it may turn
+    assert vh.walk()["keys"] == ["d", "s"]
     # stuck: the same rock for longer than approach_timeout_s without arriving -> skipped
     fresh()
     looks["rocks"] = [(1200.0, 454.0, 900.0, 300.0, False)]

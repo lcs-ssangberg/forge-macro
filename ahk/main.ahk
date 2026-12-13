@@ -9,7 +9,7 @@
 ; mouse button are let go when the loop stops, on any error, when Roblox leaves the front, and on exit.
 
 PYTHON := "python"                   ; change if python isn't on PATH
-TICK_MS := 120                       ; how often the walking keys are re-decided
+TICK_MS := 30                        ; pause between looks while walking (a look itself takes ~0.3 s)
 NO_ROCKS_S := 30                     ; stop after this long with no rock near home
 
 h := VisionHelper(PYTHON, A_ScriptDir "\..\vision_helper.py", A_ScriptDir "\..")
@@ -70,9 +70,13 @@ Run() {
                 noRocks := 0
             switch state {
                 case "walking":
+                    ToolTip("walking to the " VisionHelper.Get(r, "kind") " rock, " VisionHelper.Get(r, "gap") " px")
                     SetKeys(ParseKeys(r))
-                    ToolTip("walking to the " VisionHelper.Get(r, "kind") " rock, " VisionHelper.Get(r, "distance") " px")
-                    Sleep TICK_MS
+                    if ms := Integer(VisionHelper.Get(r, "hold_ms") || 0) {  ; close: hold just long enough, then let go and look again
+                        Sleep ms
+                        SetKeys([])
+                    } else
+                        Sleep TICK_MS
                 case "arrived":
                     Mine()
                 case "stuck":  ; couldn't get to that rock: the helper skips that spot for a while

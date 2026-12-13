@@ -62,7 +62,10 @@ themselves if you forget; call `reset` again only to start over from a new home)
 holds the keys and the mouse button.
 
 `walk` - one step toward the next rock. `state`:
-- `walking`: hold `keys` (as for `step`); ask again in ~100-150 ms. It keeps following the same rock.
+- `walking`: hold `keys` (as for `step`) and ask again. It keeps following the same rock, and keeps its direction
+  until the rock is clearly in another one. `gap` = px to the rock's edge. `hold_ms` 0 = keep holding until the next
+  reply; above 0 = the rock will be touched in about that long (the picture is already old): hold the keys that
+  long, let go, and look again. `keys` empty with state `walking` = it would be there by now: let go and look.
 - `arrived`: touching the rock. Let go of the keys, call `mine_start`, then `mine_check` in a loop.
 - `none`: no rock near home. `inside_rock`: a rock spawned on us - hold the mouse button until it changes.
 - `full`: the stash is full (the macro would sell here).
