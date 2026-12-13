@@ -9,7 +9,7 @@
 ; mouse button are let go when the loop stops, on any error, when Roblox leaves the front, and on exit.
 
 PYTHON := "python"                   ; change if python isn't on PATH
-TICK_MS := 30                        ; pause between looks while walking (a look itself takes ~0.3 s)
+TICK_MS := 20                        ; pause between looks while walking (a look itself takes ~0.3 s)
 NO_ROCKS_S := 30                     ; stop after this long with no rock near home
 
 h := VisionHelper(PYTHON, A_ScriptDir "\..\vision_helper.py", A_ScriptDir "\..")
@@ -19,6 +19,7 @@ running := false
 busy := false                        ; Run() hasn't finished yet
 started := false                     ; has this run been started (home set) yet? Pausing keeps it
 OnExit(Quit)
+h.OnEvent := ApplyEvent  ; the helper decides when to hold / let go of keys and the mouse button: we press them
 ToolTip "starting the vision helper..."
 Tip(h.WaitReady() ? "ready - click into Roblox and press F6 to start / pause, F8 to quit" : "the helper didn't start (see %LOCALAPPDATA%\ForgeMacro\vision_helper.log)")
 
@@ -69,20 +70,18 @@ Run() {
             if state != "none"
                 noRocks := 0
             switch state {
-                case "walking":
-                    ToolTip("walking to the " VisionHelper.Get(r, "kind") " rock, " VisionHelper.Get(r, "gap") " px")
-                    SetKeys(ParseKeys(r))
-                    if ms := Integer(VisionHelper.Get(r, "hold_ms") || 0) {  ; close: hold just long enough, then let go and look again
-                        Sleep ms
-                        SetKeys([])
-                    } else
-                        Sleep TICK_MS
+                case "walking":  ; the helper holds / releases the keys (events); we only look again
+                    ToolTip("walking to the rock, " VisionHelper.Get(r, "gap") " px")
+                    h.Nap(TICK_MS)
+                case "lost":  ; lost track of the rock: the helper let go; pick again
+                    ReleaseAll()
+                    ToolTip "lost the rock - picking another"
                 case "arrived":
                     Mine()
                 case "stuck":  ; couldn't get to that rock: the helper skips that spot for a while
                     ReleaseAll()
                     ToolTip "couldn't reach that rock - skipping it"
-                    Sleep 200
+                    h.Nap(200)
                 case "none":
                     ReleaseAll()
                     ToolTip("no rock near home (" Round(++noRocks / 2) " s)")
@@ -164,19 +163,31 @@ ParseKeys(reply) {
     return keys
 }
 
-SetKeys(keys) {
+SetKeys(keys) {  ; our own presses (the short steps while mining): exactly these keys down, the others up
     for k in ["w", "a", "s", "d"] {
         want := false
         for x in keys
             want := want || x = k
-        if want && !held.Has(k) {
-            SendInput "{" k " down}"
-            held[k] := true
-        } else if !want && held.Has(k) {
-            SendInput "{" k " up}"
-            held.Delete(k)
-        }
+        SetKey(k, want)
     }
+}
+
+SetKey(k, down) {
+    if down && !held.Has(k) {
+        SendInput "{" k " down}"
+        held[k] := true
+    } else if !down && held.Has(k) {
+        SendInput "{" k " up}"
+        held.Delete(k)
+    }
+}
+
+ApplyEvent(line) {  ; {"event":"key","key":"d","down":true} / {"event":"mouse","button":"left","down":true}
+    down := VisionHelper.Get(line, "down") = "true"
+    if VisionHelper.Get(line, "event") = "key"
+        SetKey(VisionHelper.Get(line, "key"), down)
+    else if VisionHelper.Get(line, "button") = "left"
+        SetSwing(down)
 }
 
 SetSwing(on) {
@@ -191,7 +202,8 @@ SetSwing(on) {
 }
 
 ReleaseAll() {
-    SetKeys([])
+    for k in held.Clone()
+        SetKey(k, false)
     SetSwing(false)
 }
 

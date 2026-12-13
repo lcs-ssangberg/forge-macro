@@ -12,6 +12,7 @@ class VisionHelper {
     hOut := 0
     buf := ""
     id := 0
+    OnEvent := ""    ; called with each {"event":"key"|"mouse",...} line (the helper asks us to press / release something)
 
     __New(python, script, workdir) {
         p := A_PtrSize
@@ -82,11 +83,32 @@ class VisionHelper {
         end := A_TickCount + timeout
         loop {
             this.Poll()
-            while (line := this.NextLine()) != ""
-                if RegExMatch(line, want)
+            while (line := this.NextLine()) != "" {
+                if this.IsInput(line) {
+                    if this.OnEvent
+                        this.OnEvent.Call(line)
+                } else if RegExMatch(line, want)
                     return line
+            }
             if A_TickCount > end || !this.Alive()
                 return ""
+            Sleep 10
+        }
+    }
+
+    static IsInput(line) => RegExMatch(line, '"event":\s*"(key|mouse)"')
+
+    ; Sleep that still passes the helper's key / mouse events on (the tracker lets go of the keys at the rock
+    ; while we are between requests).
+    Nap(ms) {
+        end := A_TickCount + ms
+        loop {
+            this.Poll()
+            while (line := this.NextLine()) != ""
+                if this.IsInput(line) && this.OnEvent
+                    this.OnEvent.Call(line)
+            if A_TickCount >= end
+                return
             Sleep 10
         }
     }

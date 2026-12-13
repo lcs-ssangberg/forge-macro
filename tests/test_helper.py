@@ -105,7 +105,11 @@ class Clock:
 
 gray = np.zeros((900, 1600), np.uint8)
 looks = {"rocks": []}
-saved = (vh.time, vh._session_look, td.stash_full, td.MINED[:])
+events = []  # what the helper asks AHK to press: ("key", "w", True) / ("mouse", "left", False)
+saved = (vh.time, vh._session_look, td.stash_full, td.MINED[:], vh.send, td.step_toward)
+vh.send = lambda o: events.append((o["event"], o.get("key") or o.get("button"), o["down"]))
+sidesteps = []
+td.step_toward = lambda dx, dy, secs: sidesteps.append((dx, dy))
 vh.time = Clock
 vh._session_look = lambda: (gray, blank, looks["rocks"], 0, 0)
 td.stash_full = lambda g: False
@@ -113,38 +117,39 @@ td._prev["closeup"] = td._prev["inside_rock"] = 0
 
 
 def fresh():
-    vh.S.update(on=True, target=None, mine=None)
+    vh._halt()
+    vh.S.update(on=True, target=None, mine=None, w=None, seen_at=None)
     td.MINED.clear()
+    events.clear()
+    sidesteps.clear()
     Clock.t += 100
 
 
 try:
-    # walk: pick yellow first, keep following the same rock, arrive when touching, nothing near home
+    # walk: yellow first, keys held CONTINUOUSLY (key-down events, no hold_ms), follow the same rock, arrive when touching
     fresh()
     looks["rocks"] = [(1200.0, 454.0, 900.0, 100.0, False), (800.0, 100.0, 900.0, 400.0, True)]
     w = vh.walk()
-    assert w["state"] == "walking" and w["rock"]["kind"] == "yellow" and w["keys"] == ["w"], w
-    assert w["hold_ms"] == 0, w  # far away: keep holding the keys
+    assert w["state"] == "walking" and w["rock"]["kind"] == "yellow" and w["keys"] == ["w"] and "hold_ms" not in w, w
+    assert ("key", "w", True) in events and ("key", "shift", True) not in events, events  # 400px: no sprint yet
+    looks["rocks"] = [(800.0, 100.0, 900.0, 800.0, True)]
+    vh.walk()
+    assert ("key", "shift", True) in events, events  # 800px: sprinting
+    looks["rocks"] = [(800.0, 100.0, 900.0, 500.0, True)]
+    vh.walk()
+    assert ("key", "shift", False) not in events  # (between 450 and 700 it keeps whatever it was doing)
+    looks["rocks"] = [(800.0, 100.0, 900.0, 400.0, True)]
+    vh.walk()
+    assert ("key", "shift", False) in events, events  # under 450: sprint off
     looks["rocks"] = [(1200.0, 454.0, 900.0, 50.0, False), (805.0, 110.0, 900.0, 390.0, True)]
     assert vh.walk()["rock"]["kind"] == "yellow"  # still the same one, though the grey is nearer now
     looks["rocks"] = [(805.0, 440.0, 900.0, 10.0, True)]
     w = vh.walk()
     assert w["arrived"] and w["state"] == "arrived" and w["keys"] == [], w
+    assert ("key", "w", False) in events and vh.S["target"] is not None and vh.S["w"] is None, events  # let go at the rock
     fresh()
     looks["rocks"] = []
     assert vh.walk()["state"] == "none"
-    # close: hold only as long as it takes to touch it (the picture is old by the time we answer); at it already: let go
-    fresh()
-    looks["rocks"] = [(1100.0, 454.0, 900.0, 60.0, False)]  # 1600 px wide: ~171 px/s, so 34 px to go = ~200 ms
-    w = vh.walk()
-    assert w["keys"] == ["d"] and 150 < w["hold_ms"] < 250 and w["gap"] == 60.0, w
-    looks["rocks"] = [(1100.0, 454.0, 900.0, 27.0, False)]
-    assert vh.walk()["hold_ms"] == 30
-    looks["rocks"] = [(1100.0, 454.0, 900.0, 100.0, False)]
-    vh.S["pic_t"] = Clock.t - 0.5  # a slow look: by the time we answer we'd be there - but never let go of the keys
-    w = vh.walk()
-    assert w["keys"] == ["d"] and w["hold_ms"] == 30, w
-    vh.S["pic_t"] = None
     # no direction flicker near a diagonal: 5 degrees picks d, and 25 degrees stays d (fresh it would be d+s)
     fresh()
     looks["rocks"] = [(1100.0, 480.5, 900.0, 300.0, False)]
@@ -153,12 +158,38 @@ try:
     assert vh.walk()["keys"] == ["d"]
     looks["rocks"] = [(1000.0, 800.0, 900.0, 300.0, False)]  # now clearly below-right: it may turn
     assert vh.walk()["keys"] == ["d", "s"]
+    # a few unseen looks: keep heading for where it should be (keys stay down); then lost and let go
+    fresh()
+    looks["rocks"] = [(1100.0, 454.0, 900.0, 300.0, False)]
+    assert vh.walk()["keys"] == ["d"]
+    looks["rocks"] = []
+    for n in range(1, td.T["track_misses"] + 1):
+        w = vh.walk()
+        assert w["state"] == "walking" and w["keys"] == ["d"] and w["misses"] == n, w
+    w = vh.walk()
+    assert w["state"] == "lost" and w["keys"] == [] and ("key", "d", False) in events and vh.S["w"] is None, w
+    # blocked: not getting closer for stuck_s -> step aside twice, then give the rock up for a while
+    fresh()
+    looks["rocks"] = [(1100.0, 454.0, 900.0, 300.0, False)]
+    vh.walk()
+    for n in (1, 2):
+        Clock.t += td.T["stuck_s"] + 1
+        assert vh.walk()["state"] == "walking" and len(sidesteps) == n
+        vh.walk()  # (after a step aside the best gap starts over: this look only measures)
+    Clock.t += td.T["stuck_s"] + 1
+    assert vh.walk()["state"] == "stuck" and len(td.MINED) == 1 and vh.S["w"] is None
+    # bumped into it: close, and not getting closer for contact_s -> arrived
+    fresh()
+    looks["rocks"] = [(1100.0, 454.0, 900.0, 33.0, False)]
+    assert vh.walk()["state"] == "walking"
+    Clock.t += td.T["contact_s"] + 0.5
+    assert vh.walk()["state"] == "arrived"
     # stuck: the same rock for longer than approach_timeout_s without arriving -> skipped
     fresh()
     looks["rocks"] = [(1200.0, 454.0, 900.0, 300.0, False)]
     assert vh.walk()["state"] == "walking"
     Clock.t += td.T["approach_timeout_s"] + 1
-    assert vh.walk()["state"] == "stuck" and vh.S["target"] is None and len(td.MINED) == 1
+    assert vh.walk()["state"] == "stuck" and vh.S["w"] is None and len(td.MINED) == 1
     # pause keeps the run's memory (home, mined spots)
     vh.stop()
     assert vh.S["on"] and len(td.MINED) == 1 and not vh.fm.Ctl.running
@@ -226,16 +257,26 @@ try:
     assert vh.mine_check()["state"] == "gave_up"
 finally:
     vh.time, vh._session_look, td.stash_full = saved[:3]
+    vh.send, td.step_toward = saved[4:6]
     td.MINED[:] = saved[3]
     td._prev["closeup"] = td._prev["inside_rock"] = 0
     vh.S.update(on=False, target=None, mine=None)
     vh.fm.Ctl.running = False
+# the helper presses nothing itself: key / mouse down and up become events for AHK; everything else raises
+events.clear()
+vh.send = lambda o: events.append((o["event"], o.get("key") or o.get("button"), o["down"]))
+vh.fm.key_down("d")
+vh.fm.key_up("d")
+vh.fm.mouse_down("left")
+vh.fm.mouse_up("left")
+assert events == [("key", "d", True), ("key", "d", False), ("mouse", "left", True), ("mouse", "left", False)], events
+vh.send = saved[4]
 for call in (lambda: vh.fm.pydirectinput.press("a"), lambda: vh.fm.pydirectinput.click(),
              lambda: vh.fm.pydirectinput.moveTo(1, 1), lambda: vh.fm.keyboard.press("a"),
-             lambda: vh.fm.press("a"), lambda: vh.fm.mouse_down()):
+             lambda: vh.fm.press("a")):
     try:
         call()
     except RuntimeError:
         continue
     raise AssertionError("an input call went through")
-print("nearest mapping, step keys, walk/mine session and arena safety ok, input is blocked")
+print("nearest mapping, step keys, walk/mine session and arena safety ok, input only as events")

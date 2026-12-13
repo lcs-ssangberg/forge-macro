@@ -61,15 +61,18 @@ watch. They remember things from look to look, so call `reset` once when a run s
 themselves if you forget; call `reset` again only to start over from a new home). Still no input: the caller
 holds the keys and the mouse button.
 
-`walk` - one step toward the next rock. `state`:
-- `walking`: hold `keys` (as for `step`) and ask again. It keeps following the same rock, and keeps its direction
-  until the rock is clearly in another one. `gap` = px to the rock's edge. `hold_ms` 0 = keep holding until the next
-  reply; above 0 = the rock will be touched in about that long (the picture is already old): hold the keys that
-  long, let go, and look again. `keys` empty with state `walking` = it would be there by now: let go and look.
-- `arrived`: touching the rock. Let go of the keys, call `mine_start`, then `mine_check` in a loop.
+`walk` - one look of the macro's own approach loop (`forge_topdown.approach`). `state`:
+- `walking`: nothing to do but ask again (~every 20 ms of pause + the look). The helper holds and
+  releases the keys itself, as **events** (below): it keeps them down continuously, sprints when far, goes
+  round rocks in the way, steps aside when blocked, and its tracker lets go the moment the rock is touched
+  (that arrives as key-up events within ~70 ms). It keeps following the same rock and puts up with a few
+  unseen looks (`misses`). `keys` = the movement keys it has down, `gap` = px to the rock's edge.
+- `arrived`: touching (or bumped into) the rock; the keys are already up. Call `mine_start`, then `mine_check` in a loop.
+- `lost`: lost track of the rock (the keys are up); call `walk` again to pick another.
 - `none`: no rock near home. `inside_rock`: a rock spawned on us - hold the mouse button until it changes.
 - `full`: the stash is full (the macro would sell here).
-- `stuck`: not at the rock after `approach_timeout_s` (a wall?): that spot is skipped for `skip_s`; call `walk` again.
+- `stuck`: not at the rock after `approach_timeout_s`, or blocked after two steps aside: that spot is skipped
+  for `skip_s`; call `walk` again.
 
 `mine_check` - one look while swinging. `state`: `mining` (keep going), `mined` (gone, or shrunk to
 its base; its leftover is now hidden from `walk`), `full`, `gave_up` (still there after `max_mine_s`),
@@ -82,6 +85,14 @@ Extra errors: `disconnected` (Roblox shows its Disconnected box: stop everything
 phone message), `no_mine_started` (`mine_check` before `mine_start`).
 
 ## Events (no `id`)
+
+- `{"event":"key","key":"d","down":true}` / `{"event":"mouse","button":"left","down":false}` - **the helper asks
+  you to press or release something.** It presses nothing itself: the macro's own movement code (`set_keys`,
+  the tracker letting go at the rock, the sprint key) calls key/mouse down/up, and those calls come out here
+  instead. They can arrive at any time, also while you wait for a reply (the tracker runs on its own
+  thread): apply them at once, in order. Keys: `w a s d shift`. `stop`, `walk` finding Roblox not in front,
+  and `quit` all release everything first. If you release keys yourself (a pause), send `stop` too, so the
+  helper's idea of what is held matches yours.
 
 - `{"event":"ready","version":1}` - sent once, when the helper can answer (importing takes a few
   seconds; the first start after a missing Python package can take a minute, as it installs it).
