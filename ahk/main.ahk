@@ -151,7 +151,7 @@ SetState(s) {
 }
 
 Say(text) {  ; append a line to the output box, keeping it from growing without end
-    if SendMessage(0xE, 0, 0, out) > 60000                ; WM_GETTEXTLENGTH
+    if SendMessage(0xE, 0, 0, out) > 25000                ; WM_GETTEXTLENGTH
         out.Value := ""
     SendMessage(0xB1, -1, -1, out)                        ; EM_SETSEL: the end
     line := text "`r`n"
