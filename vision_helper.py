@@ -17,7 +17,7 @@ import traceback
 VERSION = 1
 fm = td = None  # forge_macro / forge_topdown, imported by _load() (after stdout is made safe)
 _scr = None     # the Screen, made on the first look
-S = {"on": False, "target": None, "mine": None, "disc_t": 0.0}  # the walk/mine session (see reset)
+S = {"on": False, "target": None, "mine": None, "disc_t": 0.0, "picked_at": 0.0}  # the walk/mine session (see reset)
 
 
 def _quiet_stdout():
@@ -50,6 +50,8 @@ def _load():
     fm, td = fm_, td_
     td.T["map_log"] = False                 # (no rock_map CSV rows from the helper)
     td._prev["disc_t"] = float("inf")       # grab() would send a phone message on 'Disconnected': we report it instead
+    td.notify = lambda *a, **k: None        # (nothing the helper reaches should message the phone or save problem pictures;
+    td.problem = lambda what, *a, detail="", **k: td.log(f"[problem] {what} {detail}")  # it only reports back to AHK)
 
     def refuse(*a, **k):
         raise RuntimeError("vision_helper never sends keys or clicks")
@@ -126,6 +128,7 @@ def _session_look():
     _scr = _scr or fm.Screen()
     if not S["on"]:
         _reset()
+    fm.Ctl.running = True  # (resumes after stop)
     try:
         gray, bgr = td.grab(_scr)
     except td.Paused:
@@ -143,7 +146,7 @@ def _reset():
     td.SHED.update(x=None, y=None)
     td.MINED.clear()
     td._prev["rocks"] = None
-    S.update(on=True, target=None, mine=None, disc_t=0.0)
+    S.update(on=True, target=None, mine=None, disc_t=0.0, picked_at=0.0)
     fm.Ctl.running, fm.Ctl.quit = True, False  # (the tracker only runs at full speed while running)
     try:
         td.map_load()
@@ -157,7 +160,7 @@ def reset():
 
 
 def stop():
-    S.update(on=False, target=None, mine=None)
+    """Pause: the tracker idles, but home, the mined spots and the target are kept (the next look resumes)."""
     fm.Ctl.running = False
     return {"ok": True}
 
@@ -169,7 +172,9 @@ def _dist(a, b):
 def walk():
     """One step of walking to the next rock: which keys to hold, as `step`, but with the macro's
     own picking (rocks within the leash, yellow first, then nearest) and following the same rock
-    from look to look. state: walking | arrived | none (nothing near home) | inside_rock | full."""
+    from look to look. state: walking | arrived | none (nothing near home) | inside_rock | full | stuck."""
+    if td.T.get("mine") == "ore_hunt":  # its rock choice (rock_cost, the ore checks) isn't ported: don't quietly do something else
+        return {"ok": False, "error": "ore_hunt_not_supported"}
     look = _session_look()
     if isinstance(look, dict):
         return look
@@ -192,6 +197,12 @@ def walk():
             S["target"] = None
             return {**out, "state": "none"}
         t = min([r for r in inside if r[4]] or inside, key=lambda r: r[3])
+        S["picked_at"] = time.time()
+    elif time.time() - S["picked_at"] > td.T["approach_timeout_s"]:
+        # not there after all this time (a wall, the pillar): skip that spot for a while
+        td.remember_mined(t, td.T["skip_s"], hide_all=True)
+        S["target"] = None
+        return {**out, "state": "stuck"}
     S["target"] = t
     out["rock"] = _rock(t, left, top)
     if td.gap(t, P) <= td.T["touch_px"]:

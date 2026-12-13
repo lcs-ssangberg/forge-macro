@@ -44,9 +44,9 @@ try:
         r = ask('{"id":%d,"cmd":"%s"}' % (i, c))
         assert r["id"] == i and (r["ok"] or r["error"] == "roblox_not_in_front"), r
     assert ask('{"id":20,"cmd":"reset"}') == {"id": 20, "ok": True}
-    for i, c in enumerate(("walk", "mine_check"), 21):  # (not in front: before anything else)
-        r = ask('{"id":%d,"cmd":"%s"}' % (i, c))
-        assert r["id"] == i and not r["ok"] and r["error"] in ("roblox_not_in_front", "no_mine_started"), r
+    r = ask('{"id":21,"cmd":"walk"}')  # (looks at Roblox if it happens to be in front - it presses nothing)
+    assert r["id"] == 21 and (r["ok"] or r["error"] in ("roblox_not_in_front", "disconnected")), r
+    assert ask('{"id":22,"cmd":"mine_check"}') == {"id": 22, "ok": False, "error": "no_mine_started"}
     assert ask('{"id":23,"cmd":"mine_start"}') == {"id": 23, "ok": True}
     assert ask('{"id":24,"cmd":"stop"}') == {"id": 24, "ok": True}
     assert ask('{"id":4,"cmd":"quit"}') == {"id": 4, "ok": True}
@@ -132,6 +132,20 @@ try:
     fresh()
     looks["rocks"] = []
     assert vh.walk()["state"] == "none"
+    # stuck: the same rock for longer than approach_timeout_s without arriving -> skipped
+    fresh()
+    looks["rocks"] = [(1200.0, 454.0, 900.0, 300.0, False)]
+    assert vh.walk()["state"] == "walking"
+    Clock.t += td.T["approach_timeout_s"] + 1
+    assert vh.walk()["state"] == "stuck" and vh.S["target"] is None and len(td.MINED) == 1
+    # pause keeps the run's memory (home, mined spots)
+    vh.stop()
+    assert vh.S["on"] and len(td.MINED) == 1 and not vh.fm.Ctl.running
+    # ore hunt isn't ported: say so
+    td.T["mine"] = "ore_hunt"
+    assert vh.walk() == {"ok": False, "error": "ore_hunt_not_supported"}
+    td.T["mine"] = "all"
+    fresh()
     td.stash_full = lambda g: True
     assert vh.walk()["state"] == "full" and vh.mine_start()["ok"] and vh.mine_check()["state"] == "full"
     td.stash_full = lambda g: False

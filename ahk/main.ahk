@@ -17,6 +17,7 @@ held := Map()                        ; "w" -> true while that key is down
 swinging := false                    ; is the left mouse button down?
 running := false
 busy := false                        ; Run() hasn't finished yet
+started := false                     ; has this run been started (home set) yet? Pausing keeps it
 OnExit(Quit)
 ToolTip "starting the vision helper..."
 Tip(h.WaitReady() ? "ready - click into Roblox and press F6 to start / pause, F8 to quit" : "the helper didn't start (see %LOCALAPPDATA%\ForgeMacro\vision_helper.log)")
@@ -33,13 +34,15 @@ Start() {
 }
 
 Run() {
-    global running, busy
+    global running, busy, started
     busy := true
     try {
         ToolTip "starting in 2 s - click into Roblox now"
         Sleep 2000
-        if running
-            h.Request("reset")  ; here is home
+        if running && !started {
+            h.Request("reset")  ; here is home (a pause and resume keeps it)
+            started := true
+        }
         noRocks := 0
         while running {
             r := h.Request("walk", "", 3000)
@@ -72,6 +75,10 @@ Run() {
                     Sleep TICK_MS
                 case "arrived":
                     Mine()
+                case "stuck":  ; couldn't get to that rock: the helper skips that spot for a while
+                    ReleaseAll()
+                    ToolTip "couldn't reach that rock - skipping it"
+                    Sleep 200
                 case "none":
                     ReleaseAll()
                     ToolTip("no rock near home (" Round(++noRocks / 2) " s)")
