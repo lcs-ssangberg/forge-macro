@@ -17,7 +17,7 @@ import traceback
 VERSION = 1
 fm = td = None  # forge_macro / forge_topdown, imported by _load() (after stdout is made safe)
 _scr = None     # the Screen, made on the first look
-S = {"on": False, "target": None, "mine": None, "disc_t": 0.0, "picked_at": 0.0, "sector": None, "last_state": None}  # the walk/mine session (see reset)
+S = {"full_t": 0.0, "on": False, "target": None, "mine": None, "disc_t": 0.0, "picked_at": 0.0, "sector": None, "last_state": None}  # the walk/mine session (see reset)
 
 
 def _quiet_stdout():
@@ -139,11 +139,20 @@ def _session_look():
         gray, bgr = td.grab(_scr)
     except td.Paused:
         return {"ok": False, "error": "roblox_not_in_front"}
+    S["pic_t"] = td.TRACK.frame[1] if td.tracking() and td.TRACK.frame else time.time()  # when the picture was taken
     if time.time() - S["disc_t"] > 1.0:
         S["disc_t"] = time.time()
         if td.disconnected(gray):
             return {"ok": False, "error": "disconnected"}
     return gray, bgr, td.scan(bgr), _scr.mon["left"], _scr.mon["top"]
+
+
+def _full(gray):
+    """td.stash_full, at most once a second (it was 0.17 s of every 0.4 s look; the notice stays up)."""
+    if time.time() - S["full_t"] < 1.0:
+        return False
+    S["full_t"] = time.time()
+    return bool(td.stash_full(gray))
 
 
 def _reset():
@@ -187,7 +196,7 @@ def _walk():
         return look
     gray, bgr, rocks, left, top = look
     out = {"ok": True, "state": "walking", "keys": [], "arrived": False, "rock": None, "danger": _danger()}
-    if td.stash_full(gray):
+    if _full(gray):
         return {**out, "state": "full"}
     if td._prev.get("inside_rock"):
         return {**out, "state": "inside_rock"}
@@ -223,12 +232,12 @@ def _walk():
     S["sector"] = td.sector_toward(t[0] - P[0], t[1] - P[1], S.get("sector"))
     keys = td.safe_keys(td.SECTOR_KEYS[S["sector"]])
     # the picture is already `age` old when this goes out and the caller keeps walking until it hears
-    # from us: when the rock would be touched sooner than the next look, say how long to hold (0 = keep holding)
+    # from us: when the rock would be touched sooner than the next look, say how long to hold (0 = keep
+    # holding). Never none at all (a first version let go when the look was slower than the walk: the
+    # gap stayed ~100px for 25 s, 2026-12-13): a short burst at least.
     speed = bgr.shape[1] / (2880 * td.T.get("walk_s_per_px", 0.00324))  # px/s (the macro's measured walking speed)
-    ms = 1000 * (g - td.T["touch_px"]) / speed - 1000 * (time.time() - t0)
-    if keys and ms <= 0:
-        keys = set()
-    elif keys and ms < 600:
+    ms = 1000 * (g - td.T["touch_px"]) / speed - 1000 * (time.time() - (S.get("pic_t") or t0))
+    if keys and ms < 600:
         out["hold_ms"] = max(int(ms), 30)
     out["keys"] = sorted(keys)
     return out
@@ -273,7 +282,7 @@ def _mine_check():
     T, now = td.T, time.time()
     out = {"ok": True, "state": "mining", "swing": False, "keys": [], "hold_ms": 0,
            "gone": M["gone"], "elapsed": round(now - M["start"], 1)}
-    if td.stash_full(gray):
+    if _full(gray):
         return {**out, "state": "full"}
     P = td.player_px(bgr.shape)
     tgt = M["target"] or (rocks[0] if rocks else None)

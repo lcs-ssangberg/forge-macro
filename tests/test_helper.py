@@ -140,6 +140,11 @@ try:
     assert w["keys"] == ["d"] and 150 < w["hold_ms"] < 250 and w["gap"] == 60.0, w
     looks["rocks"] = [(1100.0, 454.0, 900.0, 27.0, False)]
     assert vh.walk()["hold_ms"] == 30
+    looks["rocks"] = [(1100.0, 454.0, 900.0, 100.0, False)]
+    vh.S["pic_t"] = Clock.t - 0.5  # a slow look: by the time we answer we'd be there - but never let go of the keys
+    w = vh.walk()
+    assert w["keys"] == ["d"] and w["hold_ms"] == 30, w
+    vh.S["pic_t"] = None
     # no direction flicker near a diagonal: 5 degrees picks d, and 25 degrees stays d (fresh it would be d+s)
     fresh()
     looks["rocks"] = [(1100.0, 480.5, 900.0, 300.0, False)]
@@ -163,7 +168,10 @@ try:
     td.T["mine"] = "all"
     fresh()
     td.stash_full = lambda g: True
-    assert vh.walk()["state"] == "full" and vh.mine_start()["ok"] and vh.mine_check()["state"] == "full"
+    assert vh.walk()["state"] == "full" and vh.mine_start()["ok"]
+    assert vh.mine_check()["state"] == "mining"  # (the stash is only checked once a second)
+    Clock.t += 2
+    assert vh.mine_check()["state"] == "full"
     td.stash_full = lambda g: False
     td._prev["inside_rock"] = 1
     assert vh.walk()["state"] == "inside_rock"
