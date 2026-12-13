@@ -84,7 +84,7 @@ class VisionHelper {
         loop {
             this.Poll()
             while (line := this.NextLine()) != "" {
-                if this.IsInput(line) {
+                if VisionHelper.IsInput(line) {
                     if this.OnEvent
                         this.OnEvent.Call(line)
                 } else if RegExMatch(line, want)
@@ -105,7 +105,7 @@ class VisionHelper {
         loop {
             this.Poll()
             while (line := this.NextLine()) != ""
-                if this.IsInput(line) && this.OnEvent
+                if VisionHelper.IsInput(line) && this.OnEvent
                     this.OnEvent.Call(line)
             if A_TickCount >= end
                 return
