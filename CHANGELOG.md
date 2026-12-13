@@ -9,6 +9,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 - **New `vision_helper.py`: the Python side of the hybrid.** AutoHotkey starts it once and asks `nearest_rock` over stdin/stdout (one JSON line each way, described in `docs/protocol.md`). It reuses `find_rocks` and `not_by_pillar` from `forge_topdown.py` and never presses a key or clicks. The macro itself is unchanged.
 - **More helper commands:** `rocks`, `player`, and `step` (which of W/A/S/D to hold to walk to the nearest rock, checked by the macro's own boss-arena / brick-floor safety). `nearest_rock` also reports how far those two floors are.
+- **Mining from AutoHotkey: `ahk/main.ahk`** (F6 start/pause, F8 quit): walk to the next rock, swing until it's gone, repeat. The helper does the looking with the macro's own tracker, `scan()`, leash/arena rules and mining watch (new commands `reset`, `walk`, `mine_start`, `mine_check`, `stop`); AHK holds the keys and the mouse button and lets go of them on any error. Not ported yet: selling (it stops when the stash is full), ore hunt, break sound, sprint, watchdog/respawn.
 - **`ahk/helper.ahk`:** a client class that starts the helper hidden and reads without blocking, so a stuck helper times out instead of freezing the script.
 - **`ahk/walk_test.ahk`:** F10 walks to the nearest rock with W/A/S/D and stops there (no mining, no clicking); F8 stops at once.
 - **`ahk/test_helper.ahk`:** F9 shows the nearest rock in a ToolTip on top of it. `tests/test_helper.py` checks the protocol without the game.

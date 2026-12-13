@@ -7,13 +7,17 @@ Everything else that gets printed (the macro's own print/log lines, pip) goes to
 %LOCALAPPDATA%\\ForgeMacro\\vision_helper.log so it can't corrupt the JSON.
 """
 import json
+import math
 import os
+import statistics
 import sys
+import time
 import traceback
 
 VERSION = 1
 fm = td = None  # forge_macro / forge_topdown, imported by _load() (after stdout is made safe)
-_scr = None     # the Screen, made on the first nearest_rock
+_scr = None     # the Screen, made on the first look
+S = {"on": False, "target": None, "mine": None, "disc_t": 0.0}  # the walk/mine session (see reset)
 
 
 def _quiet_stdout():
@@ -44,6 +48,8 @@ def _load():
     import forge_macro as fm_
     import forge_topdown as td_
     fm, td = fm_, td_
+    td.T["map_log"] = False                 # (no rock_map CSV rows from the helper)
+    td._prev["disc_t"] = float("inf")       # grab() would send a phone message on 'Disconnected': we report it instead
 
     def refuse(*a, **k):
         raise RuntimeError("vision_helper never sends keys or clicks")
@@ -108,10 +114,183 @@ def _look():
     return bgr, _scr.mon["left"], _scr.mon["top"]
 
 
+# --------------------------------------------------------------------------- the walk/mine session
+# What the macro's own loop does between F6 and F8, as far as it is vision: the tracker (how far
+# we walked), scan() (where we are, leftover bases of mined rocks hidden), allowed_rock (the leash,
+# the boss arena), and the mining watch. Still no input: the caller holds keys and the mouse button.
+def _session_look():
+    """(gray, bgr, rocks, left, top), or an error reply. One look as the macro takes it."""
+    global _scr
+    if fm.roblox_window() is None:
+        return {"ok": False, "error": "roblox_not_in_front"}
+    _scr = _scr or fm.Screen()
+    if not S["on"]:
+        _reset()
+    try:
+        gray, bgr = td.grab(_scr)
+    except td.Paused:
+        return {"ok": False, "error": "roblox_not_in_front"}
+    if time.time() - S["disc_t"] > 1.0:
+        S["disc_t"] = time.time()
+        if td.disconnected(gray):
+            return {"ok": False, "error": "disconnected"}
+    return gray, bgr, td.scan(bgr), _scr.mon["left"], _scr.mon["top"]
+
+
+def _reset():
+    """Start of a run (F6): here is home, no rocks remembered as mined."""
+    td.WORLD.update(x=0.0, y=0.0)
+    td.SHED.update(x=None, y=None)
+    td.MINED.clear()
+    td._prev["rocks"] = None
+    S.update(on=True, target=None, mine=None, disc_t=0.0)
+    fm.Ctl.running, fm.Ctl.quit = True, False  # (the tracker only runs at full speed while running)
+    try:
+        td.map_load()
+    except Exception:
+        traceback.print_exc()
+
+
+def reset():
+    _reset()
+    return {"ok": True}
+
+
+def stop():
+    S.update(on=False, target=None, mine=None)
+    fm.Ctl.running = False
+    return {"ok": True}
+
+
+def _dist(a, b):
+    return math.hypot(a[0] - b[0], a[1] - b[1])
+
+
+def walk():
+    """One step of walking to the next rock: which keys to hold, as `step`, but with the macro's
+    own picking (rocks within the leash, yellow first, then nearest) and following the same rock
+    from look to look. state: walking | arrived | none (nothing near home) | inside_rock | full."""
+    look = _session_look()
+    if isinstance(look, dict):
+        return look
+    gray, bgr, rocks, left, top = look
+    out = {"ok": True, "state": "walking", "keys": [], "arrived": False, "rock": None, "danger": _danger()}
+    if td.stash_full(gray):
+        return {**out, "state": "full"}
+    if td._prev.get("inside_rock"):
+        return {**out, "state": "inside_rock"}
+    P = td.player_px(bgr.shape)
+    t = S["target"]
+    if t is not None:  # it moved on screen by as much as everything else did
+        sx, sy = td._prev["shift"]
+        t = (t[0] + sx, t[1] + sy) + tuple(t[2:])
+        near = [r for r in rocks if _dist(r, t) < td.T["track_px"] and td.wanted(r)]
+        t = min(near, key=lambda r: _dist(r, t)) if near else None
+    if t is None:
+        inside = [r for r in rocks if td.allowed_rock(r, P)]
+        if not inside:
+            S["target"] = None
+            return {**out, "state": "none"}
+        t = min([r for r in inside if r[4]] or inside, key=lambda r: r[3])
+    S["target"] = t
+    out["rock"] = _rock(t, left, top)
+    if td.gap(t, P) <= td.T["touch_px"]:
+        return {**out, "state": "arrived", "arrived": True}
+    out["keys"] = sorted(td.safe_keys(td.SECTOR_KEYS[td.sector_toward(t[0] - P[0], t[1] - P[1])]))
+    return out
+
+
+def mine_start():
+    S["mine"] = {"start": time.time(), "target": S["target"], "sizes": [], "baseline": None, "shrunk": 0,
+                 "gone": 0, "gone_since": None, "first": True, "next_nudge": 0.0, "closeups": 0, "backs": 0}
+    return {"ok": True}
+
+
+def _mine_check():
+    """One look while swinging at the rock we walked up to (mine_start first). state: mining |
+    mined | full | gave_up | closeup. `swing` = hold the mouse button; `keys` + `hold_ms` = a short
+    step (toward the rock to face it / get closer, or back off when the camera went into it).
+    The macro's own rules: the rock is gone after gone_checks looks without it for gone_min_s, or
+    when it shrank to its base; the same leftover-base hiding (remember_mined) as the macro."""
+    M = S["mine"]
+    if M is None:
+        return {"ok": False, "error": "no_mine_started"}
+    look = _session_look()
+    if isinstance(look, dict):
+        return look
+    gray, bgr, rocks, left, top = look
+    T, now = td.T, time.time()
+    out = {"ok": True, "state": "mining", "swing": False, "keys": [], "hold_ms": 0,
+           "gone": M["gone"], "elapsed": round(now - M["start"], 1)}
+    if td.stash_full(gray):
+        return {**out, "state": "full"}
+    P = td.player_px(bgr.shape)
+    tgt = M["target"] or (rocks[0] if rocks else None)
+    if now - M["start"] >= fm.CFG["mining"]["max_mine_s"]:
+        if tgt:
+            td.remember_mined(tgt, T["skip_s"], hide_all=True)
+        return {**out, "state": "gave_up"}
+    if td._prev.get("closeup"):
+        # the camera went into the rock: not it breaking. Stop swinging, step back, carry on - or leave it
+        M["closeups"] += 1
+        if M["closeups"] >= T.get("closeup_back_frames", 2) and tgt:
+            M["closeups"], M["backs"] = 0, M["backs"] + 1
+            if M["backs"] > T.get("closeup_max_backs", 3):
+                td.remember_mined(tgt, T["skip_s"], hide_all=True)
+                return {**out, "state": "closeup"}
+            out["keys"] = sorted(td.safe_keys(td.keys_toward(P[0] - tgt[0], P[1] - tgt[1])))
+            out["hold_ms"] = int(1000 * T.get("closeup_back_s", 0.2))
+        return out
+    if td._prev.get("inside_rock"):  # a rock spawned on us: swing our way out
+        return {**out, "swing": True}
+    near = [r for r in rocks if td.gap(r, P) <= 2 * T["touch_px"] and td.wanted(r)]
+    if near:
+        M["gone"], M["gone_since"], M["closeups"] = 0, None, 0
+        out["swing"] = True
+        tgt = M["target"] = min(near, key=lambda r: _dist(r, tgt)) if tgt else near[0]
+        g = td.gap(tgt, P)
+        if M["baseline"] is None:  # its normal size: the median while standing next to it
+            if not M["first"] and g <= T["touch_px"]:
+                M["sizes"].append(tgt[2])
+                if len(M["sizes"]) >= 4:
+                    M["baseline"] = statistics.median(M["sizes"])
+        else:  # broken, but its base is left behind: the 'rock' got much smaller
+            M["shrunk"] = M["shrunk"] + 1 if tgt[2] < T["base_area_frac"] * M["baseline"] else 0
+            if M["shrunk"] >= 3:
+                td.remember_mined(tgt, size=M["baseline"])
+                return {**out, "state": "mined", "swing": False}
+        if M["first"] or (g > T["touch_px"] and now >= M["next_nudge"]):
+            # first a tiny step toward it so the character faces it; later only if it isn't touching
+            out["keys"] = sorted(td.safe_keys(td.keys_toward(tgt[0] - P[0], tgt[1] - P[1])))
+            out["hold_ms"] = int(1000 * (T["nudge_s"] if M["first"] else T["close_step_s"]))
+            M["first"], M["next_nudge"] = False, now + 1.0
+        return out
+    M["gone"] += 1  # (stop swinging while we make sure it's gone)
+    M["gone_since"] = M["gone_since"] or now
+    out["gone"] = M["gone"]
+    if M["gone"] >= T["gone_checks"] and now - M["gone_since"] >= T.get("gone_min_s", 2.0) and tgt:
+        td.remember_mined(tgt, size=max(M["baseline"] or 0, tgt[2]))
+        return {**out, "state": "mined"}
+    return out
+
+
+
+def mine_check():
+    out = _mine_check()
+    if out.get("state") in ("mined", "full", "gave_up", "closeup"):  # done with this rock: the walk picks a new one
+        S["target"], S["mine"] = None, None
+    return out
+
+
 def handle(req):
     cmd = req.get("cmd")
-    if cmd in ("ping", "quit"):
+    if cmd == "quit":
+        stop()
         return {"ok": True}
+    if cmd == "ping":
+        return {"ok": True}
+    if cmd in ("reset", "stop", "walk", "mine_start", "mine_check"):
+        return globals()[cmd]()
     if cmd in ("nearest_rock", "rocks", "player", "step"):
         look = _look()
         if look is None:

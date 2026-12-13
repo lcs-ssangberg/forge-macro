@@ -43,6 +43,12 @@ try:
     for i, c in enumerate(("rocks", "player", "step"), 10):
         r = ask('{"id":%d,"cmd":"%s"}' % (i, c))
         assert r["id"] == i and (r["ok"] or r["error"] == "roblox_not_in_front"), r
+    assert ask('{"id":20,"cmd":"reset"}') == {"id": 20, "ok": True}
+    for i, c in enumerate(("walk", "mine_check"), 21):  # (not in front: before anything else)
+        r = ask('{"id":%d,"cmd":"%s"}' % (i, c))
+        assert r["id"] == i and not r["ok"] and r["error"] in ("roblox_not_in_front", "no_mine_started"), r
+    assert ask('{"id":23,"cmd":"mine_start"}') == {"id": 23, "ok": True}
+    assert ask('{"id":24,"cmd":"stop"}') == {"id": 24, "ok": True}
     assert ask('{"id":4,"cmd":"quit"}') == {"id": 4, "ok": True}
     assert p.wait(10) == 0
 finally:
@@ -88,6 +94,104 @@ try:
 finally:
     td.find_rocks = real
     td.DANGER.update(dist=float("inf"), dir=(0.0, 0.0))
+# ---- the walk/mine session, with made-up looks and a made-up clock ------------------------------------
+class Clock:
+    t = 1000.0
+
+    @staticmethod
+    def time():
+        return Clock.t
+
+
+gray = np.zeros((900, 1600), np.uint8)
+looks = {"rocks": []}
+saved = (vh.time, vh._session_look, td.stash_full, td.MINED[:])
+vh.time = Clock
+vh._session_look = lambda: (gray, blank, looks["rocks"], 0, 0)
+td.stash_full = lambda g: False
+td._prev["closeup"] = td._prev["inside_rock"] = 0
+
+
+def fresh():
+    vh.S.update(on=True, target=None, mine=None)
+    td.MINED.clear()
+    Clock.t += 100
+
+
+try:
+    # walk: pick yellow first, keep following the same rock, arrive when touching, nothing near home
+    fresh()
+    looks["rocks"] = [(1200.0, 454.0, 900.0, 100.0, False), (800.0, 100.0, 900.0, 400.0, True)]
+    w = vh.walk()
+    assert w["state"] == "walking" and w["rock"]["kind"] == "yellow" and w["keys"] == ["w"], w
+    looks["rocks"] = [(1200.0, 454.0, 900.0, 50.0, False), (805.0, 110.0, 900.0, 390.0, True)]
+    assert vh.walk()["rock"]["kind"] == "yellow"  # still the same one, though the grey is nearer now
+    looks["rocks"] = [(805.0, 440.0, 900.0, 10.0, True)]
+    w = vh.walk()
+    assert w["arrived"] and w["state"] == "arrived" and w["keys"] == [], w
+    fresh()
+    looks["rocks"] = []
+    assert vh.walk()["state"] == "none"
+    td.stash_full = lambda g: True
+    assert vh.walk()["state"] == "full" and vh.mine_start()["ok"] and vh.mine_check()["state"] == "full"
+    td.stash_full = lambda g: False
+    td._prev["inside_rock"] = 1
+    assert vh.walk()["state"] == "inside_rock"
+    td._prev["inside_rock"] = 0
+
+    # mine: a rock that shrinks to its base is mined (and its base is remembered, so it is hidden)
+    fresh()
+    vh.S["target"] = (800.0, 454.0, 900.0, 5.0, False)
+    vh.mine_start()
+    looks["rocks"] = [(800.0, 454.0, 900.0, 5.0, False)]
+    m = vh.mine_check()
+    assert m["swing"] and m["hold_ms"] == 80 and m["keys"], m  # the first look: a tiny step to face it
+    for _ in range(5):
+        m = vh.mine_check()
+        assert m["state"] == "mining" and m["swing"] and not m["keys"], m
+    looks["rocks"] = [(800.0, 454.0, 300.0, 5.0, False)]
+    states = [vh.mine_check()["state"] for _ in range(3)]
+    assert states == ["mining", "mining", "mined"], states
+    assert len(td.MINED) == 1 and td.MINED[0][3] == 900.0
+    assert vh.S["target"] is None and vh.S["mine"] is None  # done: the walk picks a new rock
+
+    # mine: unseen for gone_checks looks and gone_min_s -> mined; stops swinging meanwhile
+    fresh()
+    vh.S["target"] = (800.0, 454.0, 900.0, 5.0, False)
+    vh.mine_start()
+    looks["rocks"] = [(800.0, 454.0, 900.0, 5.0, False)]
+    vh.mine_check()
+    looks["rocks"] = []
+    seen = []
+    for _ in range(3):
+        Clock.t += 0.5
+        seen.append(vh.mine_check())
+    assert [m["state"] for m in seen] == ["mining", "mining", "mined"] and not seen[0]["swing"], seen
+
+    # mine: gives up after max_mine_s; the camera inside the rock is not 'gone'; a rock not touching: step closer
+    fresh()
+    vh.S["target"] = (800.0, 454.0, 900.0, 5.0, False)
+    vh.mine_start()
+    looks["rocks"] = [(800.0, 454.0, 900.0, 5.0, False)]
+    vh.mine_check()
+    td._prev["closeup"] = 2
+    looks["rocks"] = []
+    for _ in range(4):
+        m = vh.mine_check()
+        assert m["state"] == "mining" and m["gone"] == 0 and not m["swing"], m
+    td._prev["closeup"] = 0
+    looks["rocks"] = [(1000.0, 454.0, 900.0, 40.0, False)]  # near, but not touching
+    Clock.t += 2
+    m = vh.mine_check()
+    assert m["swing"] and m["keys"] == ["d"], m
+    Clock.t += vh.fm.CFG["mining"]["max_mine_s"]
+    assert vh.mine_check()["state"] == "gave_up"
+finally:
+    vh.time, vh._session_look, td.stash_full = saved[:3]
+    td.MINED[:] = saved[3]
+    td._prev["closeup"] = td._prev["inside_rock"] = 0
+    vh.S.update(on=False, target=None, mine=None)
+    vh.fm.Ctl.running = False
 for call in (lambda: vh.fm.pydirectinput.press("a"), lambda: vh.fm.pydirectinput.click(),
              lambda: vh.fm.pydirectinput.moveTo(1, 1), lambda: vh.fm.keyboard.press("a"),
              lambda: vh.fm.press("a"), lambda: vh.fm.mouse_down()):
@@ -96,4 +200,4 @@ for call in (lambda: vh.fm.pydirectinput.press("a"), lambda: vh.fm.pydirectinput
     except RuntimeError:
         continue
     raise AssertionError("an input call went through")
-print("nearest mapping, step keys and arena safety ok, input is blocked")
+print("nearest mapping, step keys, walk/mine session and arena safety ok, input is blocked")
