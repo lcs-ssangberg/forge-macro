@@ -40,6 +40,9 @@ try:
     assert ask('{"id":2,"cmd":"nope"}') == {"id": 2, "ok": False, "error": "unknown_cmd"}
     r = ask('{"id":3,"cmd":"nearest_rock"}')  # the terminal is in front, so normally not Roblox
     assert r["id"] == 3 and (r["ok"] or r["error"] == "roblox_not_in_front"), r
+    for i, c in enumerate(("rocks", "player", "step"), 10):
+        r = ask('{"id":%d,"cmd":"%s"}' % (i, c))
+        assert r["id"] == i and (r["ok"] or r["error"] == "roblox_not_in_front"), r
     assert ask('{"id":4,"cmd":"quit"}') == {"id": 4, "ok": True}
     assert p.wait(10) == 0
 finally:
@@ -65,6 +68,26 @@ try:
 finally:
     td.find_rocks = real
     td.T["mine"] = "all"
+# step: which keys to hold. The blank 1600x900 picture has the character at (800, 454.5).
+try:
+    td.find_rocks = lambda bgr: [(1200.0, 454.0, 900.0, 300.0, False)]
+    out = vh.step(blank)
+    assert out["keys"] == ["d"] and not out["arrived"], out  # rock straight to the right
+    td.find_rocks = lambda bgr: [(800.0, 100.0, 900.0, 300.0, False)]
+    assert vh.step(blank)["keys"] == ["w"]
+    td.find_rocks = lambda bgr: [(1200.0, 454.0, 900.0, 10.0, False)]
+    out = vh.step(blank)
+    assert out["keys"] == [] and out["arrived"], out  # touching (gap <= touch_px)
+    td.find_rocks = lambda bgr: []
+    assert vh.step(blank)["keys"] == [] and not vh.step(blank)["arrived"]
+    # the boss arena 100px to the right: not toward it - back off instead (the macro's safe_keys)
+    td.find_rocks = lambda bgr: [(1200.0, 454.0, 900.0, 300.0, False)]
+    td.DANGER.update(dist=100.0, dir=(1.0, 0.0))
+    out = vh.step(blank)
+    assert out["keys"] == ["a"] and out["danger"]["arena"] == 100.0, out
+finally:
+    td.find_rocks = real
+    td.DANGER.update(dist=float("inf"), dir=(0.0, 0.0))
 for call in (lambda: vh.fm.pydirectinput.press("a"), lambda: vh.fm.pydirectinput.click(),
              lambda: vh.fm.pydirectinput.moveTo(1, 1), lambda: vh.fm.keyboard.press("a"),
              lambda: vh.fm.press("a"), lambda: vh.fm.mouse_down()):
@@ -73,4 +96,4 @@ for call in (lambda: vh.fm.pydirectinput.press("a"), lambda: vh.fm.pydirectinput
     except RuntimeError:
         continue
     raise AssertionError("an input call went through")
-print("nearest mapping ok, input is blocked")
+print("nearest mapping, step keys and arena safety ok, input is blocked")
