@@ -16,6 +16,8 @@ NO_ROCKS_S := 30                     ; stop after this long with no rock near ho
 
 h := VisionHelper(PYTHON, A_ScriptDir "\..\vision_helper.py", A_ScriptDir "\..", DIRECT_KEYS ? "--direct-keys" : "")
 EVENT_LOG := EnvGet("LOCALAPPDATA") "\ForgeMacro\ahk_events.log"
+AHK_LOG := EnvGet("LOCALAPPDATA") "\ForgeMacro\ahk_macro.log"  ; what this script did and why it stopped (the helper's own log is vision_helper.log)
+lastState := ""
 held := Map()                        ; "w" -> true while that key is down
 swinging := false                    ; is the left mouse button down?
 running := false
@@ -24,6 +26,7 @@ started := false                     ; has this run been started (home set) yet?
 OnExit(Quit)
 h.OnEvent := ApplyEvent  ; the helper decides when to hold / let go of keys and the mouse button: we press them
 ToolTip "starting the vision helper..."
+Log("started, direct keys: " DIRECT_KEYS)
 Tip(h.WaitReady() ? "ready - click into Roblox and press F6 to start / pause, F8 to quit" : "the helper didn't start (see %LOCALAPPDATA%\ForgeMacro\vision_helper.log)")
 
 F6:: running ? Halt("paused") : Start()
@@ -38,7 +41,7 @@ Start() {
 }
 
 Run() {
-    global running, busy, started
+    global running, busy, started, lastState
     busy := true
     try {
         ToolTip "starting in 2 s - click into Roblox now"
@@ -49,10 +52,10 @@ Run() {
         }
         noRocks := 0
         while running {
-            r := h.Request("walk", "", 3000)
+            r := h.Request("walk", "", 6000)  ; (the first look of a run takes 2+ s: tracker, map)
             if r = ""
                 {
-                    Halt("the helper didn't answer")
+                    Halt("the helper didn't answer the walk request (6 s)")
                     break
                 }
             err := VisionHelper.Get(r, "error")
@@ -68,6 +71,10 @@ Run() {
                     break
                 }
             state := VisionHelper.Get(r, "state")
+            if state != lastState {
+                Log("walk state " lastState " -> " state)
+                lastState := state
+            }
             if state != "inside_rock"
                 SetSwing(false)
             if state != "none"
@@ -112,6 +119,7 @@ Run() {
             }
         }
     } catch as e {
+        Log("ERROR " e.Message " (" e.What ", line " e.Line ")")
         Halt("stopped: " e.Message)
     }
     ReleaseAll()
@@ -121,7 +129,7 @@ Run() {
 
 Mine() {  ; swing at the rock we're at until the helper says it's gone
     ReleaseAll()
-    h.Request("mine_start")
+    Log("mine: start " h.Request("mine_start"))
     while running {
         r := h.Request("mine_check", "", 3000)
         if r = ""
@@ -146,8 +154,10 @@ Mine() {  ; swing at the rock we're at until the helper says it's gone
         }
         if state = "full"
             return Halt("the stash is full - selling isn't in the AHK macro yet")
-        if state != "mining"
+        if state != "mining" {
+            Log("mine: " state " after " VisionHelper.Get(r, "elapsed") " s")
             break
+        }
         ToolTip("mining (" VisionHelper.Get(r, "elapsed") " s)")
         Sleep 120
     }
@@ -217,6 +227,7 @@ ReleaseAll() {
 
 Halt(why) {
     global running
+    Log("halt: " why)
     running := false
     ReleaseAll()
     Tip(why)
@@ -224,9 +235,14 @@ Halt(why) {
 
 Quit(*) {
     global running
+    Log("exit")
     running := false
     ReleaseAll()
     h.Close()
+}
+
+Log(msg) {
+    try FileAppend(FormatTime(, "HH:mm:ss") " " msg "`n", AHK_LOG)
 }
 
 Tip(text) {

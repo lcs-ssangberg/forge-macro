@@ -332,7 +332,7 @@ def _walk():
     if g <= T["touch_px"]:
         td.log(f"[walk] touching the rock (gap {g:.0f}px)")
         _halt()
-        S["target"], S["w"] = here, None
+        S["target"], S["last_sector"], S["w"] = here, W["sector"], None
         return {**out, "state": "arrived", "arrived": True, "rock": _rock(here, left, top)}
     if W["best"] < T["slow_zone_px"] and g > W["best"] + T.get("overshoot_px", 25):
         td.log(f"[walk] went past the rock (closest {W['best']:.0f}px, now {g:.0f}px, {now - W['start']:.1f}s into the walk, "
@@ -343,7 +343,7 @@ def _walk():
     elif g <= T["bump_px"] and now - W["last_better"] > T["contact_s"]:
         td.log(f"[walk] bumped into the rock (gap {g:.0f}px) - mining")
         _halt()
-        S["target"], S["w"] = here, None
+        S["target"], S["last_sector"], S["w"] = here, W["sector"], None
         return {**out, "state": "arrived", "arrived": True, "rock": _rock(here, left, top)}
     elif now - W["last_better"] > T["stuck_s"]:
         moved = td.TRACK.moved_since(W["last_better"]) if td.tracking() else None
@@ -394,8 +394,13 @@ def walk():
 
 def mine_start():
     td.log("[mine] at the rock - swinging")
-    S["mine"] = {"start": time.time(), "target": S["target"], "sizes": [], "baseline": None, "shrunk": 0,
-                 "gone": 0, "gone_since": None, "first": True, "next_nudge": 0.0, "closeups": 0, "backs": 0}
+    T, now = td.T, time.time()
+    times = S.setdefault("mine_times", [])  # how long this run's rocks took: a rock still whole well past that was probably not faced
+    usual = statistics.median(times[-30:]) if len(times) >= 5 else 12.0
+    S["mine"] = {"start": now, "target": S["target"], "sizes": [], "baseline": None, "shrunk": 0,
+                 "gone": 0, "gone_since": None, "first": True, "next_nudge": 0.0, "closeups": 0, "backs": 0,
+                 "facing": S.get("last_sector"), "next_reface": 0.0, "queue": [],
+                 "redo_at": now + max(T.get("redo_min_s", 15.0), 1.3 * usual)}
     return {"ok": True}
 
 
@@ -408,6 +413,10 @@ def _mine_check():
     M = S["mine"]
     if M is None:
         return {"ok": False, "error": "no_mine_started"}
+    if M["queue"]:
+        keys, ms = M["queue"].pop(0)
+        return {"ok": True, "state": "mining", "swing": True, "keys": keys, "hold_ms": ms, "gone": M["gone"],
+                "elapsed": round(time.time() - M["start"], 1)}
     look = _session_look()
     if isinstance(look, dict):
         return look
@@ -452,11 +461,28 @@ def _mine_check():
             if M["shrunk"] >= 3:
                 td.remember_mined(tgt, size=M["baseline"])
                 return {**out, "state": "mined", "swing": False}
+        dx, dy = tgt[0] - P[0], tgt[1] - P[1]
+        want = td.sector_toward(dx, dy)
         if M["first"] or (g > T["touch_px"] and now >= M["next_nudge"]):
             # first a tiny step toward it so the character faces it; later only if it isn't touching
-            out["keys"] = sorted(td.safe_keys(td.keys_toward(tgt[0] - P[0], tgt[1] - P[1])))
+            out["keys"] = sorted(td.safe_keys(td.keys_toward(dx, dy)))
             out["hold_ms"] = int(1000 * (T["nudge_s"] if M["first"] else T["close_step_s"]))
-            M["first"], M["next_nudge"] = False, now + 1.0
+            M["first"], M["next_nudge"], M["facing"] = False, now + 1.0, want
+            M["next_reface"] = now + T["reface_every_s"]
+        elif now >= M["next_reface"]:
+            # touching, but is the rock still in FRONT of us? (adjusting while it is makes the swings miss)
+            if now >= M["redo_at"]:
+                td.log(f"[mine] still whole after {now - M['start']:.0f}s - not facing it? backing off and walking into it again")
+                out["keys"] = sorted(td.safe_keys(td.keys_toward(-dx, -dy)))
+                out["hold_ms"] = int(1000 * T.get("redo_back_s", 0.3))
+                M["queue"].append((sorted(td.safe_keys(td.keys_toward(dx, dy))), int(1000 * T.get("redo_in_s", 0.5))))
+                M["facing"], M["redo_at"] = want, now + T.get("redo_every_s", 10.0)
+            elif M["facing"] is not None and min((want - M["facing"]) % 8, (M["facing"] - want) % 8) >= 2:
+                td.log("[mine] the rock isn't in front of us - turning to face it")
+                out["keys"] = sorted(td.safe_keys(td.keys_toward(dx, dy)))
+                out["hold_ms"] = int(1000 * T["nudge_s"])
+                M["facing"] = want
+            M["next_reface"] = now + T["reface_every_s"]
         return out
     if M["gone"] == 0 and tgt:  # first look without it: say what could explain that
         spot = min(td.MINED, key=lambda m: _dist(m, tgt), default=None)
@@ -477,6 +503,8 @@ def _mine_check():
 def mine_check():
     M = S["mine"]
     out = _mine_check()
+    if M is not None and out.get("state") == "mined" and M["baseline"] is not None:
+        S.setdefault("mine_times", []).append(time.time() - M["start"])
     if M is not None and out.get("ok"):
         td.log(f"[mine] {out['state']} {out['elapsed']}s, swing {out['swing']}, keys {''.join(out['keys']) or '-'}"
                f"{' hold ' + str(out['hold_ms']) + 'ms' if out['hold_ms'] else ''}, gone {out['gone']}, "
@@ -527,24 +555,30 @@ def main():
         return 1
     td.log(f"[helper] started, keys: {'pressed by the helper itself (--direct-keys)' if DIRECT_KEYS else 'pressed by AHK (events)'}")
     send({"event": "ready", "version": VERSION, "direct_keys": DIRECT_KEYS})
-    for line in sys.stdin:  # ends when AHK closes the pipe (or dies): no orphan helper
-        if not line.strip():
-            continue
+    try:
+        for line in sys.stdin:  # ends when AHK closes the pipe (or dies): no orphan helper
+            if not line.strip():
+                continue
+            try:
+                req = json.loads(line)
+                if not isinstance(req, dict):
+                    raise ValueError
+            except ValueError:
+                send({"id": None, "ok": False, "error": "bad_json"})
+                continue
+            try:
+                resp = handle(req)
+            except Exception:
+                traceback.print_exc()
+                resp = {"ok": False, "error": "internal"}
+            send({"id": req.get("id"), **resp})
+            if req.get("cmd") == "quit":
+                break
+    finally:
         try:
-            req = json.loads(line)
-            if not isinstance(req, dict):
-                raise ValueError
-        except ValueError:
-            send({"id": None, "ok": False, "error": "bad_json"})
-            continue
-        try:
-            resp = handle(req)
+            stop()  # however we end: let go of every key and button (in --direct-keys mode they are really down)
         except Exception:
             traceback.print_exc()
-            resp = {"ok": False, "error": "internal"}
-        send({"id": req.get("id"), **resp})
-        if req.get("cmd") == "quit":
-            break
     return 0
 
 

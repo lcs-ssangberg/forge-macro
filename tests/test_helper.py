@@ -28,7 +28,10 @@ def get(timeout=90):
 def ask(text):
     p.stdin.write(text + "\n")
     p.stdin.flush()
-    return get()
+    while True:
+        r = get()
+        if "event" not in r:  # (key / mouse events may come first, if Roblox happens to be in front)
+            return r
 
 
 try:
@@ -244,6 +247,29 @@ try:
     assert states == ["mining", "mining", "mined"], states
     assert len(td.MINED) == 1 and td.MINED[0][3] == 900.0
     assert vh.S["target"] is None and vh.S["mine"] is None  # done: the walk picks a new rock
+
+    # mine: facing. A rock still whole past redo_at -> back off, then walk in again (the second step comes back at once);
+    # a rock that ends up 2+ directions off from where we face -> turn to it; touching and facing it -> leave the character alone
+    fresh()
+    vh.S["target"], vh.S["last_sector"] = (1100.0, 454.0, 900.0, 5.0, False), 0  # facing right (d), the rock is to the right
+    vh.mine_start()
+    looks["rocks"] = [(1100.0, 454.0, 900.0, 5.0, False)]
+    m = vh.mine_check()
+    assert m["keys"] == ["d"] and m["hold_ms"] == 80, m  # the first look: the tiny step toward it
+    Clock.t += td.T["reface_every_s"] + 0.1
+    m = vh.mine_check()
+    assert m["keys"] == [] and m["swing"], m  # facing it and touching: no adjusting
+    looks["rocks"] = [(800.0, 800.0, 900.0, 5.0, False)]  # now it is below us (3 directions off from 'right')
+    Clock.t += td.T["reface_every_s"] + 0.1
+    m = vh.mine_check()
+    assert m["keys"] == ["s"] and m["hold_ms"] == 80, m
+    looks["rocks"] = [(1100.0, 454.0, 900.0, 5.0, False)]
+    Clock.t += 20  # still whole well past the usual time (15 s at least)
+    m = vh.mine_check()
+    assert m["keys"] == ["a"] and m["hold_ms"] == 300 and len(vh.S["mine"]["queue"]) == 1, m  # back off...
+    m2 = vh.mine_check()
+    assert m2["keys"] == ["d"] and m2["hold_ms"] == 500 and m2["swing"] and not vh.S["mine"]["queue"], m2  # ...and in again
+    vh.S["mine_times"] = []
 
     # mine: unseen for gone_checks looks and gone_min_s -> mined; stops swinging meanwhile
     fresh()
