@@ -5,6 +5,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
+## 2026-12-13 (dev: first step of the AutoHotkey move)
+
+- **New `vision_helper.py`: the Python side of the hybrid.** AutoHotkey starts it once and asks `nearest_rock` over stdin/stdout (one JSON line each way, described in `docs/protocol.md`). It reuses `find_rocks` and `not_by_pillar` from `forge_topdown.py` and never presses a key or clicks. The macro itself is unchanged.
+- **`ahk/test_helper.ahk`:** F9 shows the nearest rock in a ToolTip on top of it. `tests/test_helper.py` checks the protocol without the game.
+
 ## 2026-12-09 (main: pictures when a rock is lost)
 
 - **Pictures when the macro loses the rock it's walking to.** The first 4 times in a run, the screenshots from just before are kept in `problems` (sent with Send logs), to find out why it happens much more on some PCs.
