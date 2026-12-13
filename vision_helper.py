@@ -206,6 +206,10 @@ def _walk():
         sx, sy = td._prev["shift"]
         t = (t[0] + sx, t[1] + sy) + tuple(t[2:])
         near = [r for r in rocks if _dist(r, t) < td.T["track_px"] and td.wanted(r)]
+        if not near:  # (why? the log answers: no rocks at all, a rock elsewhere, or it is hidden as a mined leftover)
+            td.log(f"[walk] lost the rock it was walking to: expected at ({t[0]:.0f},{t[1]:.0f}) after a {math.hypot(*td._prev['shift']):.0f}px slide, "
+                   f"{len(rocks)} rocks in view" + (f", nearest {min(_dist(r, t) for r in rocks):.0f}px from there" if rocks else "")
+                   + f", hidden as mined: {td.hidden(t)}, {len(td.MINED)} spots remembered")
         t = min(near, key=lambda r: _dist(r, t)) if near else None
     if t is None:
         inside = [r for r in rocks if td.allowed_rock(r, P)]
@@ -325,6 +329,12 @@ def _mine_check():
             out["hold_ms"] = int(1000 * (T["nudge_s"] if M["first"] else T["close_step_s"]))
             M["first"], M["next_nudge"] = False, now + 1.0
         return out
+    if M["gone"] == 0 and tgt:  # first look without it: say what could explain that
+        spot = min(td.MINED, key=lambda m: _dist(m, tgt), default=None)
+        td.log(f"[mine] rock out of sight after {now - M['start']:.1f}s (area {tgt[2]:.0f}, gap {td.gap(tgt, P):.0f}px): "
+               f"{len(rocks)} rocks in view" + (f", nearest {min(td.gap(r, P) for r in rocks):.0f}px away" if rocks else "")
+               + (f"; nearest remembered spot {_dist(spot, tgt):.0f}px away (size {spot[3] and round(spot[3])}, "
+                  f"hides it: {td.hidden(tgt)})" if spot else ""))
     M["gone"] += 1  # (stop swinging while we make sure it's gone)
     M["gone_since"] = M["gone_since"] or now
     out["gone"] = M["gone"]
