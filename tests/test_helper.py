@@ -150,6 +150,13 @@ try:
     fresh()
     looks["rocks"] = []
     assert vh.walk()["state"] == "none"
+    # _why_not agrees with allowed_rock, and says why a rock is left out
+    P = td.player_px(blank.shape)
+    for r in ((1100.0, 454.0, 900.0, 300.0, False), (800.0, 100.0, 900.0, 400.0, True), (2000.0, 100.0, 900.0, 900.0, False)):
+        assert (vh._why_not(r, P) == "") == bool(td.allowed_rock(r, P)), (r, vh._why_not(r, P))
+    td.T["mine"] = "moon_only"
+    assert vh._why_not((800.0, 100.0, 900.0, 400.0, True), P) == "unwanted kind"
+    td.T["mine"] = "all"
     # no direction flicker near a diagonal: 5 degrees picks d, and 25 degrees stays d (fresh it would be d+s)
     fresh()
     looks["rocks"] = [(1100.0, 480.5, 900.0, 300.0, False)]

@@ -214,6 +214,32 @@ def _dist(a, b):
     return math.hypot(a[0] - b[0], a[1] - b[1])
 
 
+def _why_not(r, P):
+    """Why allowed_rock() says no to this rock ('' = it is allowed): the same tests, in the same order."""
+    T = td.T
+    if not td.wanted(r):
+        return "unwanted kind"
+    if not td.map_allows(r):
+        return "not on a known rock spot"
+    wx = td.WORLD["x"] + (r[0] - P[0]) / td.ZOOM["z"]
+    wy = td.WORLD["y"] + (r[1] - P[1]) / td.ZOOM["z"]
+    rb = td.stall_box("rock_box")
+    if rb is not None:
+        if not (rb[0] <= wx <= rb[2] and rb[1] <= wy <= rb[3]):
+            return "outside the rock box"
+    else:
+        unsure = td._prev.get("home_unsure")
+        if not (unsure or td.from_home(r, P) <= T["leash_px"]):
+            return f"{td.from_home(r, P):.0f}px from home (leash {T['leash_px']})"
+        if not (unsure or td.inside_bounds(wx, wy)):
+            return "outside the walk bounds"
+    if not td.danger_at(r[0], r[1]) > td.safe_px("arena_keep_px"):
+        return "near the boss arena"
+    if td.near_stall(r, P):
+        return "near the stall"
+    return ""
+
+
 def _held():
     return sorted(fm.HELD_KEYS & set(td.MOVE_KEYS))
 
@@ -247,6 +273,14 @@ def _walk():
             _halt()
             return {**out, "state": "none"}
         t = min([r for r in inside if r[4]] or inside, key=lambda r: r[3])
+        cand = []  # the nearest few rocks in view and what became of each (why the pick is what it is)
+        for r in sorted(rocks, key=lambda r: r[3])[:8]:
+            spot = min(td.MINED, key=lambda m: _dist(m, r), default=None)
+            cand.append(f"({r[0]:.0f},{r[1]:.0f}) {'YELLOW' if r[4] else 'grey'} gap {r[3]:.0f} area {r[2]:.0f}"
+                        + (f" [{_why_not(r, P) or 'ok'}]" if r not in inside or r is t else " [ok]")
+                        + (f" mined-spot {_dist(spot, r):.0f}px/size {spot[3] and round(spot[3])}" if spot and r[3] < 100 else "")
+                        + (" <-" if r is t else ""))
+        td.log(f"[walk] {len(rocks)} rocks in view, {len(inside)} allowed: " + " | ".join(cand))
         W = S["w"] = {"target": t, "sector": None, "best": float("inf"), "last_better": now, "sidesteps": 0,
                       "misses": 0, "start": now}
         td.log(f"[walk] going to {'YELLOW ' if t[4] else ''}rock at ({t[0]:.0f},{t[1]:.0f}), edge {td.gap(t, P):.0f}px away, "
