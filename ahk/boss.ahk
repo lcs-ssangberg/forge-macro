@@ -5,7 +5,7 @@
 ; difficulty to MYTHIC -> FIGHT - MYTHIC -> fight (W forward + camera spin + attack) until the "Raid Ticket" loot shows;
 ; the cutscene's Skip button is clicked whenever it shows. The boss lobby only opens every 10 minutes: E is tried again until it does.
 
-TURN_DEG := 35               ; how far the camera is turned right after the teleport
+TURN_DEG := 90               ; how far the camera is turned right after the teleport. Live 2026-12-14: 35, 60 and 75 missed the door, 90 reached it in 6 s (--turn N tries another)
 PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg)
 TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
 WALK_TIMEOUT_MS := 20000     ; W held this long without an E prompt = something is wrong
