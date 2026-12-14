@@ -15,7 +15,9 @@ BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
 BOSS_LOAD_MS := 1000         ; after clicking FIGHT: wait this long for the fight to load ...
 BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera this far LEFT (opposite to the door turn; same px per degree) ...
 BOSS_FORWARD_MS := 6000      ; ... then walking forward (W) this long, to get to the boss (was 2000, then 4000: "increase the move forward distance")
-BOSS_SKIP_FORWARD_MS := 2000 ; after each Skip (and equipping the weapon): walk forward a little this long, then spin again
+BOSS_SKIP_FORWARD_MS := 6000 ; after each Skip (and equipping the weapon): walk forward this long (the cutscene puts you back at the phase-1 start spot, so as far as at the start), then hit
+BOSS_HIT_DROP := 0.004       ; phase 2: the boss bar fell by this much (0..1) between two readings = the swings land
+BOSS_NOHIT_MS := 3500        ; phase 2: no fall for this long = not hitting: spin to find the boss (while hitting: just hold W)
 BOSS_USE_SKILLS := true     ; z and x now and then, as in the raids
 ; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_MS each)
 
@@ -183,10 +185,23 @@ FightBoss() {
     ki := 0, cur := "", keyUntil := 0
     fwdUntil := start + BOSS_FORWARD_MS         ; (set again after each Skip)
     barSeen := false, barGone := 0, why := ""
+    phase2 := false, lastFall := 0, prevSum := -1, wasHitting := false   ; phase 2 = after the first Skip
     Loop {
         Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
-        if now < fwdUntil {                     ; first: forward, to the boss
+        BossBarsTick()                          ; (how full the boss bar is, from pixels, in the background)
+        if bbSum >= 0 {
+            if prevSum >= 0 && bbSum < prevSum - BOSS_HIT_DROP
+                lastFall := now
+            prevSum := bbSum
+        } else
+            prevSum := -1
+        hitting := phase2 && now - lastFall < BOSS_NOHIT_MS
+        if phase2 && hitting != wasHitting {
+            wasHitting := hitting
+            Log("boss: phase 2 " (hitting ? "hitting the boss: holding W, skill allowed" : "no damage for " BOSS_NOHIT_MS // 1000 " s: spinning to find it again"))
+        }
+        if now < fwdUntil || hitting {          ; first: forward, to the boss (and stay pushing on it while the swings land)
             if cur != ""
                 KeyUp(cur), cur := ""
             if !gHeldKeys.Has("w")
@@ -202,7 +217,7 @@ FightBoss() {
         } else if !gHeldKeys.Has(cur)
             KeyDown(cur)
         AttackDown()
-        if BOSS_USE_SKILLS && A_TickCount >= nextSkill {
+        if BOSS_USE_SKILLS && phase2 && hitting && A_TickCount >= nextSkill {   ; the skill only once the swings land in phase 2
             fired := UseSkill("boss")
             nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
         }
@@ -231,7 +246,8 @@ FightBoss() {
                 Nap(500)
                 EquipWeapon()                   ; (the cutscene puts the weapon away)
                 cur := "", keyUntil := 0        ; (ReleaseAll let go of the spin key)
-                fwdUntil := A_TickCount + BOSS_SKIP_FORWARD_MS   ; and the cutscene moved the boss away: a little forward first
+                fwdUntil := A_TickCount + BOSS_SKIP_FORWARD_MS   ; and the cutscene moved us back: forward as far as at the start
+                phase2 := true, lastFall := 0, prevSum := -1, wasHitting := false
                 continue
             }
             if A_TickCount - start > BOSS_TIMEOUT_MS

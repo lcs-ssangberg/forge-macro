@@ -6,6 +6,14 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: boss fight phase 2 (after the Skip) reworked
+- After the Skip the cutscene puts you back at the phase-1 start spot: walk forward `BOSS_SKIP_FORWARD_MS` = 6000 ms (was 2000),
+  as at the start.
+- Phase 2 reads the boss bar from pixels (`boss_bars.py` works on the Asura bar: same place as the raid boss bars, 0.992 on
+  the full-health shot). Bar falling = hitting: then just hold W and the skill is allowed (x only once the swings land,
+  never in phase 1). No fall for 3.5 s: spin W/A/S/D to find the boss again. Logs "phase 2 hitting / no damage" lines.
+- Not watched live yet.
+
 ## 2026-12-14 - Raids: leave and rejoin the game as the recovery
 - `RejoinGame()`: Esc, L, Enter to leave, then `roblox://placeId=76558904092080` to join again (The Forge), wait for the
   window and 35 s of loading. Watched live: back in the game in 66 s, camera and character fresh; the boss run right after
