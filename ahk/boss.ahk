@@ -8,6 +8,7 @@
 TURN_DEG := 92               ; how far the camera is turned right after the teleport. Live 2026-12-14: 35, 60 and 75 missed the door, 90 reached it in 6 s and was "almost perfect, maybe 2 more" (--turn N tries another)
 PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg)
 TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
+BOSS_STEP_MS := 1500          ; E opened the map instead of the lobby: walk this much further forward, then try E again
 WALK_TIMEOUT_MS := 20000     ; W held this long without an E prompt = something is wrong
 LOBBY_WAIT_MS := 1500000     ; the lobby opens every 10 min but only for a short while: keep trying E for 25 (11 was too tight once a window was missed)
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
@@ -123,9 +124,13 @@ EnterLobby(open := false) {
     if !open {
         Loop {
             if HitMapOpen(Scan.Screen()) {      ; (a map that is open covers the door: found open more than once; close it before every try)
-                Log("boss: the map is open at the door: closing it")
+                Log("boss: E opened the map: this is the waypoint, not the boss door: closing it and walking a little further")
                 Act("key", "m", "close the map")
                 Nap(800)
+                KeyDown("w")                    ; (the waypoint's E prompt sits a few steps before the door's: the walk stopped there)
+                Nap(BOSS_STEP_MS)
+                KeyUp("w")
+                Nap(400)
             }
             Act("key", "e", "interact with the door")
             try {
