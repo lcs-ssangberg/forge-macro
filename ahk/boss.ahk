@@ -17,6 +17,12 @@ BOSS_FORWARD_MS := 2000      ; ... then walking forward (W) this long, to get to
 BOSS_USE_SKILLS := true      ; z and x now and then, as in the raids
 ; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_STEP_MS each)
 
+EquipWeapon() {   ; hotbar slot 2. The key TOGGLES the weapon, so it is only pressed where it is known to be put away
+    Log("boss: equipping the weapon (2)")
+    TapKey("2")
+    Nap(400)
+}
+
 BossHalf() {
     GoToBossDoor()
     EnterLobby()
@@ -125,6 +131,7 @@ FightBoss() {
     Log("boss: fighting")
     if gMode != "live"
         NotLive("turn the camera " BOSS_TURN_DEG " degrees right, hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
+    EquipWeapon()                               ; (just spawned into the arena: the weapon isn't out)
     RightDrag(TURN_SIGN * BOSS_TURN_DEG * PX_PER_DEG)
     Nap(300)
     start := A_TickCount
@@ -168,6 +175,8 @@ FightBoss() {
             if skip {
                 ReleaseAll()
                 Act("click", skip, "Skip", s)
+                Nap(500)
+                EquipWeapon()                   ; (the cutscene puts the weapon away)
                 continue
             }
             if A_TickCount - start > BOSS_TIMEOUT_MS
