@@ -268,8 +268,8 @@ TopDownCamera() {   ; the Greedy Cey selling camera: right-drag fully down (the 
     Nap(400)
 }
 
-UseSkill(what) {   ; stop attacking, let the swing end, press the skill keys, stay off the attack while its animation plays, check the cooldown label, attack again. Returns true if it fired
-    AttackUp()
+UseSkill(what) {   ; stop attacking AND walking (a spin key left held ran the character off for the ~2 s this takes), let the swing end, press the skill keys, stay still while its animation plays, check the cooldown label, attack again. Returns true if it fired
+    ReleaseAll()                             ; (the fight loop presses its keys again afterwards)
     Sleep(SKILL_PRE_MS)
     for k in SKILL_KEYS {
         TapKey(k, 120)
