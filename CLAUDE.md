@@ -15,6 +15,19 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   same way launcher.pyw does. Later candidates: menus, selling, OCR reads. Ask before porting a piece.
 - Python keeps the vision. Port one feature at a time; the Python macro keeps working until each part is replaced.
 
+## Status (2026-12-14: delete this section once done)
+- 16 commits on `dev` are not pushed; `config.json` has the user's own uncommitted edits (never commit or overwrite it).
+  Pushing `dev` is the user's call.
+- The macro is stopped. The character was left wedged against a cliff next to the boss arena: it must be moved back
+  onto the open rock field before the next run (F6 sets "home" where the character stands).
+- The AHK launcher has only run for minutes (longest 8). For an overnight run use `launcher.pyw` or `Start ore hunt.bat`
+  (a 9-hour Python run on 2026-12-13 had 8 problems, recovered from 2 stuck spells and sold once) until a long AHK-launcher
+  run has been watched.
+- Untested through the AHK launcher: Update, Send logs, Set up phone, Test selling, the desktop shortcut. Update is
+  unsafe on this checkout: it overwrites tracked files with GitHub's version of the branch (use git here).
+- Next candidate piece: an AHK watchdog that alerts when the macro dies, shows Disconnected, or makes no progress for a
+  long time. Nothing else is planned; ask before porting anything. Consult the advisor before each new piece.
+
 ## Commands
 - Run: `python forge_topdown.py` (modes: `--moon-only`, `--ore-hunt`, `--record-ores`, `--test`, `--test-sell`)
 - Run the AHK launcher: `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\main.ahk` (F6 / F8 are the Python macro's own keys; the launcher binds none)
@@ -33,3 +46,17 @@ GitHub (private): `main` = working version, `dev` = being worked on.
 - Debug images (topdown_frame.png, topdown_debug.png) are large and gitignored; don't open them unless asked.
 - Logs and problem screenshots live in %LOCALAPPDATA%\ForgeMacro, not in this folder.
 - launcher.pyw and ahk/main.ahk both drive the Python macro over stdin ("toggle" / "quit"); the AHK one has most of its features (Discord setup is still only in launcher.pyw) and is meant to replace it, then later a Rust UI. Settings are read and written only through `launcher.pyw --get-config / --set-config`.
+- Never open a window or run a GUI test while the macro is running: losing Roblox's focus pauses it, sends a phone alert
+  after 2 minutes and can throw off its idea of where home is (2026-12-13: it ended up stuck by the boss arena). A stray
+  window over the game (Chrome...) also confuses the colour detection. Test only while it is stopped.
+- `ahk/main.ahk` has `#SingleInstance Force`: starting a second copy kills the live one (and so the macro). Test on a
+  copy named differently, with `FORGE_CONFIG` pointing at a scratch config, and have drivers find the window by process
+  id / handle, never by the title "Forge macro".
+- Check AHK scripts with `AutoHotkey64.exe /ErrorStdOut /validate file.ahk` from PowerShell (Git Bash turns `/flags`
+  into paths and actually runs the script). Validation misses runtime mistakes (e.g. a static method called through `this`).
+- `vision_helper.py`, `ahk/vision_loop.ahk`, `ahk/helper.ahk`, `docs/protocol.md` and `tests/test_helper.py` are the
+  AHK-walks experiment (kept, not used). `tests/test_helper.py` rebuilds rock_spots.json and looks at the game if Roblox
+  is in front. Logs of the experiment: vision_helper.log, ahk_macro.log, ahk_events.log in %LOCALAPPDATA%\ForgeMacro.
+- `fetch_logs.py` is the maker's own tool (downloads testers' log zips; needs a Discord bot token on this PC only).
+- Every `git commit` prints "failed to delete '.git/worktrees/main_wt': Permission denied": a stale leftover folder,
+  harmless; the commit still succeeds.
