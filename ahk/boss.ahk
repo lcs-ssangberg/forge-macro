@@ -27,8 +27,13 @@ EquipWeapon() {   ; hotbar slot 2. 1 first (the pickaxe), then 2: the weapon is 
 }
 
 BossHalf() {
-    GoToBossDoor()
-    EnterLobby()
+    if HitBossLobby(Scan.Screen()) {   ; the lobby window is open already (the macro was picked up at the door): its difficulty and FIGHT
+        Log("boss: the lobby window is open already")
+        EnterLobby(true)
+    } else {
+        GoToBossDoor()
+        EnterLobby()
+    }
     FightBoss()
 }
 
@@ -91,21 +96,23 @@ WalkToDoor() {
     Nap(250)
 }
 
-EnterLobby() {
+EnterLobby(open := false) {
     end := A_TickCount + LOBBY_WAIT_MS
-    Loop {
-        Act("key", "e", "interact with the door")
-        try {
-            WaitFor(HitBossLobby, 6000, "the Boss Lobby")
-            break
-        } catch as e {
-            if e.Message = "quit"
-                throw e
-            if A_TickCount > end
-                throw Error("the boss lobby never opened in " LOBBY_WAIT_MS // 60000 " min")
+    if !open {
+        Loop {
+            Act("key", "e", "interact with the door")
+            try {
+                WaitFor(HitBossLobby, 6000, "the Boss Lobby")
+                break
+            } catch as e {
+                if e.Message = "quit"
+                    throw e
+                if A_TickCount > end
+                    throw Error("the boss lobby never opened in " LOBBY_WAIT_MS // 60000 " min")
+            }
+            Log("boss: the lobby isn't open yet (it opens every 10 min): E again in 15 s")
+            Nap(15000)
         }
-        Log("boss: the lobby isn't open yet (it opens every 10 min): E again in 15 s")
-        Nap(15000)
     }
     SetMythic()
     s := Scan.Screen()
