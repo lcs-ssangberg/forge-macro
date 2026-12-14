@@ -216,7 +216,7 @@ TryStartRaid() {   ; "started", or "full" when the stash is full
     s := Scan.Screen()
     if !HitEventsMenu(s) {
         Act("key", "F3", "open the menu")
-        s := WaitFor(HitEventsMenu, STEP_TIMEOUT_MS, "the F3 menu").s
+        s := WaitFor(HitEventsMenu, 15000, "the F3 menu").s   ; (right after a teleport back to spawn the menu comes up slowly: 10 s once; not pressed twice, F3 toggles)
     }
     if !HitFindMatch(s) {
         if !HitTowerCard(s) {
