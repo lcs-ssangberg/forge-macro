@@ -32,6 +32,8 @@ EquipWeapon() {   ; hotbar slot 2. 1 first (the pickaxe), then 2: the weapon is 
 }
 
 BossHalf() {
+    if REJOIN_BEFORE_BOSS && gMode = "live"
+        RejoinGame()                            ; a fresh game first: camera, character and screens as after a spawn (~100 s)
     if HitMapOpen(Scan.Screen()) {   ; a map left open covers the screen: E at the door does nothing under it
         Log("boss: the map is open: closing it")
         Act("key", "m", "close the map")

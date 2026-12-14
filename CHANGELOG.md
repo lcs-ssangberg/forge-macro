@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: rejoin before every boss run; Roblox brought forward on autostart
+- `REJOIN_BEFORE_BOSS` (`--no-rejoin` turns it off): BossHalf leaves and rejoins first (~100 s). `--live --autostart`
+  now brings Roblox to the front itself (a test run waited 40 s for the window).
+- Watched: rejoin, door, z in phase 1, Skip, 6 s forward, "hitting the boss" in phase 2, x fired, boss dead after 33 s
+  (was 41-73 s). The cooldown check read z's "(11s)" as "(Ils)": the check now accepts I/l/O for digits.
+
 ## 2026-12-14 - Raids: boss phase 1 uses z once, right after the forward walk
 - The z skill (a powerful overhead slash) fires once when the first forward walk ends, before any spinning (2 tries if no
   cooldown shows). `BOSS_Z_PHASE1`, `BOSS_Z_ANIM_MS` in boss.ahk. `UseSkill` takes optional keys and animation time.

@@ -95,6 +95,7 @@ TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like 
 CAPTURE_WAVES := []            ; --capture-waves: take screenshot bursts by itself in these waves (for working out where the bosses come from)
 failStreak := 0               ; errors since the last finished cycle (2 in a row: leave and rejoin the game)
 PYTHON := "python"
+REJOIN_BEFORE_BOSS := true     ; leave and rejoin the game before every boss run (--no-rejoin turns it off)
 PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
 doRejoin := false
 ROOT := A_ScriptDir "\.."
@@ -112,6 +113,8 @@ while i <= A_Args.Length {
         doSell := true
     else if a = "--rejoin"
         doRejoin := true
+    else if a = "--no-rejoin"
+        REJOIN_BEFORE_BOSS := false
     else if a = "--topdown"
         TOPDOWN := true
     else if a = "--no-topdown"
@@ -185,6 +188,9 @@ Main() {
         global paused
         paused := false
         WinActivate(ROBLOX)
+        Sleep(1500)
+    } else if !paused {                      ; (--live --autostart, e.g. from the watchdog: nobody presses F6 or clicks the game)
+        try WinActivate(ROBLOX)
         Sleep(1500)
     }
     Gate()                                   ; (--live) waits for F6 and for Roblox to be in front
@@ -687,7 +693,7 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
 SkillCooldownText() {   ; what the bottom-right skill labels say half a second after a press: "Unstoppable Force (17s)" = it fired
     Sleep(500)
     t := Scan.Screen([0.62, 0.90, 1.0, 1.0]).text
-    return RegExMatch(t, "\((\d+)s\)", &m) ? "(on screen: a skill cooldown of " m[1] " s: it fired)" : "(NO cooldown showing: it may not have fired. Bottom right: " SubStr(StrReplace(t, "`n", " | "), 1, 90) ")"
+    return RegExMatch(t, "\(([\dIlOo]+)s\)", &m) ? "(on screen: a skill cooldown of " m[1] " s: it fired)" : "(NO cooldown showing: it may not have fired. Bottom right: " SubStr(StrReplace(t, "`n", " | "), 1, 90) ")"
 }
 
 SellOnly() {   ; --sell: just one sale through the inventory, to test it on its own (needs --live)
