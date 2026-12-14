@@ -21,7 +21,7 @@
 
 ; ---- settings (tune after watching) ----
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
-KEY_MS := Map("w", 100, "a", 115, "s", 100, "d", 85)   ; how long each spin key is held. The character drifted RIGHT: A a bit longer, D a bit shorter (first guess, tune)
+KEY_MS := Map("w", 50, "a", 58, "s", 50, "d", 42)   ; how long each spin key is held ("spin faster": was 100). The character drifted RIGHT: A a bit longer, D a bit shorter (first guess, tune)
 SKILL_KEYS := ["x"]             ; the skills pressed (z is off for now: add "z" to turn it on)
 SKILL_FROM_WAVE := 8            ; the skill is used from this wave on (waves 8, 9, 10 have the bosses)
 SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
@@ -148,7 +148,10 @@ RaidHalf(stage) {
             StartFromMenu()
         if !(n = 1 && (stage = "win" || stage = "failed"))
             res := Fight(n, !(n = 1 && stage = "fight"), n = 1)
-        Collect(n, res)
+        if Collect(n, res) = "noTickets" {
+            Log("OUT OF RAID TICKETS after " n " raid(s): the panel shows No Ticket instead of Retry")
+            break
+        }
         if n < RAIDS && PressRetry(n) = "noTickets" {
             Log("OUT OF RAID TICKETS after " n " raid(s): not going on (the game said so)")
             break
@@ -500,20 +503,23 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     return result
 }
 
-Collect(n, res) {
+Collect(n, res) {   ; returns "ok", or "noTickets" when the panel shows No Ticket instead of Retry
     if res = "failed" {   ; died: the panel already shows every reward (nothing to reveal) and Retry is there at once
-        r := WaitStable(HitRetry, 15000, "Retry on the failed panel")
+        r := WaitStable(HitNext, 15000, "Retry on the failed panel")
         Log("raid " n ": FAILED (lost; the ticket is spent)")
         FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": FAILED " StrReplace(StrReplace(r.s.text, "`r", ""), "`n", " | ") "`n", WINSFILE, "UTF-8")
-        return
+        return HitNoTicket(r.s) ? "noTickets" : "ok"
     }
     ; the win panel animates in: act only once Reveal All stands still. Retry only exists once everything is revealed.
-    r := WaitStable(HitRevealAll, 25000, "Reveal All")
-    Loop 2 {
+    if HitNext(Scan.Screen())                ; (already revealed: picked up on the finished panel)
+        r := WaitStable(HitNext, 8000, "Retry or No Ticket")
+    else
+        r := WaitStable(HitRevealAll, 25000, "Reveal All")
+    Loop HitNext(r.s) ? 0 : 2 {
         Act("click", r.hit, "Reveal All", r.s)
         Nap(1500)
         try {
-            r := WaitStable(HitRetry, 12000, "Retry")
+            r := WaitStable(HitNext, 12000, "Retry or No Ticket")
             break
         } catch as e {
             if e.Message = "quit" || A_Index = 2
@@ -525,6 +531,7 @@ Collect(n, res) {
     Log("raid " n ": drops revealed")
     pages := ReadDrops(r.s.text)
     FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": " pages "`n", WINSFILE, "UTF-8")
+    return HitNoTicket(r.s) ? "noTickets" : "ok"
 }
 
 ReadDrops(firstText) {   ; a long list of drops is cut off at the bottom of the panel: scroll the rewards and read each page, then scroll back up. Returns all the pages as one line
