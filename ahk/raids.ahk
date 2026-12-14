@@ -21,7 +21,7 @@
 
 ; ---- settings (tune after watching) ----
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
-KEY_MS := Map("w", 50, "a", 58, "s", 50, "d", 42)   ; how long each spin key is held ("spin faster": was 100). The character drifted RIGHT: A a bit longer, D a bit shorter (first guess, tune)
+KEY_MS := Map("w", 50, "a", 50, "s", 50, "d", 50)   ; how long each spin key is held ("spin faster": was 100; the A-long / D-short bias made the character drift LEFT: the drift corrections all went D, so equal now)
 SKILL_KEYS := ["x"]             ; the skills pressed (z is off for now: add "z" to turn it on)
 SKILL_FROM_WAVE := 8            ; the skill is used from this wave on (waves 8, 9, 10 have the bosses)
 SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
@@ -40,11 +40,21 @@ DO_BOSS := true
 DO_RAIDS := true
 paused := true
 quitting := false
+bbPid := 0                     ; boss bar reading (boss_bars.py) in the background
+bbNext := 0
+bbSum := -1                    ; the bars' fill added up (-1: no bar)
+bbPresent := false
+bbHitAt := 0                   ; when the bars last fell
+bbSeen := false                ; did a reading ever come back (else the old rule is used)
 arenaU := ""                   ; the arena calibration (a Map when it worked)
 arenaPid := 0
 arenaNext := 0
 checkOnly := false
 doSell := false
+FACING := true                 ; boss waves: stop spinning, hold one facing and turn 90 degrees whenever the boss bar stops dropping (--no-facing: spin as before)
+FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swings miss: face the next direction
+FACE_TAP_MS := 150             ; a key tapped this long turns the character that way (it moves less than a step)
+FACE_DROP := 0.004             ; a boss bar that fell by this much (0.4 % of its length) means the swings landed
 REWARDS_VISIBLE := 18          ; the win panel shows this many reward cards without scrolling: only more than that needs the wheel
 ARENA := true                  ; keep the character in the middle: measure how far the arena has drifted on screen (arena_shift.py) and walk back (--no-arena: don't)
 ARENA_TOL_PX := 90             ; a drift smaller than this is left alone
@@ -52,6 +62,7 @@ ARENA_MIN_RESP := 0.45         ; ... and a reading less sure than this is ignore
 ARENA_MAX_FIX_MS := 900        ; one correction holds a key at most this long (then it measures again)
 ARENA_EVERY_MS := 2500         ; how often it measures
 ARENA_CAL_MS := 250            ; calibration: how long D and W are held to see how far they move the arena (a small step keeps the pictures alike)
+BAR_EVERY_MS := 700            ; boss bar readings this far apart (each takes ~0.6 s)
 ARENA_CAL_RESP := 0.25         ; ... and the least sure a calibration reading may be
 TOPDOWN := true                ; at the start of a raid cycle (the first raid only: the camera stays) tilt the camera straight down and zoom out (--no-topdown: leave it)
 TOPDOWN_DRAG_PX := 5000        ; as config.json topdown_sell.tilt_drag_px: the tilt stops at its limit (straight down)
@@ -77,6 +88,8 @@ while i <= A_Args.Length {
         TOPDOWN := false
     else if a = "--no-arena"
         ARENA := false
+    else if a = "--no-facing"
+        FACING := false
     else if a = "--capture-waves"
         CAPTURE_WAVES := [8]                 ; (wave 8 is the one that matters: its boss walks slowly; the others reach you fast)
     else if a = "--raids" && i < A_Args.Length
@@ -383,6 +396,42 @@ ArenaPlan(r, fixQueue) {   ; the arena has shifted by (dx, dy): hold D/A and W/S
     }
 }
 
+BossBarsReset() {
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt
+    bbPid := 0, bbNext := 0, bbSum := -1, bbPresent := false, bbHitAt := 0
+}
+
+BossBarsTick() {   ; boss_bars.py in the background every second: how full the boss bars are. A fall of the bars = the swings landed
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbSeen
+    if !FACING || gMode != "live"
+        return
+    out := LOGDIR "\bossbars_out.txt"
+    if bbPid {
+        if ProcessExist(bbPid)
+            return
+        bbPid := 0
+        txt := ""
+        try txt := FileRead(out)
+        if RegExMatch(txt, "(-?\d+\.\d+) (-?\d+\.\d+)", &m) {
+            bbSeen := true
+            p1 := Number(m[1]), p2 := Number(m[2])
+            present := p1 >= 0
+            sum := present ? p1 + Max(p2, 0) : -1
+            if present && !bbPresent
+                bbHitAt := A_TickCount               ; a bar just came up: the benefit of the doubt
+            else if present && bbSum >= 0 && bbSum - sum >= FACE_DROP
+                bbHitAt := A_TickCount
+            bbPresent := present, bbSum := sum
+        }
+        bbNext := A_TickCount + BAR_EVERY_MS
+        return
+    }
+    if A_TickCount >= bbNext {
+        try FileDelete(out)
+        Run(Format('"{1}" /c ""{2}" -W ignore "{3}\boss_bars.py" > "{4}" 2>&1"', A_ComSpec, PYTHON, ROOT, out), ROOT, "Hide", &bbPid)
+    }
+}
+
 SkillCooldownText() {   ; what the bottom-right skill labels say half a second after a press: "Unstoppable Force (17s)" = it fired
     Sleep(500)
     t := Scan.Screen([0.62, 0.90, 1.0, 1.0]).text
@@ -441,6 +490,8 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     keys := ["w", "a", "s", "d"]
     ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0, lastW := 0, capQueue := []
     fixQueue := [], fixKey := "", fixUntil := 0
+    faceKeys := ["w", "d", "s", "a"], faceIdx := 0, faceAt := 0, wasFacing := false
+    BossBarsReset()
     ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
     Loop {
         Nap(30)                              ; (pausing lets go of everything: it is all pressed again below)
@@ -450,7 +501,22 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             Run(Format('"python" "{1}\capture_shot.py" "{1}\research\raids\burst_{2}_{3}" 10 500', ROOT, tag, A_Now), ROOT, "Hide")
             Log("  screenshot burst " tag)
         }
-        if fixKey != "" {                    ; a drift correction is being walked
+        BossBarsTick()
+        facing := FACING && bbSeen && bbPresent
+        if facing != wasFacing {
+            Log("raid " n ": " (facing ? "boss bar up: facing the boss instead of spinning" : "boss bar gone: spinning again"))
+            wasFacing := facing
+            faceAt := now
+            if cur != ""
+                KeyUp(cur), cur := ""
+        }
+        if facing && fixKey = "" && !fixQueue.Length && now - bbHitAt > FACE_PATIENCE_MS && now - faceAt > FACE_PATIENCE_MS {
+            faceIdx := Mod(faceIdx, 4) + 1             ; the swings land nowhere: turn to the next side
+            fixQueue.Push({key: faceKeys[faceIdx], ms: FACE_TAP_MS})
+            faceAt := now
+            Log("raid " n ": the boss bar isn't dropping: turning to face " StrUpper(faceKeys[faceIdx]))
+        }
+        if fixKey != "" {                    ; a drift correction (or a turn) is being walked
             if now >= fixUntil
                 KeyUp(fixKey), fixKey := ""
             else if !gHeldKeys.Has(fixKey)
@@ -464,7 +530,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             fixKey := st.key, fixUntil := now + st.ms
             KeyDown(fixKey)
         }
-        if fixKey = "" && !fixQueue.Length {   ; otherwise: spin on the spot
+        if fixKey = "" && !fixQueue.Length && !facing {   ; otherwise: spin on the spot (not on a boss wave: there the character stands facing the boss)
             if now >= keyUntil {
                 if cur != ""
                     KeyUp(cur)
@@ -475,7 +541,8 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 KeyDown(cur)
         }
         AttackDown()
-        if (bossUp || wave >= SKILL_FROM_WAVE) && now >= nextSkill {   ; (the cooldown runs from the last press; only from wave 8 / while a boss bar is up)
+        canSkill := (FACING && bbSeen) ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= SKILL_FROM_WAVE)   ; the x dash only while the swings land (the boss is in front and close); without a bar reading: from wave 8
+        if canSkill && now >= nextSkill {   ; (the cooldown runs from the last press)
             fired := UseSkill("raid " n ", wave " wave)
             nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
         }
