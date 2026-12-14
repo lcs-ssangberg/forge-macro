@@ -5,6 +5,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
+## 2026-12-14 (dev: tidy up)
+
+- Removed the two demo scripts of the dropped helper experiment, `ahk/test_helper.ahk` and `ahk/walk_test.ahk` (still in git history). The rest of the experiment stays: `vision_helper.py`, `ahk/vision_loop.ahk`, `ahk/helper.ahk`, `docs/protocol.md`, `tests/test_helper.py`.
+- Not in git, sent to the Recycle Bin: the `old third-person` folder (data of the removed third-person macro), the stale `Forge Macro (share).zip` and the old `topdown_debug.png` / `topdown_frame.png` ("Test what it sees" makes new ones). The ore-research pictures and notes from 12-06/07 moved from the project root to `research/` (not tracked).
+- CLAUDE.md has the status for the next session.
+
 ## 2026-12-13 night (dev: the AHK launcher gets launcher.pyw's other features)
 
 - **Tools... window** in `ahk/main.ahk`: Test selling (also at Greedy Cey), Test what it sees, Teach the break sound, Set up phone messages, Export logs, Send logs, Open logs / problem screenshots folders, Update (and to the test version), Open config.json, and a desktop shortcut ("Forge Macro (AHK).lnk": the old one is left alone). One job runs at a time, as in launcher.pyw; the buttons are off while one runs. Update warns when the folder is a git checkout (it replaces every file that differs with GitHub's version of the branch, saving the old ones in `backups\`; config.json, notify.json, sell_spots.json, runs.csv and the learned sounds are kept).
