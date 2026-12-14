@@ -93,7 +93,10 @@ TOPDOWN := true                ; at the start of a raid cycle (the first raid on
 TOPDOWN_DRAG_PX := 5000        ; as config.json topdown_sell.tilt_drag_px: the tilt stops at its limit (straight down)
 TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like zoom_step_s)
 CAPTURE_WAVES := []            ; --capture-waves: take screenshot bursts by itself in these waves (for working out where the bosses come from)
+failStreak := 0               ; errors since the last finished cycle (2 in a row: leave and rejoin the game)
 PYTHON := "python"
+PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
+doRejoin := false
 ROOT := A_ScriptDir "\.."
 
 i := 1
@@ -107,6 +110,8 @@ while i <= A_Args.Length {
         checkOnly := true
     else if a = "--sell"
         doSell := true
+    else if a = "--rejoin"
+        doRejoin := true
     else if a = "--topdown"
         TOPDOWN := true
     else if a = "--no-topdown"
@@ -153,6 +158,10 @@ try {
         CheckNow()
     else if doSell
         SellOnly()
+    else if doRejoin {
+        gMode := "live"
+        RejoinGame()
+    }
     else
         RunForever()
 } catch as e {
@@ -207,6 +216,7 @@ Main() {
 }
 
 RunForever() {   ; Main(), and when something goes wrong: wait, then start a cycle again from wherever the game is (Main works that out)
+    global failStreak
     errs := []
     Alert("Raid macro started", "mode " gMode ", " (CYCLES = 0 ? "until stopped" : CYCLES " cycle(s)") ", " (MAX_HOURS ? MAX_HOURS " h limit" : "no time limit"), "low")
     Loop {
@@ -227,14 +237,20 @@ RunForever() {   ; Main(), and when something goes wrong: wait, then start a cyc
                 throw e
             }
             Alert("Raid macro error (recovering)", e.Message, "default")
-            Nap(Min(120000, 20000 * errs.Length))   ; let it settle (a loading screen, a message, an event that blocks the path): longer each time
+            failStreak += 1
+            if failStreak >= 2 && gMode = "live" {   ; the second failure in a row: a fresh game (camera, character, screens) beats waiting
+                RejoinGame()
+                failStreak := 0
+            } else
+                Nap(Min(120000, 20000 * errs.Length))   ; let it settle (a loading screen, a message, an event that blocks the path): longer each time
             Log("recovering: starting a cycle again from wherever the game is")
         }
     }
 }
 
 CycleDone() {
-    global cycleTotal
+    global cycleTotal, failStreak
+    failStreak := 0
     cycleTotal += 1
     Log("totals: " cycleTotal " cycle(s), " statWon " raid(s) won, " statFailed " failed, " Round((A_TickCount - runStart) / 60000) " min running")
     if Mod(cycleTotal, 3) = 0
@@ -268,12 +284,44 @@ CheckDisconnect() {   ; every 20 s while running: Roblox's Disconnected message 
     dcNext := A_TickCount + 20000
     if HitDisconnected(Scan.Screen([0.2, 0.12, 0.8, 0.7])) {
         Alert("Raid macro: disconnected", "Roblox shows the Disconnected message: trying Reconnect", "high")
-        if !Rejoin() {
-            Alert("Raid macro: DISCONNECTED", "Reconnect did not work: the macro stopped", "urgent")
+        if !Rejoin() && !RejoinGame() {
+            Alert("Raid macro: DISCONNECTED", "Reconnect and rejoining did not work: the macro stopped", "urgent")
             throw Error("disconnected")
         }
         throw Error("rejoined after a disconnect")   ; RunForever starts a cycle again from wherever the game is
     }
+}
+
+RejoinGame() {   ; leave the game (Esc, L, Enter) and join it again by Roblox's link: camera, character and every screen start fresh. true when the game is back
+    Log("rejoin: leaving the game (Esc, L, Enter) and joining again")
+    Alert("Raid macro: rejoining", "leaving the game and joining again", "low")
+    ReleaseAll()
+    if WinExist(ROBLOX) {
+        try WinActivate(ROBLOX)
+        Sleep(800)
+        TapKey("Escape"), Sleep(900)
+        TapKey("l"), Sleep(900)
+        TapKey("Enter"), Sleep(6000)
+    }
+    Run("roblox://placeId=" PLACE_ID)
+    t := A_TickCount
+    while A_TickCount - t < 150000 {            ; the window is back (a new game window), then some time to load in
+        Sleep(3000)
+        if WinExist(ROBLOX) && A_TickCount - t > 20000
+            break
+    }
+    try WinActivate(ROBLOX)
+    Sleep(35000)
+    try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\rejoin_last.png"', A_ScriptDir, LOGDIR), , "Hide")
+    if !WinExist(ROBLOX) {
+        Log("rejoin: Roblox never came back")
+        return false
+    }
+    try {
+        s := Scan.Screen()
+        Log("rejoin: Roblox is up. On screen: " SubStr(StrReplace(s.text, "`n", " | "), 1, 200))
+    }
+    return true
 }
 
 Rejoin() {   ; click Reconnect on Roblox's Disconnected message (up to 3 tries, 2 min each for the game to load back); true once the message is gone

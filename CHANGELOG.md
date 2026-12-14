@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: leave and rejoin the game as the recovery
+- `RejoinGame()`: Esc, L, Enter to leave, then `roblox://placeId=76558904092080` to join again (The Forge), wait for the
+  window and 35 s of loading. Watched live: back in the game in 66 s, camera and character fresh; the boss run right after
+  it (door on the first E, Mythic set, dead after 41 s) worked. `raids.ahk --rejoin` runs just that.
+- Used when two errors happen in a row (instead of waiting), and when Reconnect on the Disconnected message fails.
+
 ## 2026-12-14 - Raids: reconnect after a Disconnected message
 - The macro stopped at 14:56 on Roblox's Disconnected message (the old behaviour: alert and stop). It now clicks
   "Reconnect" (found by OCR), waits for the game to load, and starts a cycle again from wherever it lands; gives up
