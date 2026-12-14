@@ -4,6 +4,7 @@ the camera follows the character, the arena's big glowing red patches stay put.)
 
     python arena_shift.py REF.png            grab the Roblox window now and compare it with REF.png
     python arena_shift.py REF.png CUR.png    compare two pictures
+    python arena_shift.py REF.png --save OUT.png   grab now, keep the grabbed picture as OUT.png too (to look at a bad reading)
     python arena_shift.py --grab OUT.png     only save the Roblox window as OUT.png
 
 Prints:  dx dy response   (px of the full-size picture; response 0..1 = how sure: below ~0.4 don't trust it).
@@ -37,6 +38,7 @@ def prep(im):
     small[375:, :] = mean       # hotbar, skills
     small[:, 595:] = mean       # player list
     small[40:150, :150] = mean  # quests
+    small[238 - 40:238 + 40, 360 - 40:360 + 40] = mean   # the character and its own glow/enemies right on it do not move with the arena
     return small, W / 720.0
 
 
@@ -53,10 +55,17 @@ def main():
         cv2.imwrite(sys.argv[2], grab())
         print("saved")
         return
+    save = None
+    if "--save" in sys.argv:
+        i = sys.argv.index("--save")
+        save = sys.argv[i + 1]
+        del sys.argv[i:i + 2]
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
     ref = cv2.imread(sys.argv[1])
     cur = cv2.imread(sys.argv[2]) if len(sys.argv) == 3 else grab()
+    if save is not None and cur is not None:
+        cv2.imwrite(save, cur)
     if ref is None or cur is None:
         print("0 0 0")
         return

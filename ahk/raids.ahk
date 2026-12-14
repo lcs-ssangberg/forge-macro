@@ -51,7 +51,8 @@ ARENA_TOL_PX := 90             ; a drift smaller than this is left alone
 ARENA_MIN_RESP := 0.45         ; ... and a reading less sure than this is ignored (explosions fill the screen)
 ARENA_MAX_FIX_MS := 900        ; one correction holds a key at most this long (then it measures again)
 ARENA_EVERY_MS := 2500         ; how often it measures
-ARENA_CAL_MS := 400            ; calibration: how long D and W are held to see how far they move the arena
+ARENA_CAL_MS := 250            ; calibration: how long D and W are held to see how far they move the arena (a small step keeps the pictures alike)
+ARENA_CAL_RESP := 0.25         ; ... and the least sure a calibration reading may be
 TOPDOWN := true                ; at the start of a raid cycle (the first raid only: the camera stays) tilt the camera straight down and zoom out (--no-topdown: leave it)
 TOPDOWN_DRAG_PX := 5000        ; as config.json topdown_sell.tilt_drag_px: the tilt stops at its limit (straight down)
 TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like zoom_step_s)
@@ -316,13 +317,13 @@ ArenaBegin(n, calibrate) {
             Nap(ARENA_CAL_MS)
             KeyUp(k)
             Nap(500)
-            r := ArenaRun('"' ref '"')
+            r := ArenaRun('"' ref '" --save "' LOGDIR '\arena_cal_' k '.png"')
             KeyDown(back)
             Nap(ARENA_CAL_MS)
             KeyUp(back)
             Nap(400)
-            if !IsObject(r) || r.resp < 0.4 {
-                Log("arena: couldn't read how " k " moves the arena (response " (IsObject(r) ? r.resp : "none") "): no drift correction this cycle")
+            if !IsObject(r) || r.resp < ARENA_CAL_RESP {
+                Log("arena: couldn't read how " k " moves the arena (response " (IsObject(r) ? r.resp : "none") ", shift " (IsObject(r) ? Round(r.dx) "," Round(r.dy) : "?") "): no drift correction this cycle. The two pictures: arena_ref.png and arena_cal_" k ".png in " LOGDIR)
                 return
             }
             t := ARENA_CAL_MS / 1000
