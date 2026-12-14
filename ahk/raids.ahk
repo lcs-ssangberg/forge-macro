@@ -23,6 +23,7 @@
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
 KEY_MS := Map("w", 100, "a", 115, "s", 100, "d", 85)   ; how long each spin key is held. The character drifted RIGHT: A a bit longer, D a bit shorter (first guess, tune)
 SKILL_KEYS := ["x"]             ; the skills pressed (z is off for now: add "z" to turn it on)
+SKILL_FROM_WAVE := 8            ; the skill is used from this wave on (waves 8, 9, 10 have the bosses)
 SKILL_EVERY_MS := 18000        ; x has an 18 s cooldown. In the raids it is only pressed while a boss health bar is up (waves 8-10)
 SCAN_EVERY_MS := 1500          ; how often the fight looks for the win screen
 RAID_TIMEOUT_MS := 600000      ; a raid takes ~4.5 min: after 10 min something is wrong
@@ -188,7 +189,7 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
     nextScan := start + SCAN_EVERY_MS
     nextSkill := start + SKILL_EVERY_MS
     keys := ["w", "a", "s", "d"]
-    ki := 0, cur := "", keyUntil := 0, bossUp := false
+    ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0
     Loop {
         Nap(30)                              ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
@@ -201,7 +202,7 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
         } else if !gHeldKeys.Has(cur)
             KeyDown(cur)
         AttackDown()
-        if bossUp && now >= nextSkill {      ; (the cooldown runs from the last press; only while a boss bar is up)
+        if (bossUp || wave >= SKILL_FROM_WAVE) && now >= nextSkill {   ; (the cooldown runs from the last press; only from wave 8 / while a boss bar is up)
             AttackUp()
             Sleep(80)
             for k in SKILL_KEYS {
@@ -215,6 +216,11 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
             s := Scan.Screen([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar
             nextScan := A_TickCount + SCAN_EVERY_MS
             bossUp := HitBossHp(s) ? true : false
+            w := WaveNumber(s)                   ; (a frame that misses the banner reads 0; the wave only ever goes up, by at most 2 between reads)
+            if w > wave && (wave = 0 || w <= wave + 2) {
+                wave := w
+                Log("raid " n ": wave " wave)
+            }
             if HitVictory(s) {
                 result := "won"
                 break

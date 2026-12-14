@@ -44,6 +44,21 @@ DiffLabel(s) {
     return ""
 }
 
+WaveNumber(s) {   ; the banner at the top centre ("CURRENT WAVE: 9"): the number, or 0 if this frame doesn't read it (one in five didn't: a boss name overlapped it)
+    for ws in s.lines {
+        for i, wd in ws {
+            if wd.n = "wave" && i < ws.Length && wd.y < 0.09 * s.gh && wd.x > 0.35 * s.gw && wd.x < 0.65 * s.gw {
+                if RegExMatch(ws[i + 1].r, "^\d{1,2}$") {
+                    n := Integer(ws[i + 1].r)
+                    if n >= 1 && n <= 10
+                        return n
+                }
+            }
+        }
+    }
+    return 0
+}
+
 SQUAD_ARROW_DY := 44 / 1800   ; the squad "<" arrow: this far (of the game height) under the word SQUAD
 DIFF_ARROW_DX := 181 / 2880   ; the difficulty ">" arrow: this far (of the game width) to the right of its name
 MAP_ICON := [1118 / 2880, 800 / 1800]   ; Asura's Temple on the open map (the map window always opens in the same place)

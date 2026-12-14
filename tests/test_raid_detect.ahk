@@ -37,6 +37,9 @@ EXPECT := Map(
     "26_reveal_all_button.png", ["Victory", "Retry", "GoToIsland"], "27_won_screen_revealed.png", ["Victory", "Retry", "GoToIsland"],
 )
 
+; the banner number: what each shot must read (0 = not read). Wave 8's own banner is overlapped by the boss name, so 0 is allowed there.
+WAVES := Map("20_wave_counter.png", [2], "22_wave_8_boss.png", [0, 8], "23_wave_9_boss.png", [9], "24_wave_10_boss.png", [10])
+
 fails := 0, checks := 0, report := ""
 for shot, want in EXPECT {
     if !FileExist(DIR shot) {
@@ -44,6 +47,15 @@ for shot, want in EXPECT {
         continue
     }
     s := Scan.File(DIR shot)
+    wn := WaveNumber(s), okWave := false
+    for w in (WAVES.Has(shot) ? WAVES[shot] : [0])
+        if w = wn
+            okWave := true
+    checks += 1
+    if !okWave {
+        fails += 1
+        report .= "FAIL " shot ": WaveNumber read " wn "`n"
+    }
     for d in DETECTORS {
         name := d[1], hit := d[2](s)
         shouldFire := false
