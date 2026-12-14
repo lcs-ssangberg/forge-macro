@@ -22,7 +22,8 @@
 ; ---- settings (tune after watching) ----
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
 KEY_STEP_MS := 100             ; spin: W, A, S, D one after the other, fast = turning on the spot (450 was far too slow: "a lot faster")
-SKILL_EVERY_MS := 5000         ; let go of the attack and press z and x this often
+SKILL_KEYS := ["x"]             ; the skills pressed (z is off for now: add "z" to turn it on)
+SKILL_EVERY_MS := 5000         ; let go of the attack and press the skills this often
 SCAN_EVERY_MS := 1500          ; how often the fight looks for the win screen
 RAID_TIMEOUT_MS := 600000      ; a raid takes ~4.5 min: after 10 min something is wrong
 STEP_TIMEOUT_MS := 8000        ; menus: how long to wait for the next screen
@@ -201,10 +202,10 @@ Fight(n) {
         if now >= nextSkill {
             AttackUp()
             Sleep(80)
-            TapKey("z")
-            Sleep(150)
-            TapKey("x")
-            Sleep(150)
+            for k in SKILL_KEYS {
+                TapKey(k)
+                Sleep(150)
+            }
             AttackDown()
             nextSkill := A_TickCount + SKILL_EVERY_MS
         }

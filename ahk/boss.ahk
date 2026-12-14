@@ -164,10 +164,10 @@ FightBoss() {
         if BOSS_USE_SKILLS && A_TickCount >= nextSkill {
             AttackUp()
             Sleep(80)
-            TapKey("z")
-            Sleep(150)
-            TapKey("x")
-            Sleep(150)
+            for k in SKILL_KEYS {
+                TapKey(k)
+                Sleep(150)
+            }
             AttackDown()
             nextSkill := A_TickCount + SKILL_EVERY_MS
         }
