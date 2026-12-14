@@ -62,6 +62,7 @@ arenaU := ""                   ; the arena calibration (a Map when it worked)
 arenaPid := 0
 arenaNext := 0
 checkOnly := false
+autoStart := false
 doSell := false
 SELL_EACH_CYCLE := true         ; after each cycle's raids, on the island: sell through the inventory (the stash then starts every cycle empty; a full stash mid-chain is still sold off)
 MAX_HOURS := 0                 ; --max-hours N: stop after the cycle that ends past N hours (0: no limit)
@@ -111,6 +112,8 @@ while i <= A_Args.Length {
         MAX_HOURS := Number(A_Args[++i])
     else if a = "--no-sell"
         SELL_EACH_CYCLE := false
+    else if a = "--autostart"
+        autoStart := true
     else if a = "--no-facing"
         FACING := false
     else if a = "--facing"
@@ -130,6 +133,8 @@ while i <= A_Args.Length {
     i += 1
 }
 
+if autoStart                    ; (started by ahk\watchdog.ahk: no F6 needed)
+    paused := false
 F6::Toggle()
 F8::Quit()
 OnExit((*) => ReleaseAll())   ; whatever ends this script (a second copy replacing it included) lets go of the mouse and the keys
@@ -721,6 +726,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
 }
 
 Collect(n, res) {   ; returns "ok", or "noTickets" when the panel shows No Ticket instead of Retry
+    Log("raid " n ": collecting the result panel (" res ")")
     if res = "failed" {   ; died: the panel already shows every reward (nothing to reveal) and Retry is there at once
         r := WaitStable(HitNext, 15000, "Retry on the failed panel")
         Log("raid " n ": FAILED (lost; the ticket is spent)")
