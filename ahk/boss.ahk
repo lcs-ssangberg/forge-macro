@@ -1,0 +1,162 @@
+#Requires AutoHotkey v2.0
+; The BOSS half of a raid cycle (Asura's Incarnate, mythic: 4 tickets = 4 raids). Included by raids.ahk, which has the helpers
+; (Act, Nap, WaitFor, Log, NotLive...). Steps: M map -> click the Asura's Temple icon -> check the question names the Temple
+; -> YES -> turn the camera ~35 degrees right -> hold W until the E prompt shows over the character -> E -> boss lobby ->
+; difficulty to MYTHIC -> FIGHT - MYTHIC -> fight (W forward + camera spin + attack) until the "Raid Ticket" loot shows;
+; the cutscene's Skip button is clicked whenever it shows. The boss lobby only opens every 10 minutes: E is tried again until it does.
+
+TURN_DEG := 35               ; how far the camera is turned right after the teleport
+PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg)
+TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
+WALK_TIMEOUT_MS := 20000     ; W held this long without an E prompt = something is wrong
+LOBBY_WAIT_MS := 660000      ; the lobby opens every 10 min: keep trying E for 11
+BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
+BOSS_SPIN_KEY := "Right"     ; the arrow key that turns the camera while W walks forward = a circle around the boss
+BOSS_USE_SKILLS := true      ; z and x now and then, as in the raids
+
+BossHalf() {
+    GoToBossDoor()
+    EnterLobby()
+    FightBoss()
+}
+
+GoToBossDoor() {
+    Log("boss: to Asura's Temple")
+    s := Scan.Screen()
+    if !HitMapOpen(s) {
+        Act("key", "m", "open the map")
+        s := WaitFor(HitMapOpen, STEP_TIMEOUT_MS, "the map").s
+    }
+    for off in [[0, 0], [-14, -10], [14, 10], [0, 18]] {   ; the icon is small: nudge until the teleport question shows
+        s := Scan.Screen()
+        if HitTeleportAsk(s)
+            break
+        Act("click", {cx: Round(MAP_ICON[1] * s.gw) + off[1], cy: Round(MAP_ICON[2] * s.gh) + off[2]}, "Asura's Temple icon", s)
+        Nap(900)
+    }
+    s := Scan.Screen()
+    if !HitTeleportAsk(s)
+        throw Error("clicking the map never brought up the teleport question")
+    if !HitTeleportTarget(s)
+        throw Error("the teleport question isn't about Asura's Temple - not teleporting")
+    yes := HitYes(s)
+    if !yes
+        throw Error("no YES button on the teleport question")
+    Act("click", yes, "YES (teleport)", s)
+    WaitFor((t) => !HitMapOpen(t), 20000, "the map to close")
+    Nap(4000)                                   ; the teleport loads
+    TurnCamera()
+    WalkToDoor()
+}
+
+TurnCamera() {
+    Log("boss: turning the camera " TURN_DEG " degrees right")
+    if gMode != "live"
+        NotLive("turn the camera " TURN_DEG " degrees to the right (right-drag " TURN_SIGN * TURN_DEG * PX_PER_DEG " px)")
+    RightDrag(TURN_SIGN * TURN_DEG * PX_PER_DEG)
+    Nap(400)
+}
+
+WalkToDoor() {
+    Log("boss: walking to the door")
+    if gMode != "live"
+        NotLive("hold W until the E prompt shows over the character")
+    start := A_TickCount
+    KeyDown("w")
+    Loop {
+        Nap(80)
+        if !gHeldKeys.Has("w")
+            KeyDown("w")                        ; (after a pause)
+        if FindE()
+            break
+        if A_TickCount - start > WALK_TIMEOUT_MS {
+            ReleaseAll()
+            throw Error("walked for " WALK_TIMEOUT_MS // 1000 " s without the E prompt showing at the door")
+        }
+    }
+    ReleaseAll()
+    Log("boss: at the door after " (A_TickCount - start) " ms")
+    Nap(250)
+}
+
+EnterLobby() {
+    end := A_TickCount + LOBBY_WAIT_MS
+    Loop {
+        Act("key", "e", "interact with the door")
+        try {
+            WaitFor(HitBossLobby, 6000, "the Boss Lobby")
+            break
+        } catch as e {
+            if e.Message = "quit"
+                throw e
+            if A_TickCount > end
+                throw Error("the boss lobby never opened in " LOBBY_WAIT_MS // 60000 " min")
+        }
+        Log("boss: the lobby isn't open yet (it opens every 10 min): E again in 15 s")
+        Nap(15000)
+    }
+    SetMythic()
+    s := Scan.Screen()
+    fight := HitFightMythic(s)
+    if !fight
+        throw Error("no FIGHT - MYTHIC button (is the difficulty really mythic?)")
+    Act("click", fight, "FIGHT - MYTHIC", s)
+    Nap(1500)
+}
+
+SetMythic() {
+    Loop 6 {
+        s := Scan.Screen()
+        if HitDiffMythic(s)
+            return
+        lab := DiffLabel(s)
+        if !lab
+            throw Error("can't read the boss difficulty")
+        Act("click", {cx: lab.cx + Round(DIFF_ARROW_DX * s.gw), cy: lab.cy}, "difficulty > (now " lab.name ")", s)
+        Nap(500)
+    }
+    throw Error("couldn't set the difficulty to MYTHIC")
+}
+
+FightBoss() {
+    Log("boss: fighting")
+    if gMode != "live"
+        NotLive("hold W + the attack, turn the camera with " BOSS_SPIN_KEY ", click Skip in cutscenes, until the Raid Ticket loot shows")
+    start := A_TickCount
+    nextScan := start + 1000
+    nextSkill := start + SKILL_EVERY_MS
+    Loop {
+        Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
+        for k in ["w", BOSS_SPIN_KEY]
+            if !gHeldKeys.Has(k)
+                KeyDown(k)
+        AttackDown()
+        if BOSS_USE_SKILLS && A_TickCount >= nextSkill {
+            AttackUp()
+            Sleep(80)
+            TapKey("z")
+            Sleep(150)
+            TapKey("x")
+            Sleep(150)
+            AttackDown()
+            nextSkill := A_TickCount + SKILL_EVERY_MS
+        }
+        if A_TickCount >= nextScan {
+            s := Scan.Screen()
+            nextScan := A_TickCount + 1000
+            if HitBossTicket(s)
+                break
+            skip := HitSkip(s)
+            if skip {
+                ReleaseAll()
+                Act("click", skip, "Skip", s)
+                continue
+            }
+            if A_TickCount - start > BOSS_TIMEOUT_MS
+                throw Error("the boss fight took over " BOSS_TIMEOUT_MS // 60000 " min with no ticket loot")
+        }
+    }
+    ReleaseAll()
+    Log("boss: dead after " (A_TickCount - start) // 1000 " s")
+    Nap(3000)                                   ; let the loot toasts finish
+}

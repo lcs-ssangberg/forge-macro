@@ -1,0 +1,191 @@
+#Requires AutoHotkey v2.0
+#Include OCR.ahk
+; Screen reading + input helpers for the raids script (raids.ahk) and its offline test (tests/test_raid_detect.ahk).
+;
+; Reading: the game is read with Windows' OCR and buttons are found by their TEXT (whole words, in a region of the
+; game area given as fractions 0..1: [left, top, right, bottom]), so nothing depends on a picture of a button.
+;   s := Scan.Screen([0, 0, 1, 1])      ; OCR of (part of) the Roblox window right now
+;   s := Scan.File("shot.png")          ; the same on a saved screenshot (tests)
+;   hit := s.Find("Retry", [0.12, 0.75, 0.42, 0.90])   ; "" or {x, y, w, h, cx, cy} in game pixels
+;   p := s.Pt(hit)                      ; where that is on the screen (for the mouse)
+; Input is sent only when gMode is "live" ("dry": logs only, "move": the mouse moves but never clicks).
+
+CoordMode("Pixel", "Screen")
+CoordMode("Mouse", "Screen")
+
+ROBLOX := "ahk_exe RobloxPlayerBeta.exe"
+gMode := "dry"
+gLeftHeld := false
+gHeldKeys := Map()
+
+GameRect() {  ; the inside of the Roblox window (no title bar), in screen pixels
+    if !WinExist(ROBLOX)
+        throw Error("Roblox isn't running")
+    WinGetClientPos(&x, &y, &w, &h, ROBLOX)
+    return {x: x, y: y, w: w, h: h}
+}
+
+Norm(s) => StrLower(RegExReplace(s, "[^A-Za-z0-9]", ""))   ; "Retry (0/1)" -> words "retry", "01"
+
+class Scan {
+    lines := []   ; per OCR line: an Array of {n (normalised text), x, y, w, h} in game pixels
+    ox := 0
+    oy := 0
+    gw := 0
+    gh := 0
+    text := ""
+
+    static Screen(box := [0, 0, 1, 1], scale := 1) {
+        g := GameRect()
+        x := g.x + Round(box[1] * g.w)
+        y := g.y + Round(box[2] * g.h)
+        w := Round((box[3] - box[1]) * g.w)
+        h := Round((box[4] - box[2]) * g.h)
+        return Scan(OCR.FromRect(x, y, w, h, {scale: scale}), g.x, g.y, g.w, g.h)
+    }
+
+    static File(path, gw := 2880, gh := 1800, scale := 1) => Scan(OCR.FromFile(path, {scale: scale}), 0, 0, gw, gh)
+
+    __New(res, ox, oy, gw, gh) {
+        this.ox := ox, this.oy := oy, this.gw := gw, this.gh := gh
+        this.text := res.Text
+        for line in res.Lines {
+            ws := []
+            for wd in line.Words {
+                n := Norm(wd.Text)
+                if n != ""
+                    ws.Push({n: n, x: wd.x - ox, y: wd.y - oy, w: wd.w, h: wd.h})
+            }
+            if ws.Length
+                this.lines.Push(ws)
+        }
+    }
+
+    ; The first place where the words of `phrase` stand in a row (whole words, any case) and whose centre is inside region.
+    Find(phrase, region := [0, 0, 1, 1]) {
+        toks := []
+        for t in StrSplit(phrase, " ")
+            toks.Push(Norm(t))
+        n := toks.Length
+        for ws in this.lines {
+            Loop ws.Length - n + 1 {
+                i := A_Index
+                ok := true
+                for j, t in toks {
+                    if ws[i + j - 1].n != t {
+                        ok := false
+                        break
+                    }
+                }
+                if !ok
+                    continue
+                x1 := ws[i].x, y1 := ws[i].y, x2 := x1, y2 := y1
+                Loop n {
+                    wd := ws[i + A_Index - 1]
+                    x1 := Min(x1, wd.x), y1 := Min(y1, wd.y)
+                    x2 := Max(x2, wd.x + wd.w), y2 := Max(y2, wd.y + wd.h)
+                }
+                cx := (x1 + x2) // 2, cy := (y1 + y2) // 2
+                if cx >= region[1] * this.gw && cx <= region[3] * this.gw && cy >= region[2] * this.gh && cy <= region[4] * this.gh
+                    return {x: x1, y: y1, w: x2 - x1, h: y2 - y1, cx: cx, cy: cy}
+            }
+        }
+        return ""
+    }
+
+    Pt(hit) => {x: this.ox + hit.cx, y: this.oy + hit.cy}   ; a hit -> screen pixels
+}
+
+; ---------------------------------------------------------------------------------------------- input
+; In "dry" / "move" mode nothing is pressed or clicked: the script ends at its first action (see NotLive in raids.ahk).
+
+KeyDown(k) {
+    global gHeldKeys
+    gHeldKeys[k] := true
+    if gMode = "live"
+        Send("{" k " down}")
+}
+
+KeyUp(k) {
+    global gHeldKeys
+    if gHeldKeys.Has(k) {
+        gHeldKeys.Delete(k)
+        if gMode = "live"
+            Send("{" k " up}")
+    }
+}
+
+TapKey(k, ms := 60) {
+    KeyDown(k)
+    Sleep(ms)
+    KeyUp(k)
+}
+
+AttackDown() {
+    global gLeftHeld
+    if !gLeftHeld {
+        gLeftHeld := true
+        if gMode = "live"
+            Click("down")
+    }
+}
+
+AttackUp() {
+    global gLeftHeld
+    if gLeftHeld {
+        gLeftHeld := false
+        if gMode = "live"
+            Click("up")
+    }
+}
+
+ReleaseAll() {  ; always safe to call (pause, quit, error, focus lost)
+    AttackUp()
+    keys := []
+    for k in gHeldKeys
+        keys.Push(k)
+    for k in keys
+        KeyUp(k)
+}
+
+RightDrag(dx) {   ; hold the right mouse button in the middle of the game and move dx px sideways: turns the camera (dx > 0 = clockwise from above)
+    g := GameRect()
+    MouseMove(g.x + g.w // 2, g.y + Round(g.h * 0.42), 0)
+    Sleep(50)
+    Click("right down")
+    Sleep(50)
+    try {
+        n := Max(1, Abs(dx) // 20)
+        done := 0
+        Loop n {
+            target := Round(dx * A_Index / n)
+            DllCall("mouse_event", "uint", 1, "int", target - done, "int", 0, "uint", 0, "ptr", 0)   ; a small relative move, as pydirectinput's moveRel
+            done := target
+            Sleep(5)
+        }
+    } finally {
+        Sleep(50)
+        Click("right up")
+    }
+}
+
+FindE(region := [0.40, 0.30, 0.60, 0.55]) {   ; the E prompt (templates/e_prompt.png, same size as on the 2880x1800 screen) in a part of the game
+    g := GameRect()
+    try {
+        if ImageSearch(&x, &y, g.x + Round(region[1] * g.w), g.y + Round(region[2] * g.h), g.x + Round(region[3] * g.w), g.y + Round(region[4] * g.h), "*60 " A_ScriptDir "\..\templates\e_prompt.png")
+            return {x: x, y: y}
+    }
+    return ""
+}
+
+RealClick(x, y) {  ; as the Python macro's real_click: move on, wiggle so Roblox sees a hover, press and release with a gap
+    MouseMove(x, y, 0)
+    Sleep(50)
+    MouseMove(x + 3, y, 0)
+    Sleep(30)
+    MouseMove(x, y, 0)
+    Sleep(120)
+    Click("down")
+    Sleep(70)
+    Click("up")
+}

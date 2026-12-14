@@ -1,0 +1,362 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Force
+#Include raidlib.ahk
+#Include raiddetect.ahk
+#Include boss.ahk
+; Raids. One cycle = the BOSS half (boss.ahk: M map -> Asura's Temple -> door -> mythic boss -> 4 tickets) then the RAID half
+; (Tower of Hell, solo): F3 menu -> Dungeons -> Tower of Hell -> squad 1 -> FIND MATCH -> fight (hold the attack, spin with
+; W A S D, z and x now and then) until "RAID VICTORY" -> Reveal All -> Retry -> ... for RAIDS raids -> Go To Island.
+; Start on the island (boss half first) or inside a raid / on its win screen (it carries on from there).
+; Reads the screen with Windows' OCR and finds buttons by their text (raidlib.ahk / raiddetect.ahk). The Python macro must
+; NOT be running (it binds F6 / F8 too): this is its own thing, used instead of it.
+;
+;   AutoHotkey64.exe ahk\raids.ahk --check          5 s to bring Roblox forward, then: what does each detector see? (no input at all)
+;   AutoHotkey64.exe ahk\raids.ahk                  DRY RUN: finds its first target, logs what it would do, stops. Sends nothing.
+;   AutoHotkey64.exe ahk\raids.ahk --move           same, but the mouse moves onto the first target (never clicks)
+;   AutoHotkey64.exe ahk\raids.ahk --live [--raids N] [--cycles N] [--boss-only | --raids-only]
+;                                                   the real thing: default 4 raids per boss kill, 1 cycle (--cycles 0 = until stopped)
+; F6 = run / pause, F8 = quit. Pausing, quitting, an error or Roblox losing focus lets go of the mouse and W A S D.
+; Log: %LOCALAPPDATA%\ForgeMacro\raids.log (what happened), raid_wins.log (the text of each win screen: the drops).
+; Nothing is drawn over the game (a tooltip would be read by the OCR as text): it beeps instead. Start = rising, stop = falling.
+
+; ---- settings (tune after watching) ----
+RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
+KEY_STEP_MS := 450             ; spin: W, A, S, D one after the other = a small square around the middle
+SKILL_EVERY_MS := 5000         ; let go of the attack and press z and x this often
+SCAN_EVERY_MS := 1500          ; how often the fight looks for the win screen
+RAID_TIMEOUT_MS := 600000      ; a raid takes ~4.5 min: after 10 min something is wrong
+STEP_TIMEOUT_MS := 8000        ; menus: how long to wait for the next screen
+
+LOGDIR := EnvGet("LOCALAPPDATA") "\ForgeMacro"
+LOGFILE := LOGDIR "\raids.log"
+WINSFILE := LOGDIR "\raid_wins.log"
+CYCLES := 1                    ; boss + raids, this many times (0 = until stopped)
+DO_BOSS := true
+DO_RAIDS := true
+paused := true
+quitting := false
+checkOnly := false
+
+i := 1
+while i <= A_Args.Length {
+    a := A_Args[i]
+    if a = "--live"
+        gMode := "live"
+    else if a = "--move"
+        gMode := "move"
+    else if a = "--check"
+        checkOnly := true
+    else if a = "--raids" && i < A_Args.Length
+        RAIDS := Integer(A_Args[++i])
+    else if a = "--cycles" && i < A_Args.Length
+        CYCLES := Integer(A_Args[++i])
+    else if a = "--boss-only"
+        DO_RAIDS := false
+    else if a = "--raids-only"
+        DO_BOSS := false
+    i += 1
+}
+
+F6::Toggle()
+F8::Quit()
+
+try {
+    if checkOnly
+        CheckNow()
+    else
+        Main()
+} catch as e {
+    if e.Message != "quit" {
+        Log("STOPPED: " e.Message "  (" e.What ", line " e.Line ")")
+        SoundBeep(300, 700)
+    }
+}
+ReleaseAll()
+Log("finished")
+SoundBeep(500, 150)
+ExitApp()
+
+; ------------------------------------------------------------------------------------------------ flow
+Main() {
+    Log("---- raids: mode " gMode ", boss " (DO_BOSS ? "yes" : "no") ", " (DO_RAIDS ? RAIDS : 0) " raid(s) per cycle, cycles " CYCLES ". F6 starts.")
+    SoundBeep(700, 120), SoundBeep(900, 120)
+    Gate()                                   ; waits for F6 (and for Roblox to be in front)
+    cycle := 0
+    Loop {
+        cycle += 1
+        s := Scan.Screen()
+        stage := HitVictory(s) ? "win" : (HitEnemiesLeft(s) ? "fight" : "menu")   ; (a raid already going on is finished first)
+        Log("cycle " cycle ": starting at " stage)
+        if stage = "menu" && DO_BOSS
+            BossHalf()
+        if DO_RAIDS
+            RaidHalf(stage)
+        Log("cycle " cycle " done")
+        if CYCLES > 0 && cycle >= CYCLES
+            break
+    }
+}
+
+RaidHalf(stage) {
+    Loop RAIDS {
+        n := A_Index
+        if n = 1 && stage = "menu"
+            StartFromMenu()
+        if !(n = 1 && stage = "win")
+            Fight(n)
+        Collect(n)
+        if n < RAIDS
+            PressRetry(n)
+    }
+    s := Scan.Screen()                       ; the last win screen: leave the raid
+    leave := HitGoToIsland(s)
+    if !leave
+        throw Error("no Go To Island button on the last win screen")
+    Act("click", leave, "Go To Island", s)
+    WaitFor((t) => !HitVictory(t), 20000, "the win panel to close")
+    Nap(4000)
+    Log(RAIDS " raid(s) done, back on the island")
+}
+
+StartFromMenu() {
+    s := Scan.Screen()
+    if !HitEventsMenu(s) {
+        Act("key", "F3", "open the menu")
+        s := WaitFor(HitEventsMenu, STEP_TIMEOUT_MS, "the F3 menu").s
+    }
+    if !HitFindMatch(s) {
+        if !HitTowerCard(s) {
+            Act("click", HitEventsMenu(s), "Dungeons", s)
+            s := WaitFor(HitTowerCard, STEP_TIMEOUT_MS, "the Tower of Hell card").s
+        }
+        Act("click", HitTowerCard(s), "Tower of Hell", s)
+        s := WaitFor(HitFindMatch, STEP_TIMEOUT_MS, "the FIND MATCH button").s
+    }
+    Loop 5 {                                 ; squad size 1: the button says SOLO RUN underneath (tiny text: read at 2x)
+        s := Scan.Screen([0.58, 0.64, 0.86, 0.78], 2)
+        if HitSoloRun(s)
+            break
+        if A_Index = 5
+            throw Error("couldn't set the squad to 1 (SOLO RUN never showed)")
+        lab := HitSquadLabel(s)
+        if !lab
+            throw Error("lost the SQUAD label")
+        Act("click", {cx: lab.cx, cy: lab.cy + Round(SQUAD_ARROW_DY * s.gh)}, "squad arrow (<)", s)
+        Nap(500)
+    }
+    s := Scan.Screen()
+    Act("click", HitFindMatch(s), "FIND MATCH", s)
+    WaitRaidStart("the raid to start")
+}
+
+WaitRaidStart(what) {   ; a raid has begun once "ENEMIES LEFT" shows; a full stash stops the queue
+    end := A_TickCount + 90000
+    Loop {
+        Gate()
+        s := Scan.Screen()
+        if HitEnemiesLeft(s)
+            return
+        if HitStashFull(s) {
+            SoundBeep(300, 700)
+            throw Error("stash is full - selling isn't wired into the raids yet (sell by hand, then start again)")
+        }
+        if A_TickCount > end
+            throw Error("timed out waiting for " what)
+        Nap(400)
+    }
+}
+
+Fight(n) {
+    Log("raid " n ": fighting")
+    if gMode != "live"
+        NotLive("hold the attack, spin with W A S D, press z and x, until RAID VICTORY shows")
+    start := A_TickCount
+    nextScan := start + SCAN_EVERY_MS
+    nextSkill := start + SKILL_EVERY_MS
+    keys := ["w", "a", "s", "d"]
+    ki := 0, cur := "", keyUntil := 0
+    Loop {
+        Nap(30)                              ; (pausing lets go of everything: it is all pressed again below)
+        now := A_TickCount
+        if now >= keyUntil {
+            if cur != ""
+                KeyUp(cur)
+            ki := Mod(ki, 4) + 1, cur := keys[ki]
+            KeyDown(cur)
+            keyUntil := now + KEY_STEP_MS
+        } else if !gHeldKeys.Has(cur)
+            KeyDown(cur)
+        AttackDown()
+        if now >= nextSkill {
+            AttackUp()
+            Sleep(80)
+            TapKey("z")
+            Sleep(150)
+            TapKey("x")
+            Sleep(150)
+            AttackDown()
+            nextSkill := A_TickCount + SKILL_EVERY_MS
+        }
+        if now >= nextScan {
+            s := Scan.Screen()
+            nextScan := A_TickCount + SCAN_EVERY_MS
+            if HitVictory(s)
+                break
+            if A_TickCount - start > RAID_TIMEOUT_MS
+                throw Error("raid " n " took over " RAID_TIMEOUT_MS // 60000 " min with no win screen")
+        }
+    }
+    ReleaseAll()
+    Log("raid " n ": won after " (A_TickCount - start) // 1000 " s")
+}
+
+Collect(n) {
+    ; the win panel animates in: act only once Reveal All stands still. Retry only exists once everything is revealed.
+    r := WaitStable(HitRevealAll, 25000, "Reveal All")
+    Loop 2 {
+        Act("click", r.hit, "Reveal All", r.s)
+        Nap(1500)
+        try {
+            r := WaitStable(HitRetry, 12000, "Retry")
+            break
+        } catch as e {
+            if e.Message = "quit" || A_Index = 2
+                throw e
+            Log("no Retry yet: pressing Reveal All again")
+            r := WaitStable(HitRevealAll, 8000, "Reveal All")
+        }
+    }
+    Log("raid " n ": drops revealed")
+    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": " StrReplace(StrReplace(r.s.text, "`r", ""), "`n", " | ") "`n", WINSFILE, "UTF-8")
+}
+
+PressRetry(n) {
+    s := Scan.Screen()
+    hit := HitRetry(s)
+    if !hit
+        throw Error("Retry button gone")
+    Act("click", hit, "Retry", s)
+    WaitFor((t) => !HitVictory(t), 15000, "the win panel to close")
+    WaitRaidStart("the next raid to start")
+}
+
+; ------------------------------------------------------------------------------------------------ checking
+CheckNow() {
+    Log("---- check: bring Roblox forward, reading in 5 s")
+    Loop 5 {
+        SoundBeep(600, 100)
+        Sleep(900)
+    }
+    t0 := A_TickCount
+    s := Scan.Screen()
+    Log("read the whole game area in " (A_TickCount - t0) " ms")
+    for d in DETECTORS {
+        hit := d[2](s)
+        Log("  " d[1] ": " (hit ? "yes at " hit.cx "," hit.cy : "no"))
+    }
+    e := FindE()   ; (image search, not OCR: the E key glyph)
+    Log("  E prompt (image search, middle of the screen): " (e ? "yes at " e.x "," e.y : "no"))
+    Log("  text: " SubStr(StrReplace(s.text, "`n", " | "), 1, 500))
+}
+
+; ------------------------------------------------------------------------------------------------ helpers
+Toggle() {
+    global paused
+    paused := !paused
+    if paused {
+        ReleaseAll()
+        SoundBeep(500, 150)
+    } else
+        SoundBeep(900, 150)
+}
+
+Quit() {
+    global quitting
+    quitting := true
+    ReleaseAll()
+}
+
+Gate() {   ; called all the time: quit, pause, and "Roblox isn't in front" all let go of everything and wait
+    global quitting
+    if quitting
+        throw Error("quit")
+    if !paused && WinActive(ROBLOX)
+        return
+    ReleaseAll()
+    Log(paused ? "paused (F6 to go on)" : "Roblox isn't in front: waiting")
+    while !quitting && (paused || !WinActive(ROBLOX))
+        Sleep(100)
+    if quitting
+        throw Error("quit")
+    Log("running")
+}
+
+Nap(ms) {
+    end := A_TickCount + ms
+    while A_TickCount < end {
+        Gate()
+        Sleep(Max(1, Min(50, end - A_TickCount)))
+    }
+}
+
+WaitFor(fn, timeoutMs, what) {
+    end := A_TickCount + timeoutMs
+    Loop {
+        Gate()
+        s := Scan.Screen()
+        hit := fn(s)
+        if hit
+            return {s: s, hit: hit}
+        if A_TickCount > end
+            throw Error("timed out waiting for " what)
+        Nap(250)
+    }
+}
+
+WaitStable(fn, timeoutMs, what) {   ; the same spot twice in a row (an animation has finished)
+    end := A_TickCount + timeoutMs
+    prev := ""
+    Loop {
+        Gate()
+        s := Scan.Screen()
+        hit := fn(s)
+        if hit && prev != "" && Abs(hit.cx - prev.cx) <= 6 && Abs(hit.cy - prev.cy) <= 6
+            return {s: s, hit: hit}
+        prev := hit ? hit : ""
+        if A_TickCount > end
+            throw Error("timed out waiting for " what)
+        Nap(200)
+    }
+}
+
+Act(kind, target, what, s := "") {   ; one input: logged, and only really sent in --live
+    if kind = "key" {
+        Log("press " target " (" what ")")
+        if gMode != "live"
+            NotLive("press " target)
+        TapKey(target)
+        Nap(700)
+        return
+    }
+    p := s.Pt(target)
+    Log("click " what " at " p.x "," p.y)
+    if gMode != "live" {
+        if gMode = "move" {
+            MouseMove(p.x, p.y, 0)
+            Sleep(2500)
+        }
+        NotLive("click " what)
+    }
+    RealClick(p.x, p.y)
+    Nap(700)
+}
+
+NotLive(what) {   ; dry run / move test: the first thing it would do is the end of the run
+    Log("[" gMode "] would " what " - stopping here (--live does it for real)")
+    throw Error("quit")
+}
+
+Log(msg) {
+    DirCreate(LOGDIR)
+    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  " msg "`n", LOGFILE, "UTF-8")
+}

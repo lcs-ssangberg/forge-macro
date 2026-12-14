@@ -1,0 +1,59 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Off
+#Include ..\ahk\raidlib.ahk
+#Include ..\ahk\raiddetect.ahk
+; Runs every raid detector (ahk/raiddetect.ahk) over the screenshots in research\raids and compares with what is
+; really on each one: a detector must fire where its thing is AND stay silent everywhere else.
+; Reads files only (no screen, no input). Run from PowerShell:
+;   AutoHotkey64.exe tests\test_raid_detect.ahk | Out-String
+; (The shots were OCR'd whole here; the live script OCRs the same words on the real screen - first live run: raids.ahk --check.)
+
+DIR := A_ScriptDir "\..\research\raids\"
+; shot -> the detectors that must fire. Everything not listed must be silent.
+EXPECT := Map(
+    "01_spawn.png", [], "02_map_open.png", ["MapOpen"],
+    "03_travel_spot_on_map.png", ["MapOpen", "TeleportAsk", "TeleportTarget", "Yes"],
+    "04_travel_confirm.png", ["MapOpen", "TeleportAsk", "TeleportTarget", "Yes"],
+    "05_after_travel.png", [], "06_boss_door_view.png", [],
+    "07_boss_setup_default.png", ["BossLobby", "DiffNormal"],
+    "08_boss_setup_difficulty_set.png", ["BossLobby", "DiffMythic", "FightMythic"],
+    "09_boss_setup_enter_button.png", ["BossLobby", "DiffMythic", "FightMythic"],
+    "10_boss_room_inside.png", [],
+    "11_boss_alive.png", ["Skip"], "12_boss_skip_button.png", ["Skip"], "13_boss_dead.png", ["BossTicket"],
+    "15_menu_open.png", ["EventsMenu"],
+    "15_menu_open_2.png", ["EventsMenu", "TowerCard"],
+    "15_menu_open_3.png", ["EventsMenu", "FindMatch", "SquadLabel"],
+    "17_party_size_default.png", ["EventsMenu", "FindMatch", "SquadLabel"],
+    "18_party_size_set_to_1.png", ["EventsMenu", "FindMatch", "SquadLabel", "SoloRun"],
+    "19_raid_start_button.png", ["EventsMenu", "FindMatch", "SquadLabel", "SoloRun"],
+    ; waves 8-10: the boss's name is drawn over "ENEMIES LEFT" and the OCR reads only fragments (no scale fixes it), so
+    ; EnemiesLeft only confirms that a raid STARTED (wave 1 reads clean); the fight ends on Victory alone.
+    "20_wave_counter.png", ["EnemiesLeft"], "22_wave_8_boss.png", [],
+    "23_wave_9_boss.png", [], "24_wave_10_boss.png", [],
+    "25_won_screen_before_reveal.png", ["Victory", "RevealAll"],
+    "25_won_screen_before_reveal_2.png", ["Victory", "RevealAll"],
+    "26_reveal_all_button.png", ["Victory", "Retry", "GoToIsland"], "27_won_screen_revealed.png", ["Victory", "Retry", "GoToIsland"],
+)
+
+fails := 0, checks := 0, report := ""
+for shot, want in EXPECT {
+    if !FileExist(DIR shot) {
+        report .= "skip (no file) " shot "`n"
+        continue
+    }
+    s := Scan.File(DIR shot)
+    for d in DETECTORS {
+        name := d[1], hit := d[2](s)
+        shouldFire := false
+        for w in want
+            if w = name
+                shouldFire := true
+        checks += 1
+        if (hit != "") != shouldFire {
+            fails += 1
+            report .= Format("FAIL {1}: {2} {3}`n", shot, name, shouldFire ? "did not fire" : "fired but should be silent (at " hit.cx "," hit.cy ")")
+        }
+    }
+}
+FileAppend(report . Format("{1} checks, {2} failed`n", checks, fails), "*")
+ExitApp(fails ? 1 : 0)

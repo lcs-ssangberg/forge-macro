@@ -25,6 +25,13 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   run has been watched.
 - Untested through the AHK launcher: Update, Send logs, Set up phone, Test selling, the desktop shortcut. Update is
   unsafe on this checkout: it overwrites tracked files with GitHub's version of the branch (use git here).
+- **Raids (2026-12-14), written but never run in the game:** `ahk/raids.ahk` (+ `boss.ahk`, `raidlib.ahk`, `raiddetect.ahk`, `OCR.ahk`)
+  does boss -> 4 raids -> Go To Island, reading the screen with Windows OCR and finding buttons by their text. It starts as a
+  dry run (sends nothing); `--check`, `--move`, `--live` step it up. Needs the first watched runs (see the last bullet of the
+  CHANGELOG's "raids, preparation" entry for the guesses: camera turn sign, boss "spin", E-prompt tolerance, z/x timing). Not
+  built: selling inside the loop (a full stash stops it; it needs a Python stash-only flag, ask before touching forge_topdown.py),
+  death / out-of-tickets / Disconnected handling (the user will capture out-of-tickets). `tests/test_raid_detect.ahk` runs 21
+  detectors over `research/raids/` (untracked, 134 MB, never commit); `ahk/capture.ahk` (F7/F9...) takes those screenshots.
 - Next candidate piece: an AHK watchdog that alerts when the macro dies, shows Disconnected, or makes no progress for a
   long time. Nothing else is planned; ask before porting anything. Consult the advisor before each new piece.
 
@@ -33,6 +40,8 @@ GitHub (private): `main` = working version, `dev` = being worked on.
 - Run the AHK launcher: `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\main.ahk` (F6 / F8 are the Python macro's own keys; the launcher binds none)
 - Tests (no game needed): `python tests/test_detect.py`, `python tests/test_walk.py`, `python tests/test_helper.py` and `python tests/test_launcher_cli.py`
 - Launcher window: `pythonw launcher.pyw`
+- Raids (stop the Python macro first; it also binds F6/F8): `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\raids.ahk --check | --move | --live [--boss-only|--raids-only] [--cycles N]`
+- Raid detector test (files only): `AutoHotkey64.exe tests\test_raid_detect.ahk | Out-String` (pipe it, or PowerShell shows nothing)
 
 ## Rules
 - Work on `dev`. Never push to `main` unless I say so.
@@ -54,6 +63,10 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   id / handle, never by the title "Forge macro".
 - Check AHK scripts with `AutoHotkey64.exe /ErrorStdOut /validate file.ahk` from PowerShell (Git Bash turns `/flags`
   into paths and actually runs the script). Validation misses runtime mistakes (e.g. a static method called through `this`).
+- Raids OCR: search text only in tight regions and as whole words (the OCR drops letters from small text, and a short word like
+  "Skip" matched the capture tooltip). Never draw anything over the game while it runs (a tooltip is read as game text).
+  `ahk/boss.ahk` can't be validated alone (it needs raids.ahk's helpers; the validator hangs): validate `ahk\raids.ahk`.
+  A script with an error dialog stays alive: stop only the process you started.
 - `vision_helper.py`, `ahk/vision_loop.ahk`, `ahk/helper.ahk`, `docs/protocol.md` and `tests/test_helper.py` are the
   AHK-walks experiment (kept, not used). `tests/test_helper.py` rebuilds rock_spots.json and looks at the game if Roblox
   is in front. Logs of the experiment: vision_helper.log, ahk_macro.log, ahk_events.log in %LOCALAPPDATA%\ForgeMacro.

@@ -1,0 +1,55 @@
+#Requires AutoHotkey v2.0
+; What the raids script looks for on screen. One function per thing: each takes a Scan (raidlib.ahk) and returns the
+; hit ({x, y, w, h, cx, cy}) or "". Regions are fractions of the game area [left, top, right, bottom], tuned on 2880x1800.
+; Every region is kept tight on purpose: a short word like "Skip" or "NO" searched over the whole screen finds other
+; text (it found the capture tooltip). tests/test_raid_detect.ahk checks every detector on every screenshot, wrong screens too.
+
+HitEventsMenu(s) => s.Find("Dungeons", [0.18, 0.40, 0.32, 0.52])         ; the F3 menu's left list
+HitTowerCard(s) => s.Find("Tower of Hell", [0.40, 0.58, 0.60, 0.70])     ; the Dungeons page's card
+HitFindMatch(s) => s.Find("FIND MATCH", [0.62, 0.64, 0.82, 0.74])        ; the Tower of Hell page
+HitSoloRun(s) => s.Find("SOLO RUN", [0.62, 0.68, 0.82, 0.76])            ; under FIND MATCH once the squad is 1
+HitSquadLabel(s) => s.Find("SQUAD", [0.30, 0.64, 0.46, 0.74])            ; the squad arrows sit just under it
+HitEnemiesLeft(s) => s.Find("ENEMIES LEFT", [0.30, 0.02, 0.70, 0.12])    ; a raid has STARTED (unreadable on boss waves 8-10: a boss name covers it)
+HitVictory(s) => s.Find("RAID VICTORY", [0.15, 0.10, 0.60, 0.25])        ; the won panel
+HitRevealAll(s) => s.Find("Reveal All", [0.35, 0.75, 0.65, 0.90])
+HitRetry(s) => s.Find("Retry", [0.12, 0.75, 0.42, 0.90])                 ; only there once everything is revealed
+HitStashFull(s) => s.Find("filled all the available slots", [0, 0, 1, 1]) ; "You have filled all the available slots for Stash!"
+
+HitGoToIsland(s) => s.Find("Go To Island", [0.60, 0.75, 0.85, 0.90])     ; leaves the raid (next to Retry)
+
+; ---- the boss half
+HitMapOpen(s) => s.Find("Minimap", [0.25, 0.18, 0.40, 0.28])                      ; the M map's window title (not the small tab at the top right)
+HitTeleportAsk(s) => s.Find("Do you want to teleport", [0.30, 0.45, 0.48, 0.54])   ; the question after clicking a waypoint
+HitTeleportTarget(s) => s.Find("Asura's Temple", [0.30, 0.46, 0.50, 0.54])         ; ... naming where it would go
+HitYes(s) => s.Find("YES", [0.30, 0.52, 0.40, 0.57])
+HitBossLobby(s) => s.Find("Lobby", [0.28, 0.21, 0.40, 0.31])                       ; the "Boss Lobby" window after E at the door ("Boss" alone is sometimes split off)
+DIFF_REGION := [0.28, 0.49, 0.36, 0.55]                                            ; the big difficulty name (not the tiny tier labels)
+HitDiffNormal(s) => s.Find("NORMAL", DIFF_REGION)
+HitDiffMythic(s) => s.Find("MYTHIC", DIFF_REGION)
+HitFightMythic(s) => s.Find("FIGHT MYTHIC", [0.62, 0.70, 0.78, 0.78])              ; "FIGHT · MYTHIC": only ever click this one
+HitSkip(s) => s.Find("Skip", [0.40, 0.86, 0.60, 0.97])                              ; the cutscene's Skip button (bottom centre)
+HitBossTicket(s) => s.Find("Raid Ticket", [0.0, 0.65, 0.25, 0.95])                 ; the loot toast that appears when the boss dies
+
+; the difficulty name now showing, as a hit ("" if unreadable): arrows sit DIFF_ARROW_DX (of the game width) either side of it
+DiffLabel(s) {
+    for name in ["NORMAL", "EPIC", "LEGENDARY", "MYTHIC"] {
+        hit := s.Find(name, DIFF_REGION)
+        if hit
+            return {name: name, cx: hit.cx, cy: hit.cy}
+    }
+    return ""
+}
+
+SQUAD_ARROW_DY := 44 / 1800   ; the squad "<" arrow: this far (of the game height) under the word SQUAD
+DIFF_ARROW_DX := 181 / 2880   ; the difficulty ">" arrow: this far (of the game width) to the right of its name
+MAP_ICON := [1118 / 2880, 800 / 1800]   ; Asura's Temple on the open map (the map window always opens in the same place)
+
+DETECTORS := [
+    ["EventsMenu", HitEventsMenu], ["TowerCard", HitTowerCard], ["FindMatch", HitFindMatch],
+    ["SoloRun", HitSoloRun], ["SquadLabel", HitSquadLabel], ["EnemiesLeft", HitEnemiesLeft],
+    ["Victory", HitVictory], ["RevealAll", HitRevealAll], ["Retry", HitRetry], ["StashFull", HitStashFull],
+    ["GoToIsland", HitGoToIsland], ["MapOpen", HitMapOpen], ["TeleportAsk", HitTeleportAsk],
+    ["TeleportTarget", HitTeleportTarget], ["Yes", HitYes], ["BossLobby", HitBossLobby],
+    ["DiffNormal", HitDiffNormal], ["DiffMythic", HitDiffMythic], ["FightMythic", HitFightMythic],
+    ["Skip", HitSkip], ["BossTicket", HitBossTicket],
+]
