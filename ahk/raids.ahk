@@ -44,17 +44,25 @@ bbPid := 0                     ; boss bar reading (boss_bars.py) in the backgrou
 bbNext := 0
 bbSum := -1                    ; the bars' fill added up (-1: no bar)
 bbPresent := false
-bbHitAt := 0                   ; when the bars last fell
+bbHitAt := 0                   ; when the swings last landed
+bbRate := 0                    ; how fast the bars are falling (fraction per second, smoothed)
+bbBest := 0                    ; the best rate seen
+bbLastAt := 0                  ; when the last reading came back
+bbLogAt := 0
+bbWave := 0                    ; the raid wave (for the damage estimate)
 bbSeen := false                ; did a reading ever come back (else the old rule is used)
 arenaU := ""                   ; the arena calibration (a Map when it worked)
 arenaPid := 0
 arenaNext := 0
 checkOnly := false
 doSell := false
-FACING := true                 ; boss waves: stop spinning, hold one facing and turn 90 degrees whenever the boss bar stops dropping (--no-facing: spin as before)
+FACING := false                ; boss waves: stop spinning, hold one facing and turn 90 degrees whenever the boss bar stops falling (--facing turns it on: the first live try turned every 3 s and the waves took minutes)
+BARS := true                   ; read the boss bars (boss_bars.py) in every mode: the damage rate goes to the log, and the x skill is pressed only while the bars fall
 FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swings miss: face the next direction
 FACE_TAP_MS := 150             ; a key tapped this long turns the character that way (it moves less than a step)
-FACE_DROP := 0.004             ; a boss bar that fell by this much (0.4 % of its length) means the swings landed
+FACE_MIN_RATE := 0.0025        ; the swings land when the boss bars fall faster than this per second (a fraction of a bar: 0.25 %/s; reflection damage alone is well under that)
+FACE_RATE_SHARE := 0.4         ; ... and at least this share of the best rate seen so far in the wave (so it also holds when the damage grows)
+BOSS_HP := Map(8, 538389, 9, 1237152, 10, 2849930)   ; boss health per wave (wave 10: Golem 1,460,484 + Asura 1,389,446): only for the damage estimate in the log
 REWARDS_VISIBLE := 18          ; the win panel shows this many reward cards without scrolling: only more than that needs the wheel
 ARENA := true                  ; keep the character in the middle: measure how far the arena has drifted on screen (arena_shift.py) and walk back (--no-arena: don't)
 ARENA_TOL_PX := 90             ; a drift smaller than this is left alone
@@ -90,6 +98,8 @@ while i <= A_Args.Length {
         ARENA := false
     else if a = "--no-facing"
         FACING := false
+    else if a = "--facing"
+        FACING := true
     else if a = "--capture-waves"
         CAPTURE_WAVES := [8]                 ; (wave 8 is the one that matters: its boss walks slowly; the others reach you fast)
     else if a = "--raids" && i < A_Args.Length
@@ -396,14 +406,19 @@ ArenaPlan(r, fixQueue) {   ; the arena has shifted by (dx, dy): hold D/A and W/S
     }
 }
 
+SetBossWave(w) {
+    global bbWave
+    bbWave := w
+}
+
 BossBarsReset() {
-    global bbPid, bbNext, bbSum, bbPresent, bbHitAt
-    bbPid := 0, bbNext := 0, bbSum := -1, bbPresent := false, bbHitAt := 0
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbRate, bbBest, bbLastAt, bbLogAt
+    bbPid := 0, bbNext := 0, bbSum := -1, bbPresent := false, bbHitAt := 0, bbRate := 0, bbBest := 0, bbLastAt := 0, bbLogAt := 0
 }
 
 BossBarsTick() {   ; boss_bars.py in the background every second: how full the boss bars are. A fall of the bars = the swings landed
-    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbSeen
-    if !FACING || gMode != "live"
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbSeen, bbRate, bbBest, bbLastAt, bbLogAt, bbWave
+    if !BARS || gMode != "live"
         return
     out := LOGDIR "\bossbars_out.txt"
     if bbPid {
@@ -417,10 +432,22 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
             p1 := Number(m[1]), p2 := Number(m[2])
             present := p1 >= 0
             sum := present ? p1 + Max(p2, 0) : -1
-            if present && !bbPresent
-                bbHitAt := A_TickCount               ; a bar just came up: the benefit of the doubt
-            else if present && bbSum >= 0 && bbSum - sum >= FACE_DROP
-                bbHitAt := A_TickCount
+            now := A_TickCount
+            if present && !bbPresent {
+                bbHitAt := now                       ; a bar just came up: the benefit of the doubt
+                bbRate := 0, bbBest := 0
+            } else if present && bbSum >= 0 && bbLastAt > 0 && now - bbLastAt > 200 {
+                inst := Max(0, (bbSum - sum) / ((now - bbLastAt) / 1000))   ; bar fall per second since the last reading
+                bbRate := 0.5 * bbRate + 0.5 * inst
+                bbBest := Max(bbBest * 0.99, bbRate)
+                if bbRate >= Max(FACE_MIN_RATE, FACE_RATE_SHARE * bbBest)
+                    bbHitAt := now                   ; falling fast enough: the swings land (not just reflection damage)
+                if now - bbLogAt > 6000 {
+                    bbLogAt := now
+                    Log("  boss bar " Round(sum * 100) "%, falling " Round(bbRate * 100, 2) " %/s  (about " Round(bbRate * (BOSS_HP.Has(bbWave) ? BOSS_HP[bbWave] : 0) / 1000, 1) "k damage/s)")
+                }
+            }
+            bbLastAt := now
             bbPresent := present, bbSum := sum
         }
         bbNext := A_TickCount + BAR_EVERY_MS
@@ -502,15 +529,15 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             Log("  screenshot burst " tag)
         }
         BossBarsTick()
-        facing := FACING && bbSeen && bbPresent
-        if facing != wasFacing {
-            Log("raid " n ": " (facing ? "boss bar up: facing the boss instead of spinning" : "boss bar gone: spinning again"))
-            wasFacing := facing
+        faceNow := FACING && bbSeen && bbPresent
+        if faceNow != wasFacing {
+            Log("raid " n ": " (faceNow ? "boss bar up: facing the boss instead of spinning" : "boss bar gone: spinning again"))
+            wasFacing := faceNow
             faceAt := now
             if cur != ""
                 KeyUp(cur), cur := ""
         }
-        if facing && fixKey = "" && !fixQueue.Length && now - bbHitAt > FACE_PATIENCE_MS && now - faceAt > FACE_PATIENCE_MS {
+        if faceNow && fixKey = "" && !fixQueue.Length && now - bbHitAt > FACE_PATIENCE_MS && now - faceAt > FACE_PATIENCE_MS {
             faceIdx := Mod(faceIdx, 4) + 1             ; the swings land nowhere: turn to the next side
             fixQueue.Push({key: faceKeys[faceIdx], ms: FACE_TAP_MS})
             faceAt := now
@@ -530,7 +557,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             fixKey := st.key, fixUntil := now + st.ms
             KeyDown(fixKey)
         }
-        if fixKey = "" && !fixQueue.Length && !facing {   ; otherwise: spin on the spot (not on a boss wave: there the character stands facing the boss)
+        if fixKey = "" && !fixQueue.Length && !faceNow {   ; otherwise: spin on the spot (not on a boss wave: there the character stands facing the boss)
             if now >= keyUntil {
                 if cur != ""
                     KeyUp(cur)
@@ -541,7 +568,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 KeyDown(cur)
         }
         AttackDown()
-        canSkill := (FACING && bbSeen) ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= SKILL_FROM_WAVE)   ; the x dash only while the swings land (the boss is in front and close); without a bar reading: from wave 8
+        canSkill := bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= SKILL_FROM_WAVE)   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill {   ; (the cooldown runs from the last press)
             fired := UseSkill("raid " n ", wave " wave)
             nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
@@ -554,6 +581,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             w := WaveNumber(s)                   ; (a frame that misses the banner reads 0; the wave only ever goes up)
             if w > wave && (wave = 0 || w <= wave + 2 || w = lastW) {   ; a bigger jump only when read twice in a row (reads get missed for a while)
                 wave := w
+                SetBossWave(w)
                 Log("raid " n ": wave " wave)
                 for cw in CAPTURE_WAVES
                     if cw = w {
