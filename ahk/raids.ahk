@@ -40,8 +40,18 @@ DO_BOSS := true
 DO_RAIDS := true
 paused := true
 quitting := false
+arenaU := ""                   ; the arena calibration (a Map when it worked)
+arenaPid := 0
+arenaNext := 0
 checkOnly := false
 doSell := false
+REWARDS_VISIBLE := 18          ; the win panel shows this many reward cards without scrolling: only more than that needs the wheel
+ARENA := true                  ; keep the character in the middle: measure how far the arena has drifted on screen (arena_shift.py) and walk back (--no-arena: don't)
+ARENA_TOL_PX := 90             ; a drift smaller than this is left alone
+ARENA_MIN_RESP := 0.45         ; ... and a reading less sure than this is ignored (explosions fill the screen)
+ARENA_MAX_FIX_MS := 900        ; one correction holds a key at most this long (then it measures again)
+ARENA_EVERY_MS := 2500         ; how often it measures
+ARENA_CAL_MS := 400            ; calibration: how long D and W are held to see how far they move the arena
 TOPDOWN := true                ; at the start of a raid cycle (the first raid only: the camera stays) tilt the camera straight down and zoom out (--no-topdown: leave it)
 TOPDOWN_DRAG_PX := 5000        ; as config.json topdown_sell.tilt_drag_px: the tilt stops at its limit (straight down)
 TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like zoom_step_s)
@@ -64,6 +74,8 @@ while i <= A_Args.Length {
         TOPDOWN := true
     else if a = "--no-topdown"
         TOPDOWN := false
+    else if a = "--no-arena"
+        ARENA := false
     else if a = "--capture-waves"
         CAPTURE_WAVES := [8]                 ; (wave 8 is the one that matters: its boss walks slowly; the others reach you fast)
     else if a = "--raids" && i < A_Args.Length
@@ -267,6 +279,98 @@ UseSkill(what) {   ; stop attacking, let the swing end, press the skill keys, st
     return fired
 }
 
+; ---- keeping the character in the middle. The camera follows the character, the arena's red patches stay: arena_shift.py says how far
+; the arena has moved on screen since the reference picture. Calibration: how far D and W move it per second, so a drift (dx, dy)
+; can be answered with the right keys for the right time (rotation of the view included: two keys, solved as a 2x2).
+ArenaRun(args) {   ; python arena_shift.py ARGS -> {dx, dy, resp}, or "" if it printed nothing readable
+    out := LOGDIR "\arena_out.txt"
+    try FileDelete(out)
+    RunWait(Format('"{1}" /c ""{2}" "{3}\arena_shift.py" {4} > "{5}" 2>&1"', A_ComSpec, PYTHON, ROOT, args, out), ROOT, "Hide")
+    return ArenaParse(out)
+}
+
+ArenaParse(out) {
+    try txt := FileRead(out)
+    catch
+        return ""
+    return RegExMatch(txt, "(-?[\d.]+) (-?[\d.]+) (-?[\d.]+)", &m) ? {dx: Number(m[1]), dy: Number(m[2]), resp: Number(m[3])} : ""
+}
+
+ArenaBegin(n, calibrate) {
+    global arenaU, arenaPid, arenaNext
+    arenaPid := 0, arenaNext := A_TickCount + 4000
+    if !ARENA || gMode != "live"
+        return
+    ref := LOGDIR "\arena_ref.png"
+    if calibrate || !IsObject(arenaU) {
+        arenaU := ""
+        Nap(1500)                                 ; (the view settles after the camera move)
+        u := Map()
+        for k, back in Map("d", "a", "w", "s") {
+            ArenaRun('--grab "' ref '"')
+            KeyDown(k)
+            Nap(ARENA_CAL_MS)
+            KeyUp(k)
+            Nap(500)
+            r := ArenaRun('"' ref '"')
+            KeyDown(back)
+            Nap(ARENA_CAL_MS)
+            KeyUp(back)
+            Nap(400)
+            if !IsObject(r) || r.resp < 0.4 {
+                Log("arena: couldn't read how " k " moves the arena (response " (IsObject(r) ? r.resp : "none") "): no drift correction this cycle")
+                return
+            }
+            t := ARENA_CAL_MS / 1000
+            u[k] := {x: r.dx / t, y: r.dy / t}
+            Log("arena: holding " k " for " ARENA_CAL_MS " ms moves the arena " Round(r.dx) "," Round(r.dy) " px (response " r.resp ")")
+        }
+        arenaU := u
+    }
+    ArenaRun('--grab "' ref '"')                  ; the reference: where the arena is with the character in the middle
+    Log("arena: reference picture taken (raid " n ")")
+}
+
+ArenaTick(fixQueue) {   ; called every scan of the fight: start a measurement in the background, and when one is done plan the way back
+    global arenaPid, arenaNext
+    if !ARENA || !IsObject(arenaU) || gMode != "live"
+        return
+    out := LOGDIR "\arena_out.txt"
+    if arenaPid {
+        if ProcessExist(arenaPid)
+            return
+        arenaPid := 0
+        r := ArenaParse(out)
+        arenaNext := A_TickCount + ARENA_EVERY_MS
+        if IsObject(r) && r.resp >= ARENA_MIN_RESP {
+            d := Sqrt(r.dx ** 2 + r.dy ** 2)
+            if d > ARENA_TOL_PX && d < 900
+                ArenaPlan(r, fixQueue)
+        }
+        return
+    }
+    if A_TickCount >= arenaNext {
+        try FileDelete(out)
+        Run(Format('"{1}" /c ""{2}" "{3}\arena_shift.py" "{4}" > "{5}" 2>&1"', A_ComSpec, PYTHON, ROOT, LOGDIR "\arena_ref.png", out), ROOT, "Hide", &arenaPid)
+    }
+}
+
+ArenaPlan(r, fixQueue) {   ; the arena has shifted by (dx, dy): hold D/A and W/S for as long as it takes to shift it back
+    uD := arenaU["d"], uW := arenaU["w"]
+    det := uD.x * uW.y - uW.x * uD.y
+    if Abs(det) < 1000
+        return                                    ; the two keys move the arena the same way: can't solve
+    rx := -r.dx, ry := -r.dy
+    a := (rx * uW.y - uW.x * ry) / det            ; seconds of D (a < 0: A)
+    b := (uD.x * ry - rx * uD.y) / det            ; seconds of W (b < 0: S)
+    Log("arena: drifted " Round(r.dx) "," Round(r.dy) " px (response " r.resp "): walking back, D " Round(a * 1000) " ms / W " Round(b * 1000) " ms")
+    for step in [[a, "d", "a"], [b, "w", "s"]] {
+        ms := Min(ARENA_MAX_FIX_MS, Round(Abs(step[1]) * 1000))
+        if ms >= 80
+            fixQueue.Push({key: step[1] > 0 ? step[2] : step[3], ms: ms})
+    }
+}
+
 SkillCooldownText() {   ; what the bottom-right skill labels say half a second after a press: "Unstoppable Force (17s)" = it fired
     Sleep(500)
     t := Scan.Screen([0.62, 0.90, 1.0, 1.0]).text
@@ -323,7 +427,9 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     nextScan := start + SCAN_EVERY_MS
     nextSkill := start + SKILL_EVERY_MS
     keys := ["w", "a", "s", "d"]
-    ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0, capQueue := []
+    ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0, lastW := 0, capQueue := []
+    fixQueue := [], fixKey := "", fixUntil := 0
+    ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
     Loop {
         Nap(30)                              ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
@@ -332,14 +438,30 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             Run(Format('"python" "{1}\capture_shot.py" "{1}\research\raids\burst_{2}_{3}" 10 500', ROOT, tag, A_Now), ROOT, "Hide")
             Log("  screenshot burst " tag)
         }
-        if now >= keyUntil {
+        if fixKey != "" {                    ; a drift correction is being walked
+            if now >= fixUntil
+                KeyUp(fixKey), fixKey := ""
+            else if !gHeldKeys.Has(fixKey)
+                KeyDown(fixKey)
+        }
+        if fixKey = "" && fixQueue.Length {
             if cur != ""
-                KeyUp(cur)
-            ki := Mod(ki, 4) + 1, cur := keys[ki]
-            KeyDown(cur)
-            keyUntil := now + KEY_MS[cur]
-        } else if !gHeldKeys.Has(cur)
-            KeyDown(cur)
+                KeyUp(cur), cur := ""
+            keyUntil := 0
+            st := fixQueue.RemoveAt(1)
+            fixKey := st.key, fixUntil := now + st.ms
+            KeyDown(fixKey)
+        }
+        if fixKey = "" && !fixQueue.Length {   ; otherwise: spin on the spot
+            if now >= keyUntil {
+                if cur != ""
+                    KeyUp(cur)
+                ki := Mod(ki, 4) + 1, cur := keys[ki]
+                KeyDown(cur)
+                keyUntil := now + KEY_MS[cur]
+            } else if !gHeldKeys.Has(cur)
+                KeyDown(cur)
+        }
         AttackDown()
         if (bossUp || wave >= SKILL_FROM_WAVE) && now >= nextSkill {   ; (the cooldown runs from the last press; only from wave 8 / while a boss bar is up)
             fired := UseSkill("raid " n ", wave " wave)
@@ -349,8 +471,9 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             s := Scan.Screen([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar
             nextScan := A_TickCount + SCAN_EVERY_MS
             bossUp := HitBossHp(s) ? true : false
-            w := WaveNumber(s)                   ; (a frame that misses the banner reads 0; the wave only ever goes up, by at most 2 between reads)
-            if w > wave && (wave = 0 || w <= wave + 2) {
+            ArenaTick(fixQueue)
+            w := WaveNumber(s)                   ; (a frame that misses the banner reads 0; the wave only ever goes up)
+            if w > wave && (wave = 0 || w <= wave + 2 || w = lastW) {   ; a bigger jump only when read twice in a row (reads get missed for a while)
                 wave := w
                 Log("raid " n ": wave " wave)
                 for cw in CAPTURE_WAVES
@@ -358,6 +481,8 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                         capQueue.Push({t: A_TickCount + 1500, tag: "w" w "a"}, {t: A_TickCount + 8000, tag: "w" w "b"}, {t: A_TickCount + 16000, tag: "w" w "c"})
                     }
             }
+            if w > 0
+                lastW := w
             if HitVictory(s) {
                 result := "won"
                 break
@@ -407,8 +532,11 @@ ReadDrops(firstText) {   ; a long list of drops is cut off at the bottom of the 
     out := "page 1: " flat(firstText)
     if gMode != "live"
         return out
+    if !RegExMatch(firstText, "(\d+)\s*/\s*(\d+)\s*REVEALED", &cnt) || Integer(cnt[2]) <= REWARDS_VISIBLE
+        return out                                       ; everything fits (the wheel would only zoom the camera)
+    Log("  " cnt[2] " rewards: more than the panel shows, scrolling")
     g := GameRect()
-    MouseMove(g.x + g.w // 2, g.y + Round(g.h * 0.55), 0)   ; over the rewards
+    MouseMove(g.x + g.w // 2, g.y + Round(g.h * 0.62), 0)   ; over the reward cards
     Sleep(300)
     prev := firstText, scrolls := 0
     Loop 6 {
