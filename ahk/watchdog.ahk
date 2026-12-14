@@ -26,6 +26,7 @@ pid := 0
 
 Note("watchdog started, options:" args)
 Start()
+args := StrReplace(args, " --force-boss", "")     ; (only the first start is forced: a restart finds out from the screen where the game is)
 SetTimer(Check, CHECK_MS)
 Persistent
 

@@ -57,6 +57,7 @@ bbBest := 0                    ; the best rate seen
 bbLastAt := 0                  ; when the last reading came back
 bbLogAt := 0
 bbWave := 0                    ; the raid wave (for the damage estimate)
+bbReads := []                  ; the bar readings of the current boss wave: {t, sum}
 bbSeen := false                ; did a reading ever come back (else the old rule is used)
 arenaU := ""                   ; the arena calibration (a Map when it worked)
 arenaPid := 0
@@ -71,6 +72,9 @@ ERRORS_MAX := 4                ; this many errors within 30 minutes stop the run
 CAPTURE_MAX := 8               ; --capture-waves takes bursts in at most this many raids (the first raid of a cycle)
 FACING := false                ; boss waves: stop spinning, hold one facing and turn 90 degrees whenever the boss bar stops falling (--facing turns it on: the first live try turned every 3 s and the waves took minutes)
 BARS := true                   ; read the boss bars (boss_bars.py) in every mode: the damage rate goes to the log, and the x skill is pressed only while the bars fall
+FACING_TEST := true            ; the facing experiment on 1 raid in 4 (--no-facing-test: off). Per boss wave: spin and measure how fast the bars fall, face each of W D S A for FACE_DWELL_MS and measure again, keep the best side only if it beats spinning by FACE_GAIN
+FACE_DWELL_MS := 2600          ; each side is held this long (two bar readings)
+FACE_GAIN := 1.25              ; a side must kill this much faster than spinning to be kept
 FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swings miss: face the next direction
 FACE_TAP_MS := 150             ; a key tapped this long turns the character that way (it moves less than a step)
 FACE_MIN_RATE := 0.0025        ; the swings land when the boss bars fall faster than this per second (a fraction of a bar: 0.25 %/s; reflection damage alone is well under that)
@@ -121,6 +125,8 @@ while i <= A_Args.Length {
         FACING := false
     else if a = "--facing"
         FACING := true
+    else if a = "--no-facing-test"
+        FACING_TEST := false
     else if a = "--capture-waves"
         CAPTURE_WAVES := [8]                 ; (wave 8 is the one that matters: its boss walks slowly; the others reach you fast)
     else if a = "--raids" && i < A_Args.Length
@@ -526,6 +532,26 @@ CapAllowed(w) {   ; --capture-waves: a burst in this wave of this raid? (at most
     return false
 }
 
+BarsNote(t, sum) {
+    global bbReads
+    bbReads.Push({t: t, sum: sum})
+    if bbReads.Length > 60
+        bbReads.RemoveAt(1)
+}
+
+BarRateSince(t0) {   ; how fast the bars fell (fraction per second) over the readings since t0: -1 if there aren't two readings at least 0.9 s apart
+    first := "", last := ""
+    for rd in bbReads
+        if rd.t >= t0 {
+            if !IsObject(first)
+                first := rd
+            last := rd
+        }
+    if !IsObject(first) || last.t - first.t < 900
+        return -1
+    return Max(0, (first.sum - last.sum) / ((last.t - first.t) / 1000))
+}
+
 SetBossWave(w) {
     global bbWave
     bbWave := w
@@ -568,6 +594,10 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
                 }
             }
             bbLastAt := now
+            if present
+                BarsNote(now, sum)
+            else
+                bbReads := []
             bbPresent := present, bbSum := sum
         }
         bbNext := A_TickCount + BAR_EVERY_MS
@@ -637,7 +667,9 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     keys := ["w", "a", "s", "d"]
     ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0, lastW := 0, capQueue := []
     fixQueue := [], fixKey := "", fixUntil := 0
-    faceKeys := ["w", "d", "s", "a"], faceIdx := 0, faceAt := 0, wasFacing := false, waveAt := Map()
+    faceKeys := ["w", "d", "s", "a"], waveAt := Map()
+    testRaid := FACING_TEST && Mod(n, 4) = 3          ; the facing experiment runs on every 4th raid (the 3rd of a cycle)
+    fmode := "spin", fAt := 0, fBase := -1, fDirI := 0, fRates := [], fBest := 0, holdAt := 0, fRescans := 0, fWave := -1
     BossBarsReset()
     ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
     Loop {
@@ -649,19 +681,57 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             Log("  screenshot burst " tag)
         }
         BossBarsTick()
-        faceNow := FACING && bbSeen && bbPresent
-        if faceNow != wasFacing {
-            Log("raid " n ": " (faceNow ? "boss bar up: facing the boss instead of spinning" : "boss bar gone: spinning again"))
-            wasFacing := faceNow
-            faceAt := now
-            if cur != ""
-                KeyUp(cur), cur := ""
-        }
-        if faceNow && fixKey = "" && !fixQueue.Length && now - bbHitAt > FACE_PATIENCE_MS && now - faceAt > FACE_PATIENCE_MS {
-            faceIdx := Mod(faceIdx, 4) + 1             ; the swings land nowhere: turn to the next side
-            fixQueue.Push({key: faceKeys[faceIdx], ms: FACE_TAP_MS})
-            faceAt := now
-            Log("raid " n ": the boss bar isn't dropping: turning to face " StrUpper(faceKeys[faceIdx]))
+        faceNow := false
+        if (FACING || testRaid) && bbSeen && bbPresent {   ; boss waves: measure spinning, then try the four sides, keep the best only if it beats spinning
+            if wave != fWave && fmode != "spin"
+                fmode := "spin"                              ; a new wave: start over
+            if fmode = "spin" && wave != fWave {
+                fWave := wave, fmode := "base", fAt := now, fRescans := 0
+            }
+            if fmode = "base" && now - fAt > 7000 {
+                fBase := BarRateSince(fAt + 2000)
+                if fBase >= FACE_MIN_RATE {
+                    Log("raid " n ": facing test, wave " wave ": spinning kills at " Round(fBase * 100, 2) " %/s; trying the four sides")
+                    fmode := "scan", fDirI := 0, fRates := [], fAt := 0
+                } else if now - fAt > 13000 {
+                    fmode := "locked"                        ; the boss isn't engaged yet: leave it
+                }
+            }
+            if fmode = "scan" && (fAt = 0 || now - fAt > FACE_DWELL_MS) {
+                if fAt != 0
+                    fRates.Push(BarRateSince(fAt + 700))
+                if fDirI >= 4 {
+                    best := -1, bi := 1
+                    for ri, rv in fRates
+                        if rv > best
+                            best := rv, bi := ri
+                    Log("raid " n ": facing test: W " Round(fRates[1] * 100, 2) ", D " Round(fRates[2] * 100, 2) ", S " Round(fRates[3] * 100, 2) ", A " Round(fRates[4] * 100, 2) " %/s")
+                    if best >= FACE_GAIN * fBase {
+                        fmode := "hold", fBest := best, holdAt := now
+                        fixQueue.Push({key: faceKeys[bi], ms: FACE_TAP_MS})
+                        Log("raid " n ": facing test: holding " StrUpper(faceKeys[bi]) " (" Round(best / fBase, 2) "x spinning)")
+                    } else {
+                        fmode := "locked"
+                        Log("raid " n ": facing test: no side beats spinning: spinning for the rest of the wave")
+                    }
+                } else {
+                    fDirI += 1
+                    fixQueue.Push({key: faceKeys[fDirI], ms: FACE_TAP_MS})
+                    fAt := now
+                }
+            } else if fmode = "hold" && now - holdAt > 4000 {
+                rr := BarRateSince(now - 3500)
+                if rr >= 0 && rr < 0.5 * fBest {
+                    if fRescans < 2 {
+                        fRescans += 1, fmode := "scan", fDirI := 0, fRates := [], fAt := 0
+                        Log("raid " n ": facing test: the damage fell: trying the sides again")
+                    } else
+                        fmode := "locked"
+                }
+            }
+            faceNow := (fmode = "scan" || fmode = "hold")
+        } else if fmode != "spin" && !bbPresent {
+            fmode := "spin"                                  ; the bars are gone: the next boss wave starts fresh
         }
         if fixKey != "" {                    ; a drift correction (or a turn) is being walked
             if now >= fixUntil
