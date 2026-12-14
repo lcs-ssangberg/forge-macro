@@ -14,7 +14,8 @@ BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
 BOSS_LOAD_MS := 1000         ; after clicking FIGHT: wait this long for the fight to load ...
 BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera this far right (same direction and px per degree as TURN_DEG) ...
 BOSS_FORWARD_MS := 2000      ; ... then walking forward (W) this long, to get to the boss
-BOSS_USE_SKILLS := true      ; z and x now and then, as in the raids
+BOSS_SKIP_FORWARD_MS := 1000 ; after each Skip (and equipping the weapon): walk forward a little this long, then spin again
+BOSS_USE_SKILLS := true     ; z and x now and then, as in the raids
 ; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_STEP_MS each)
 
 EquipWeapon() {   ; hotbar slot 2. The key TOGGLES the weapon, so it is only pressed where it is known to be put away
@@ -139,10 +140,13 @@ FightBoss() {
     nextSkill := start + SKILL_EVERY_MS
     keys := ["w", "a", "s", "d"]
     ki := 0, cur := "", keyUntil := 0
+    fwdUntil := start + BOSS_FORWARD_MS         ; (set again after each Skip)
     Loop {
         Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
-        if now - start < BOSS_FORWARD_MS {      ; first: forward, to the boss
+        if now < fwdUntil {                     ; first: forward, to the boss
+            if cur != ""
+                KeyUp(cur), cur := ""
             if !gHeldKeys.Has("w")
                 KeyDown("w")
         } else if now >= keyUntil {             ; then: W, A, S, D in turn = a small square
@@ -177,6 +181,8 @@ FightBoss() {
                 Act("click", skip, "Skip", s)
                 Nap(500)
                 EquipWeapon()                   ; (the cutscene puts the weapon away)
+                cur := "", keyUntil := 0        ; (ReleaseAll let go of the spin key)
+                fwdUntil := A_TickCount + BOSS_SKIP_FORWARD_MS   ; and the cutscene moved the boss away: a little forward first
                 continue
             }
             if A_TickCount - start > BOSS_TIMEOUT_MS
