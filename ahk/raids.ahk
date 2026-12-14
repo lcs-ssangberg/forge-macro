@@ -93,7 +93,7 @@ Main() {
     Loop {
         cycle += 1
         s := Scan.Screen()
-        stage := HitVictory(s) ? "win" : (HitEnemiesLeft(s) ? "fight" : "menu")   ; (a raid already going on is finished first)
+        stage := HitVictory(s) ? "win" : (HitFailed(s) ? "failed" : (HitEnemiesLeft(s) ? "fight" : "menu"))   ; (a raid already going on is finished first)
         Log("cycle " cycle ": starting at " stage)
         if stage = "menu" && DO_BOSS
             BossHalf()
@@ -106,13 +106,14 @@ Main() {
 }
 
 RaidHalf(stage) {
+    res := stage = "win" ? "won" : (stage = "failed" ? "failed" : "")
     Loop RAIDS {
         n := A_Index
         if n = 1 && stage = "menu"
             StartFromMenu()
-        if !(n = 1 && stage = "win")
-            Fight(n)
-        Collect(n)
+        if !(n = 1 && (stage = "win" || stage = "failed"))
+            res := Fight(n)
+        Collect(n, res)
         if n < RAIDS
             PressRetry(n)
     }
@@ -121,7 +122,7 @@ RaidHalf(stage) {
     if !leave
         throw Error("no Go To Island button on the last win screen")
     Act("click", leave, "Go To Island", s)
-    WaitFor((t) => !HitVictory(t), 20000, "the win panel to close")
+    WaitFor((t) => !HitVictory(t) && !HitFailed(t), 20000, "the result panel to close")
     Nap(4000)
     Log(RAIDS " raid(s) done, back on the island")
 }
@@ -146,6 +147,7 @@ StartFromMenu() {
             break
         if A_Index = 5
             throw Error("couldn't set the squad to 1 (SOLO RUN never showed)")
+        s := Scan.Screen([0.28, 0.62, 0.48, 0.76])          ; the SQUAD label is further left than SOLO RUN
         lab := HitSquadLabel(s)
         if !lab
             throw Error("lost the SQUAD label")
@@ -179,6 +181,7 @@ Fight(n) {
     if gMode != "live"
         NotLive("hold the attack, spin with W A S D, press z and x, until RAID VICTORY shows")
     start := A_TickCount
+    result := ""
     nextScan := start + SCAN_EVERY_MS
     nextSkill := start + SKILL_EVERY_MS
     keys := ["w", "a", "s", "d"]
@@ -208,17 +211,30 @@ Fight(n) {
         if now >= nextScan {
             s := Scan.Screen()
             nextScan := A_TickCount + SCAN_EVERY_MS
-            if HitVictory(s)
+            if HitVictory(s) {
+                result := "won"
                 break
+            }
+            if HitFailed(s) {
+                result := "failed"
+                break
+            }
             if A_TickCount - start > RAID_TIMEOUT_MS
                 throw Error("raid " n " took over " RAID_TIMEOUT_MS // 60000 " min with no win screen")
         }
     }
     ReleaseAll()
-    Log("raid " n ": won after " (A_TickCount - start) // 1000 " s")
+    Log("raid " n ": " result " after " (A_TickCount - start) // 1000 " s")
+    return result
 }
 
-Collect(n) {
+Collect(n, res) {
+    if res = "failed" {   ; died: the panel already shows every reward (nothing to reveal) and Retry is there at once
+        r := WaitStable(HitRetry, 15000, "Retry on the failed panel")
+        Log("raid " n ": FAILED (lost; the ticket is spent)")
+        FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": FAILED " StrReplace(StrReplace(r.s.text, "`r", ""), "`n", " | ") "`n", WINSFILE, "UTF-8")
+        return
+    }
     ; the win panel animates in: act only once Reveal All stands still. Retry only exists once everything is revealed.
     r := WaitStable(HitRevealAll, 25000, "Reveal All")
     Loop 2 {
@@ -244,7 +260,7 @@ PressRetry(n) {
     if !hit
         throw Error("Retry button gone")
     Act("click", hit, "Retry", s)
-    WaitFor((t) => !HitVictory(t), 15000, "the win panel to close")
+    WaitFor((t) => !HitVictory(t) && !HitFailed(t), 15000, "the result panel to close")
     WaitRaidStart("the next raid to start")
 }
 

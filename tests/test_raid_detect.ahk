@@ -33,6 +33,7 @@ EXPECT := Map(
     "23_wave_9_boss.png", [], "24_wave_10_boss.png", [],
     "25_won_screen_before_reveal.png", ["Victory", "RevealAll"],
     "25_won_screen_before_reveal_2.png", ["Victory", "RevealAll"],
+    "28_raid_failed.png", ["Failed", "Retry", "GoToIsland"],
     "26_reveal_all_button.png", ["Victory", "Retry", "GoToIsland"], "27_won_screen_revealed.png", ["Victory", "Retry", "GoToIsland"],
 )
 

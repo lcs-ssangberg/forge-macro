@@ -11,11 +11,12 @@ HitSoloRun(s) => s.Find("SOLO RUN", [0.62, 0.68, 0.82, 0.76])            ; under
 HitSquadLabel(s) => s.Find("SQUAD", [0.30, 0.64, 0.46, 0.74])            ; the squad arrows sit just under it
 HitEnemiesLeft(s) => s.Find("ENEMIES LEFT", [0.30, 0.02, 0.70, 0.12])    ; a raid has STARTED (unreadable on boss waves 8-10: a boss name covers it)
 HitVictory(s) => s.Find("RAID VICTORY", [0.15, 0.10, 0.60, 0.25])        ; the won panel
+HitFailed(s) => s.Find("RAID FAILED", [0.15, 0.10, 0.60, 0.25])          ; the lost panel (died: rewards already revealed, Retry + Go To Island)
 HitRevealAll(s) => s.Find("Reveal All", [0.35, 0.75, 0.65, 0.90])
 HitRetry(s) => s.Find("Retry", [0.12, 0.75, 0.42, 0.90])                 ; only there once everything is revealed
 HitStashFull(s) => s.Find("filled all the available slots", [0, 0, 1, 1]) ; "You have filled all the available slots for Stash!"
 
-HitGoToIsland(s) => s.Find("Go To Island", [0.60, 0.75, 0.85, 0.90])     ; leaves the raid (next to Retry)
+HitGoToIsland(s) => s.Find("Island", [0.60, 0.75, 0.85, 0.90])           ; "Go To Island": leaves the raid (the OCR sometimes drops "Go To")
 
 ; ---- the boss half
 HitMapOpen(s) => s.Find("Minimap", [0.25, 0.18, 0.40, 0.28])                      ; the M map's window title (not the small tab at the top right)
@@ -49,7 +50,7 @@ MAP_ICON := [1118 / 2880, 800 / 1800]   ; Asura's Temple on the open map (the ma
 DETECTORS := [
     ["EventsMenu", HitEventsMenu], ["TowerCard", HitTowerCard], ["FindMatch", HitFindMatch],
     ["SoloRun", HitSoloRun], ["SquadLabel", HitSquadLabel], ["EnemiesLeft", HitEnemiesLeft],
-    ["Victory", HitVictory], ["RevealAll", HitRevealAll], ["Retry", HitRetry], ["StashFull", HitStashFull],
+    ["Victory", HitVictory], ["Failed", HitFailed], ["RevealAll", HitRevealAll], ["Retry", HitRetry], ["StashFull", HitStashFull],
     ["GoToIsland", HitGoToIsland], ["MapOpen", HitMapOpen], ["TeleportAsk", HitTeleportAsk],
     ["TeleportTarget", HitTeleportTarget], ["Yes", HitYes], ["BossLobby", HitBossLobby],
     ["DiffNormal", HitDiffNormal], ["DiffMythic", HitDiffMythic], ["FightMythic", HitFightMythic],
