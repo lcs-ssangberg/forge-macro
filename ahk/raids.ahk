@@ -312,16 +312,23 @@ ArenaBegin(n, calibrate) {
         AttackDown()                              ; (attacking while it measures: the first enemies are on their way)
         u := Map()
         for k, back in Map("d", "a", "w", "s") {
-            ArenaRun('--grab "' ref '"')
-            KeyDown(k)
-            Nap(ARENA_CAL_MS)
-            KeyUp(k)
-            Nap(500)
-            r := ArenaRun('"' ref '" --save "' LOGDIR '\arena_cal_' k '.png"')
-            KeyDown(back)
-            Nap(ARENA_CAL_MS)
-            KeyUp(back)
-            Nap(400)
+            r := ""
+            Loop 4 {                              ; (a reading can hit the screen blacking out at a wave change: again a moment later)
+                ArenaRun('--grab "' ref '"')
+                KeyDown(k)
+                Nap(ARENA_CAL_MS)
+                KeyUp(k)
+                Nap(500)
+                r := ArenaRun('"' ref '" --save "' LOGDIR '\arena_cal_' k '.png"')
+                KeyDown(back)
+                Nap(ARENA_CAL_MS)
+                KeyUp(back)
+                Nap(400)
+                if IsObject(r) && r.resp >= ARENA_CAL_RESP
+                    break
+                Log("arena: reading of " k " no good (response " (IsObject(r) ? r.resp : "none") "): again in a moment")
+                Nap(800)
+            }
             if !IsObject(r) || r.resp < ARENA_CAL_RESP {
                 Log("arena: couldn't read how " k " moves the arena (response " (IsObject(r) ? r.resp : "none") ", shift " (IsObject(r) ? Round(r.dx) "," Round(r.dy) : "?") "): no drift correction this cycle. The two pictures: arena_ref.png and arena_cal_" k ".png in " LOGDIR)
                 return

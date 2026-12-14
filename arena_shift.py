@@ -66,7 +66,7 @@ def main():
     cur = cv2.imread(sys.argv[2]) if len(sys.argv) == 3 else grab()
     if save is not None and cur is not None:
         cv2.imwrite(save, cur)
-    if ref is None or cur is None:
+    if ref is None or cur is None or ref.mean() < 12 or cur.mean() < 12:   # (a black picture: the screen blacks out for a moment when a wave changes)
         print("0 0 0")
         return
     dx, dy, resp = shift(ref, cur)
