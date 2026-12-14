@@ -169,10 +169,14 @@ RightDrag(dx) {   ; hold the right mouse button in the middle of the game and mo
     }
 }
 
-FindE(region := [0.40, 0.30, 0.60, 0.55]) {   ; the E prompt (templates/e_prompt.png, same size as on the 2880x1800 screen) in a part of the game
+FindE(region := [0.40, 0.30, 0.60, 0.55]) {   ; the E prompt in a part of the game (the middle, over the character)
+    ; AHK's ImageSearch wants EVERY pixel within the tolerance, and the whole prompt (templates/e_prompt.png) never does: its
+    ; rounded corners show the scene behind it and the glyph's edges shift by sub-pixels (2% of the pixels differ by up to 117).
+    ; So it looks for a 14x18 patch inside the E (white stem + dark box), templates/e_prompt_core.png: cut so that it matches the
+    ; three real prompts we have within 40 and nothing on 27 other screenshots (2880x1800: another size needs a new patch).
     g := GameRect()
     try {
-        if ImageSearch(&x, &y, g.x + Round(region[1] * g.w), g.y + Round(region[2] * g.h), g.x + Round(region[3] * g.w), g.y + Round(region[4] * g.h), "*60 " A_ScriptDir "\..\templates\e_prompt.png")
+        if ImageSearch(&x, &y, g.x + Round(region[1] * g.w), g.y + Round(region[2] * g.h), g.x + Round(region[3] * g.w), g.y + Round(region[4] * g.h), "*40 " A_ScriptDir "\..\templates\e_prompt_core.png")
             return {x: x, y: y}
     }
     return ""

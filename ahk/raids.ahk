@@ -242,14 +242,21 @@ PressRetry(n) {
 
 ; ------------------------------------------------------------------------------------------------ checking
 CheckNow() {
-    Log("---- check: bring Roblox forward, reading in 5 s")
-    Loop 5 {
+    Log("---- check: bringing Roblox to the front, reading in 3 s (no input is sent)")
+    if !WinExist(ROBLOX)
+        throw Error("Roblox isn't running")
+    WinActivate(ROBLOX)
+    Loop 3 {
         SoundBeep(600, 100)
         Sleep(900)
     }
+    if !WinActive(ROBLOX)
+        Log("  (Roblox is NOT in front: what follows is whatever is on top of it)")
     t0 := A_TickCount
     s := Scan.Screen()
     Log("read the whole game area in " (A_TickCount - t0) " ms")
+    try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\check_last.png"', A_ScriptDir, LOGDIR), , "Hide")   ; the picture it read (Roblox is in front)
+    Log("  saved the frame to " LOGDIR "\check_last.png")
     for d in DETECTORS {
         hit := d[2](s)
         Log("  " d[1] ": " (hit ? "yes at " hit.cx "," hit.cy : "no"))
