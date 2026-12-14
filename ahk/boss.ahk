@@ -19,7 +19,7 @@ BOSS_USE_SKILLS := true     ; z and x now and then, as in the raids
 ; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_STEP_MS each)
 
 EquipWeapon() {   ; hotbar slot 2. The key TOGGLES the weapon, so it is only pressed where it is known to be put away
-    Log("boss: equipping the weapon (2)")
+    Log("equipping the weapon (2)")
     TapKey("2")
     Nap(400)
 }

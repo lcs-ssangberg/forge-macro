@@ -113,7 +113,7 @@ RaidHalf(stage) {
         if n = 1 && stage = "menu"
             StartFromMenu()
         if !(n = 1 && (stage = "win" || stage = "failed"))
-            res := Fight(n)
+            res := Fight(n, !(n = 1 && stage = "fight"))
         Collect(n, res)
         if n < RAIDS
             PressRetry(n)
@@ -177,10 +177,12 @@ WaitRaidStart(what) {   ; a raid has begun once "ENEMIES LEFT" shows; a full sta
     }
 }
 
-Fight(n) {
+Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is away), not picked up half way through
     Log("raid " n ": fighting")
     if gMode != "live"
-        NotLive("hold the attack, spin with W A S D, press z and x, until RAID VICTORY shows")
+        NotLive("press 2 (weapon), hold the attack, spin with W A S D, press the skills, until RAID VICTORY or RAID FAILED shows")
+    if fresh
+        EquipWeapon()                        ; (the key toggles: only pressed on a fresh spawn)
     start := A_TickCount
     result := ""
     nextScan := start + SCAN_EVERY_MS
