@@ -162,19 +162,21 @@ ReleaseAll() {  ; always safe to call (pause, quit, error, focus lost)
         KeyUp(k)
 }
 
-RightDrag(dx) {   ; hold the right mouse button in the middle of the game and move dx px sideways: turns the camera (dx > 0 = clockwise from above)
+RightDrag(dx) => RightDragXY(dx, 0)   ; sideways: turns the camera (dx > 0 = clockwise from above)
+
+RightDragXY(dx, dy) {   ; hold the right mouse button in the middle of the game and move the mouse dx, dy px (down = the camera tilts down)
     g := GameRect()
     MouseMove(g.x + g.w // 2, g.y + Round(g.h * 0.42), 0)
     Sleep(50)
     Click("right down")
     Sleep(50)
     try {
-        n := Max(1, Abs(dx) // 20)
-        done := 0
+        n := Max(1, Max(Abs(dx), Abs(dy)) // 20)
+        doneX := 0, doneY := 0
         Loop n {
-            target := Round(dx * A_Index / n)
-            DllCall("mouse_event", "uint", 1, "int", target - done, "int", 0, "uint", 0, "ptr", 0)   ; a small relative move, as pydirectinput's moveRel
-            done := target
+            tx := Round(dx * A_Index / n), ty := Round(dy * A_Index / n)
+            DllCall("mouse_event", "uint", 1, "int", tx - doneX, "int", ty - doneY, "uint", 0, "ptr", 0)   ; a small relative move, as pydirectinput's moveRel
+            doneX := tx, doneY := ty
             Sleep(5)
         }
     } finally {

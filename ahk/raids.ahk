@@ -24,6 +24,9 @@ RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill
 KEY_MS := Map("w", 100, "a", 115, "s", 100, "d", 85)   ; how long each spin key is held. The character drifted RIGHT: A a bit longer, D a bit shorter (first guess, tune)
 SKILL_KEYS := ["x"]             ; the skills pressed (z is off for now: add "z" to turn it on)
 SKILL_FROM_WAVE := 8            ; the skill is used from this wave on (waves 8, 9, 10 have the bosses)
+SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
+SKILL_ANIM_MS := 1000          ; ... and stay off the attack this long after it (the skill's own animation)
+SKILL_RETRY_MS := 3000         ; no cooldown showing after a press = it didn't fire: try again this soon
 SKILL_EVERY_MS := 18000        ; x has an 18 s cooldown. In the raids it is only pressed while a boss health bar is up (waves 8-10)
 SCAN_EVERY_MS := 1500          ; how often the fight looks for the win screen
 RAID_TIMEOUT_MS := 600000      ; a raid takes ~4.5 min: after 10 min something is wrong
@@ -39,6 +42,10 @@ paused := true
 quitting := false
 checkOnly := false
 doSell := false
+TOPDOWN := false               ; --topdown: at the start of each raid tilt the camera straight down and zoom out
+TOPDOWN_DRAG_PX := 5000        ; as config.json topdown_sell.tilt_drag_px: the tilt stops at its limit (straight down)
+TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like zoom_step_s)
+CAPTURE_WAVES := []            ; --capture-waves: take screenshot bursts by itself in these waves (for working out where the bosses come from)
 PYTHON := "python"
 ROOT := A_ScriptDir "\.."
 
@@ -53,6 +60,10 @@ while i <= A_Args.Length {
         checkOnly := true
     else if a = "--sell"
         doSell := true
+    else if a = "--topdown"
+        TOPDOWN := true
+    else if a = "--capture-waves"
+        CAPTURE_WAVES := [8, 9, 10]
     else if a = "--raids" && i < A_Args.Length
         RAIDS := Integer(A_Args[++i])
     else if a = "--turn" && i < A_Args.Length
@@ -219,6 +230,40 @@ WaitRaidStart(what) {   ; a raid has begun once "ENEMIES LEFT" shows; a full sta
     }
 }
 
+TopDownCamera() {   ; the Greedy Cey selling camera: right-drag fully down (the tilt stops straight down), then zoom out with o
+    Log("raid: camera straight down and zoomed out")
+    RightDragXY(0, TOPDOWN_DRAG_PX)
+    Nap(300)
+    Loop TOPDOWN_ZOOM_STEPS {
+        KeyDown("o")
+        Nap(120)
+        KeyUp("o")
+        Nap(40)
+    }
+    Nap(400)
+}
+
+UseSkill(what) {   ; stop attacking, let the swing end, press the skill keys, stay off the attack while its animation plays, check the cooldown label, attack again. Returns true if it fired
+    AttackUp()
+    Sleep(SKILL_PRE_MS)
+    for k in SKILL_KEYS {
+        TapKey(k, 120)
+        Sleep(150)
+    }
+    t := SkillCooldownText()                 ; (half a second + the read)
+    Sleep(Max(0, SKILL_ANIM_MS - 700))
+    AttackDown()
+    fired := InStr(t, "it fired") ? true : false
+    Log(what ": skill pressed " (fired ? "and fired" : "but NO cooldown showed (trying again soon)") "  " t)
+    return fired
+}
+
+SkillCooldownText() {   ; what the bottom-right skill labels say half a second after a press: "Unstoppable Force (17s)" = it fired
+    Sleep(500)
+    t := Scan.Screen([0.62, 0.90, 1.0, 1.0]).text
+    return RegExMatch(t, "\((\d+)s\)", &m) ? "(on screen: a skill cooldown of " m[1] " s: it fired)" : "(NO cooldown showing: it may not have fired. Bottom right: " SubStr(StrReplace(t, "`n", " | "), 1, 90) ")"
+}
+
 SellOnly() {   ; --sell: just one sale through the inventory, to test it on its own (needs --live)
     Log("---- sell test: mode " gMode)
     Gate()
@@ -262,15 +307,22 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
         NotLive("press 2 (weapon), hold the attack, spin with W A S D, press the skills, until RAID VICTORY or RAID FAILED shows")
     if fresh
         EquipWeapon()                        ; (the key toggles: only pressed on a fresh spawn)
+    if TOPDOWN
+        TopDownCamera()
     start := A_TickCount
     result := ""
     nextScan := start + SCAN_EVERY_MS
     nextSkill := start + SKILL_EVERY_MS
     keys := ["w", "a", "s", "d"]
-    ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0
+    ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0, capQueue := []
     Loop {
         Nap(30)                              ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
+        while capQueue.Length && now >= capQueue[1].t {   ; --capture-waves: a burst is due (started in the background: the fight goes on)
+            tag := capQueue.RemoveAt(1).tag
+            Run(Format('"python" "{1}\capture_shot.py" "{1}\research\raids\burst_{2}_{3}" 6 500', ROOT, tag, A_Now), ROOT, "Hide")
+            Log("  screenshot burst " tag)
+        }
         if now >= keyUntil {
             if cur != ""
                 KeyUp(cur)
@@ -281,14 +333,8 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
             KeyDown(cur)
         AttackDown()
         if (bossUp || wave >= SKILL_FROM_WAVE) && now >= nextSkill {   ; (the cooldown runs from the last press; only from wave 8 / while a boss bar is up)
-            AttackUp()
-            Sleep(80)
-            for k in SKILL_KEYS {
-                TapKey(k)
-                Sleep(150)
-            }
-            AttackDown()
-            nextSkill := A_TickCount + SKILL_EVERY_MS
+            fired := UseSkill("raid " n ", wave " wave)
+            nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
         }
         if now >= nextScan {
             s := Scan.Screen([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar
@@ -298,6 +344,10 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
             if w > wave && (wave = 0 || w <= wave + 2) {
                 wave := w
                 Log("raid " n ": wave " wave)
+                for cw in CAPTURE_WAVES
+                    if cw = w {
+                        capQueue.Push({t: A_TickCount + 4000, tag: "w" w "_early"}, {t: A_TickCount + 20000, tag: "w" w "_late"})
+                    }
             }
             if HitVictory(s) {
                 result := "won"

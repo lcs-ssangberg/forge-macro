@@ -53,8 +53,8 @@ def main():
         for i in range(count):
             t = time.time()
             img = cv2.cvtColor(np.array(sct.grab(box)), cv2.COLOR_BGRA2BGR)
-            path = (os.path.join(out, f"{i + 1:02}_{int((t - t0) * 1000):05}ms.png") if burst else out)
-            cv2.imwrite(path, img)
+            path = (os.path.join(out, f"{i + 1:02}_{int((t - t0) * 1000):05}ms.jpg") if burst else out)
+            cv2.imwrite(path, img, [cv2.IMWRITE_JPEG_QUALITY, 92] if burst else [])   # (bursts are JPEGs: 16 PNGs of 2880x1800 are ~80 MB)
             time.sleep(max(0.0, gap - (time.time() - t)))
     print(f"{out} {img.shape[1]}x{img.shape[0]} x{count} {'roblox window' if area else 'whole monitor'}")
 

@@ -164,14 +164,8 @@ FightBoss() {
             KeyDown(cur)
         AttackDown()
         if BOSS_USE_SKILLS && A_TickCount >= nextSkill {
-            AttackUp()
-            Sleep(80)
-            for k in SKILL_KEYS {
-                TapKey(k)
-                Sleep(150)
-            }
-            AttackDown()
-            nextSkill := A_TickCount + SKILL_EVERY_MS
+            fired := UseSkill("boss")
+            nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
         }
         if A_TickCount >= nextScan {
             s := Scan.Screen()
