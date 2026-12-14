@@ -152,7 +152,7 @@ Main() {
     Loop {
         cycle += 1
         s := Scan.Screen()
-        stage := HitVictory(s) ? "win" : (HitFailed(s) ? "failed" : (HitEnemiesLeft(s) ? "fight" : "menu"))   ; (a raid already going on is finished first)
+        stage := HitVictory(s) ? "win" : (HitFailed(s) ? "failed" : ((HitEnemiesLeft(s) || WaveNumber(s) > 0 || HitBossHp(s)) ? "fight" : "menu"))   ; (in a boss wave "ENEMIES LEFT" is covered: the wave banner or a boss bar says a raid is on)   ; (a raid already going on is finished first)
         Log("cycle " cycle ": starting at " stage)
         if stage = "menu" && DO_BOSS
             BossHalf()
