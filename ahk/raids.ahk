@@ -80,7 +80,13 @@ ExitApp()
 Main() {
     Log("---- raids: mode " gMode ", boss " (DO_BOSS ? "yes" : "no") ", " (DO_RAIDS ? RAIDS : 0) " raid(s) per cycle, cycles " CYCLES ". F6 starts.")
     SoundBeep(700, 120), SoundBeep(900, 120)
-    Gate()                                   ; waits for F6 (and for Roblox to be in front)
+    if gMode != "live" {                     ; dry / move runs send nothing, so they need no F6: bring Roblox forward and go
+        global paused
+        paused := false
+        WinActivate(ROBLOX)
+        Sleep(1500)
+    }
+    Gate()                                   ; (--live) waits for F6 and for Roblox to be in front
     cycle := 0
     Loop {
         cycle += 1
@@ -350,7 +356,9 @@ Act(kind, target, what, s := "") {   ; one input: logged, and only really sent i
     if gMode != "live" {
         if gMode = "move" {
             MouseMove(p.x, p.y, 0)
-            Sleep(2500)
+            Sleep(1500)                                      ; (a hover tooltip shows if it is on a button)
+            try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\move_last.png"', A_ScriptDir, LOGDIR), , "Hide")   ; the mouse itself isn't in the picture, tooltips are
+            Log("  saved the frame to " LOGDIR "\move_last.png")
         }
         NotLive("click " what)
     }
