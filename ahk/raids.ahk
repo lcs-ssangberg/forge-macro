@@ -137,7 +137,28 @@ RaidHalf(stage) {
     Log(RAIDS " raid(s) done, back on the island")
 }
 
-StartFromMenu() {
+StartFromMenu() {   ; a full stash (the game says so when FIND MATCH is clicked) is sold off, then the raid is started again
+    Loop 3 {
+        if TryStartRaid() = "started"
+            return
+        if A_Index = 3
+            throw Error("the stash is still full after selling twice")
+        CloseEvents()
+        SellStash()
+    }
+}
+
+CloseEvents() {   ; the F3 window is in the way of the inventory: F3 again closes it
+    s := Scan.Screen()
+    if HitEventsMenu(s) {
+        Act("key", "F3", "close the menu (to sell)")
+        Nap(600)
+        if HitEventsMenu(Scan.Screen())
+            throw Error("couldn't close the events menu")
+    }
+}
+
+TryStartRaid() {   ; "started", or "full" when the stash is full
     s := Scan.Screen()
     if !HitEventsMenu(s) {
         Act("key", "F3", "open the menu")
@@ -166,8 +187,7 @@ StartFromMenu() {
     }
     s := Scan.Screen()
     Act("click", HitFindMatch(s), "FIND MATCH", s)
-    if WaitRaidStart("the raid to start") = "full"
-        throw Error("the stash is full (selling isn't wired in yet: run raids.ahk --sell --live first)")
+    return WaitRaidStart("the raid to start")
 }
 
 WaitRaidStart(what) {   ; a raid has begun once "ENEMIES LEFT" shows; a full stash stops the queue
@@ -323,14 +343,18 @@ Collect(n, res) {
 }
 
 PressRetry(n) {
-    s := Scan.Screen()
-    hit := HitRetry(s)
-    if !hit
-        throw Error("Retry button gone")
-    Act("click", hit, "Retry", s)
-    WaitFor((t) => !HitVictory(t) && !HitFailed(t), 15000, "the result panel to close")
-    if WaitRaidStart("the next raid to start") = "full"
-        throw Error("the stash is full (selling isn't wired in yet)")
+    Loop 2 {
+        s := Scan.Screen()
+        hit := HitRetry(s)
+        if !hit
+            throw Error("Retry button gone")
+        Act("click", hit, "Retry", s)
+        if WaitRaidStart("the next raid to start") = "started"
+            return
+        if A_Index = 2
+            throw Error("the stash is still full after selling")
+        SellStash()                          ; (the inventory over the result panel: not tried live yet. If it fails, SellStash stops the run)
+    }
 }
 
 ; ------------------------------------------------------------------------------------------------ checking
