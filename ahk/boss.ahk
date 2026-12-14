@@ -32,10 +32,8 @@ EquipWeapon() {   ; hotbar slot 2. 1 first (the pickaxe), then 2: the weapon is 
 }
 
 BossHalf() {
-    if REJOIN_BEFORE_BOSS && gMode = "live" && cycleTotal = 0 && !didRejoin
-        RejoinGame()                            ; the first boss run after the start: a fresh game (camera, character, screens as after a spawn, ~100 s). Errors rejoin in RunForever
-    else if gMode = "live" && !HitBossLobby(Scan.Screen())
-        ResetCharacter()                        ; coming from a raid cycle: the raids left the camera tilted straight down; a reset (Esc, R, Enter) puts it behind the character again
+    if REJOIN_BEFORE_BOSS && gMode = "live"
+        RejoinGame()                            ; the raids leave the camera tilted straight down and a respawn keeps the camera angle: only leaving and rejoining resets it (~100 s)
     if HitMapOpen(Scan.Screen()) {   ; a map left open covers the screen: E at the door does nothing under it
         Log("boss: the map is open: closing it")
         Act("key", "m", "close the map")

@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: rejoin before every boss run again (a respawn keeps the camera angle)
+- The character reset before the boss did not fix the tilted camera (user: a respawn keeps the camera angle; only leaving
+  and rejoining resets it). `BossHalf` rejoins every cycle again; `--no-rejoin` skips it.
+
 ## 2026-12-14 - Raids: boss phase tweaks, rejoin only at the start, reset instead of rejoin between cycles
 - Phase 1: z is pressed once (no retry 3 s later, it came too late). Phase 2: once the boss bar falls the character
   stands still and attacks (walking on carried it past the boss); it walks only before damage starts and spins only when
