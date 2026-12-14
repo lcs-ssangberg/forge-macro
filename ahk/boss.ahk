@@ -111,6 +111,11 @@ EnterLobby(open := false) {
     end := A_TickCount + LOBBY_WAIT_MS
     if !open {
         Loop {
+            if HitMapOpen(Scan.Screen()) {      ; (a map that is open covers the door: found open more than once; close it before every try)
+                Log("boss: the map is open at the door: closing it")
+                Act("key", "m", "close the map")
+                Nap(800)
+            }
             Act("key", "e", "interact with the door")
             try {
                 WaitFor(HitBossLobby, 6000, "the Boss Lobby")
