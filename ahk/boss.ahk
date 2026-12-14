@@ -35,9 +35,6 @@ BossHalf() {
     if HitBossLobby(Scan.Screen()) {   ; the lobby window is open already (the macro was picked up at the door): its difficulty and FIGHT
         Log("boss: the lobby window is open already")
         EnterLobby(true)
-    } else if FindE() {                 ; already standing at the door (the E prompt is showing): teleporting to where we are only leaves the map open over it
-        Log("boss: already at the door")
-        EnterLobby()
     } else {
         GoToBossDoor()
         EnterLobby()
@@ -45,7 +42,17 @@ BossHalf() {
     FightBoss()
 }
 
-GoToBossDoor() {
+ResetCharacter() {   ; Esc, R, Enter: the character respawns at the island spawn (the Python macro's own reset). Used when the character is stuck or the map thinks we're already at the temple
+    Log("boss: resetting the character (Esc, R, Enter)")
+    Act("key", "Escape", "open the menu")
+    Nap(800)
+    Act("key", "r", "reset")
+    Nap(800)
+    Act("key", "Enter", "confirm")
+    Nap(9000)                                   ; the respawn and the loading
+}
+
+GoToBossDoor(retry := true) {
     Log("boss: to Asura's Temple")
     CloseEvents()                               ; (an open F3 window would swallow the M key)
     s := Scan.Screen()
@@ -62,7 +69,11 @@ GoToBossDoor() {
     }
     s := Scan.Screen()
     if !HitTeleportAsk(s) {
-        Act("key", "m", "close the map")         ; (e.g. already at the temple: the icon asks nothing; the map must not stay open)
+        Act("key", "m", "close the map")         ; (e.g. "Asura's Temple (You)": we are near it already and the icon asks nothing; the map must not stay open)
+        if retry {
+            ResetCharacter()                     ; a known place again: the island spawn
+            return GoToBossDoor(false)
+        }
         throw Error("clicking the map never brought up the teleport question")
     }
     if !HitTeleportTarget(s)
