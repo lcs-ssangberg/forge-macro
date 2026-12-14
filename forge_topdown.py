@@ -5290,6 +5290,11 @@ def main():
     if "--setup-phone" in sys.argv:
         setup_phone()
         return
+    if "--notify" in sys.argv:  # raids.ahk's alerts: python forge_topdown.py --notify "title" "message" [priority]; uses the messages set up with --setup-phone, does nothing if none
+        rest = sys.argv[sys.argv.index("--notify") + 1:]
+        notify(rest[0] if rest else "Forge macro", rest[1] if len(rest) > 1 else "", rest[2] if len(rest) > 2 else "high")
+        notify_wait(15)
+        return
     if "--test-message" in sys.argv:  # (the launcher's Discord setup, after saving the webhook)
         print("Sending a test message" + (" to Discord" if notify_cfg().get("discord_webhook") else "") + "...")
         notify("Forge macro: test", "Messages work. You'll get problems right away and the stats "

@@ -40,6 +40,13 @@ DO_BOSS := true
 DO_RAIDS := true
 paused := true
 quitting := false
+runStart := A_TickCount
+statWon := 0
+statFailed := 0
+cycleTotal := 0
+capCount := 0
+dcNext := 0
+alertAt := Map()
 bbPid := 0                     ; boss bar reading (boss_bars.py) in the background
 bbNext := 0
 bbSum := -1                    ; the bars' fill added up (-1: no bar)
@@ -56,6 +63,10 @@ arenaPid := 0
 arenaNext := 0
 checkOnly := false
 doSell := false
+SELL_EACH_CYCLE := true         ; after each cycle's raids, on the island: sell through the inventory (the stash then starts every cycle empty; a full stash mid-chain is still sold off)
+MAX_HOURS := 0                 ; --max-hours N: stop after the cycle that ends past N hours (0: no limit)
+ERRORS_MAX := 4                ; this many errors within 30 minutes stop the run for good (one error: wait, work out where the game is, go on)
+CAPTURE_MAX := 8               ; --capture-waves takes bursts in at most this many raids (the first raid of a cycle)
 FACING := false                ; boss waves: stop spinning, hold one facing and turn 90 degrees whenever the boss bar stops falling (--facing turns it on: the first live try turned every 3 s and the waves took minutes)
 BARS := true                   ; read the boss bars (boss_bars.py) in every mode: the damage rate goes to the log, and the x skill is pressed only while the bars fall
 FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swings miss: face the next direction
@@ -96,6 +107,10 @@ while i <= A_Args.Length {
         TOPDOWN := false
     else if a = "--no-arena"
         ARENA := false
+    else if a = "--max-hours" && i < A_Args.Length
+        MAX_HOURS := Number(A_Args[++i])
+    else if a = "--no-sell"
+        SELL_EACH_CYCLE := false
     else if a = "--no-facing"
         FACING := false
     else if a = "--facing"
@@ -125,11 +140,13 @@ try {
     else if doSell
         SellOnly()
     else
-        Main()
+        RunForever()
 } catch as e {
     if e.Message != "quit" {
         Log("STOPPED: " e.Message "  (" e.What ", line " e.Line ")")
         SoundBeep(300, 700)
+        if e.Message != "disconnected"            ; (that one has been alerted)
+            Alert("Raid macro STOPPED", e.Message, "urgent")
     }
 }
 ReleaseAll()
@@ -159,8 +176,80 @@ Main() {
         if DO_RAIDS
             RaidHalf(stage)
         Log("cycle " cycle " done")
+        CycleDone()
         if CYCLES > 0 && cycle >= CYCLES
             break
+        if MAX_HOURS > 0 && A_TickCount - runStart > MAX_HOURS * 3600000 {
+            Log("the time limit (" MAX_HOURS " h) is up: stopping after this cycle")
+            Alert("Raid macro finished", "the " MAX_HOURS " h limit is up. " statWon " raids won, " statFailed " failed, " cycleTotal " cycles.", "default")
+            break
+        }
+    }
+}
+
+RunForever() {   ; Main(), and when something goes wrong: wait, then start a cycle again from wherever the game is (Main works that out)
+    errs := []
+    Alert("Raid macro started", "mode " gMode ", " (CYCLES = 0 ? "until stopped" : CYCLES " cycle(s)") ", " (MAX_HOURS ? MAX_HOURS " h limit" : "no time limit"), "low")
+    Loop {
+        try {
+            Main()
+            break
+        } catch as e {
+            if e.Message = "quit" || e.Message = "disconnected"
+                throw e
+            Log("ERROR (recovering): " e.Message "  (" e.What ", line " e.Line ")")
+            ReleaseAll()
+            now := A_TickCount
+            errs.Push(now)
+            while errs.Length && now - errs[1] > 1800000
+                errs.RemoveAt(1)
+            if errs.Length >= ERRORS_MAX {
+                Alert("Raid macro STOPPED", errs.Length " errors in 30 minutes. The last: " e.Message, "urgent")
+                throw e
+            }
+            Alert("Raid macro error (recovering)", e.Message, "default")
+            Nap(15000)                       ; let it settle (a loading screen, a message)
+            Log("recovering: starting a cycle again from wherever the game is")
+        }
+    }
+}
+
+CycleDone() {
+    global cycleTotal
+    cycleTotal += 1
+    Log("totals: " cycleTotal " cycle(s), " statWon " raid(s) won, " statFailed " failed, " Round((A_TickCount - runStart) / 60000) " min running")
+    if Mod(cycleTotal, 3) = 0
+        Alert("Raid macro: " cycleTotal " cycles", statWon " raids won, " statFailed " failed, " Round((A_TickCount - runStart) / 60000) " min", "low")
+}
+
+CountRaid(res) {
+    global statWon, statFailed
+    if res = "won"
+        statWon += 1
+    else if res = "failed"
+        statFailed += 1
+}
+
+Alert(title, msg, prio := "high") {   ; a phone / Discord message through the Python macro's notify (--setup-phone): the same title at most once in 5 minutes; nothing if none is set up
+    global alertAt
+    msg := StrReplace(msg, '"', "'")
+    if alertAt.Has(title) && A_TickCount - alertAt[title] < 300000
+        return
+    alertAt[title] := A_TickCount
+    Log("ALERT: " title " - " msg)
+    if gMode != "live"
+        return
+    try Run(Format('"{1}" /c ""{2}" -W ignore "{3}\forge_topdown.py" --notify "{4}" "{5}" {6}"', A_ComSpec, PYTHON, ROOT, title, msg, prio), ROOT, "Hide")
+}
+
+CheckDisconnect() {   ; every 20 s while running: Roblox's Disconnected message ends the run (a rejoin isn't automated) with an alert
+    global dcNext
+    if gMode != "live" || A_TickCount < dcNext
+        return
+    dcNext := A_TickCount + 20000
+    if HitDisconnected(Scan.Screen([0.2, 0.12, 0.8, 0.7])) {
+        Alert("Raid macro: DISCONNECTED", "Roblox shows the Disconnected message: the macro stopped", "urgent")
+        throw Error("disconnected")
     }
 }
 
@@ -189,6 +278,14 @@ RaidHalf(stage) {
     WaitFor((t) => !HitVictory(t) && !HitFailed(t), 20000, "the result panel to close")
     Nap(4000)
     Log(RAIDS " raid(s) done, back on the island")
+    if SELL_EACH_CYCLE && gMode = "live" {
+        try SellStash()
+        catch as e {
+            if e.Message = "quit"
+                throw e
+            Log("the cycle's sale failed (going on): " e.Message)
+        }
+    }
 }
 
 StartFromMenu() {   ; a full stash (the game says so when FIND MATCH is clicked) is sold off, then the raid is started again
@@ -406,6 +503,16 @@ ArenaPlan(r, fixQueue) {   ; the arena has shifted by (dx, dy): hold D/A and W/S
     }
 }
 
+CapAllowed(w) {   ; --capture-waves: a burst in this wave of this raid? (at most CAPTURE_MAX raids per run)
+    global capCount
+    for cw in CAPTURE_WAVES
+        if cw = w && capCount < CAPTURE_MAX {
+            capCount += 1
+            return true
+        }
+    return false
+}
+
 SetBossWave(w) {
     global bbWave
     bbWave := w
@@ -517,7 +624,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     keys := ["w", "a", "s", "d"]
     ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0, lastW := 0, capQueue := []
     fixQueue := [], fixKey := "", fixUntil := 0
-    faceKeys := ["w", "d", "s", "a"], faceIdx := 0, faceAt := 0, wasFacing := false
+    faceKeys := ["w", "d", "s", "a"], faceIdx := 0, faceAt := 0, wasFacing := false, waveAt := Map()
     BossBarsReset()
     ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
     Loop {
@@ -582,11 +689,11 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             if w > wave && (wave = 0 || w <= wave + 2 || w = lastW) {   ; a bigger jump only when read twice in a row (reads get missed for a while)
                 wave := w
                 SetBossWave(w)
+                waveAt[w] := A_TickCount
                 Log("raid " n ": wave " wave)
-                for cw in CAPTURE_WAVES
-                    if cw = w {
-                        capQueue.Push({t: A_TickCount + 1500, tag: "w" w "a"}, {t: A_TickCount + 8000, tag: "w" w "b"}, {t: A_TickCount + 16000, tag: "w" w "c"})
-                    }
+                if n = 1 && CapAllowed(w) {
+                    capQueue.Push({t: A_TickCount + 1500, tag: "w" w "a"}, {t: A_TickCount + 8000, tag: "w" w "b"}, {t: A_TickCount + 16000, tag: "w" w "c"})
+                }
             }
             if w > 0
                 lastW := w
@@ -604,6 +711,12 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     }
     ReleaseAll()
     Log("raid " n ": " result " after " (A_TickCount - start) // 1000 " s")
+    times := ""
+    for bw in [8, 9, 10]
+        if waveAt.Has(bw)
+            times .= "  wave " bw ": " ((waveAt.Has(bw + 1) ? waveAt[bw + 1] : A_TickCount) - waveAt[bw]) // 1000 " s;"
+    Log("raid " n " summary: " result ", " (A_TickCount - start) // 1000 " s, " (FACING ? "facing" : "spinning") " on the boss waves;" times)
+    CountRaid(result)
     return result
 }
 
@@ -749,12 +862,20 @@ Gate() {   ; called all the time: quit, pause, and "Roblox isn't in front" all l
     global quitting
     if quitting
         throw Error("quit")
-    if !paused && WinActive(ROBLOX)
+    if !paused && WinActive(ROBLOX) {
+        CheckDisconnect()
         return
+    }
     ReleaseAll()
     Log(paused ? "paused (F6 to go on)" : "Roblox isn't in front: waiting")
-    while !quitting && (paused || !WinActive(ROBLOX))
+    waitStart := A_TickCount, told := false
+    while !quitting && (paused || !WinActive(ROBLOX)) {
         Sleep(100)
+        if !paused && !told && A_TickCount - waitStart > 120000 {
+            told := true
+            Alert("Raid macro: waiting", "Roblox hasn't been in front for 2 minutes: the macro is paused until it is", "high")
+        }
+    }
     if quitting
         throw Error("quit")
     Log("running")
