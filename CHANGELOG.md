@@ -6,6 +6,15 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: rejoin in 29 s, only at the first start and after errors; slow loads rejoin again
+- `RejoinGame()` waits for the game's HUD ("Leaderboard") instead of fixed sleeps: 29 s (was 66-100 s). Not loaded after
+  `REJOIN_LOAD_MS` = 1 min: leave and join again, up to 3 tries.
+- BossHalf rejoins only before the first boss run after the start (and after errors, in RunForever). Between cycles the
+  raid half ends with Go To Island, which moves servers and resets the camera (user), so no rejoin is needed there.
+  (Earlier today a respawn was tried for the camera and a rejoin every cycle: both replaced by this.)
+- Tried to undo the top-down camera by hand (drag up, i keys, o keys): the zoom keys stopped responding once zoomed fully in;
+  not needed now.
+
 ## 2026-12-14 - Raids: rejoin before every boss run again (a respawn keeps the camera angle)
 - The character reset before the boss did not fix the tilted camera (user: a respawn keeps the camera angle; only leaving
   and rejoining resets it). `BossHalf` rejoins every cycle again; `--no-rejoin` skips it.

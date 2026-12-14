@@ -95,8 +95,9 @@ TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like 
 CAPTURE_WAVES := []            ; --capture-waves: take screenshot bursts by itself in these waves (for working out where the bosses come from)
 failStreak := 0               ; errors since the last finished cycle (2 in a row: leave and rejoin the game)
 PYTHON := "python"
-REJOIN_BEFORE_BOSS := true     ; leave and rejoin the game before every boss run: the raids leave the camera tilted and only a rejoin resets it (--no-rejoin turns it off)
+REJOIN_BEFORE_BOSS := true     ; leave and rejoin the game before the first boss run after the start (--no-rejoin turns it off); later cycles come from a raid cycle: Go To Island moves servers and that resets the camera; errors rejoin in RunForever
 didRejoin := false
+REJOIN_LOAD_MS := 60000         ; a rejoin that has not loaded after this long: leave and join again
 PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
 doRejoin := false
 ROOT := A_ScriptDir "\.."
@@ -299,38 +300,47 @@ CheckDisconnect() {   ; every 20 s while running: Roblox's Disconnected message 
     }
 }
 
-RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it again by Roblox's link: camera, character and every screen start fresh. true when the game is back
+HudUp() {   ; the game's own HUD is showing (the "Leaderboard" tab, top right): a loaded game, not a loading screen or the Roblox home page
+    try return !!Scan.Screen([0.7, 0.02, 1.0, 0.12]).Find("Leaderboard", [0, 0, 1, 1])
+    return false
+}
+
+RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it again by Roblox's link: camera, character and every screen start fresh. Loading for over 1 min: leave and join again (3 tries). true when the game is back
     global didRejoin
     didRejoin := true
     Log("rejoin: leaving the game (Esc, L, Enter) and joining again")
     Alert("Raid macro: rejoining", "leaving the game and joining again", "low")
-    ReleaseAll()
-    if WinExist(ROBLOX) {
-        try WinActivate(ROBLOX)
-        Sleep(800)
-        TapKey("Escape"), Sleep(900)
-        TapKey("l"), Sleep(900)
-        TapKey("Enter"), Sleep(6000)
+    t0 := A_TickCount
+    Loop 3 {
+        ReleaseAll()
+        if A_Index > 1
+            Log("rejoin: not loaded after 1 min: leaving and joining again (try " A_Index ")")
+        if WinExist(ROBLOX) {
+            try WinActivate(ROBLOX)
+            Sleep(500)
+            TapKey("Escape"), Sleep(700)
+            TapKey("l"), Sleep(700)
+            TapKey("Enter")
+            t := A_TickCount
+            while A_TickCount - t < 15000 && WinExist(ROBLOX) && HudUp()   ; (the game's HUD goes: we have left)
+                Sleep(500)
+        }
+        Run("roblox://placeId=" PLACE_ID)
+        t := A_TickCount
+        while A_TickCount - t < REJOIN_LOAD_MS {   ; the game's HUD again = loaded in
+            Sleep(1500)
+            if WinExist(ROBLOX) && A_TickCount - t > 5000 {
+                try WinActivate(ROBLOX)
+                if HudUp() {
+                    Sleep(2500)                 ; (the character gets control)
+                    Log("rejoin: back in the game after " Round((A_TickCount - t0) / 1000) " s")
+                    return true
+                }
+            }
+        }
     }
-    Run("roblox://placeId=" PLACE_ID)
-    t := A_TickCount
-    while A_TickCount - t < 150000 {            ; the window is back (a new game window), then some time to load in
-        Sleep(3000)
-        if WinExist(ROBLOX) && A_TickCount - t > 20000
-            break
-    }
-    try WinActivate(ROBLOX)
-    Sleep(35000)
-    try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\rejoin_last.png"', A_ScriptDir, LOGDIR), , "Hide")
-    if !WinExist(ROBLOX) {
-        Log("rejoin: Roblox never came back")
-        return false
-    }
-    try {
-        s := Scan.Screen()
-        Log("rejoin: Roblox is up. On screen: " SubStr(StrReplace(s.text, "`n", " | "), 1, 200))
-    }
-    return true
+    Log("rejoin: the game never came back")
+    return false
 }
 
 Rejoin() {   ; click Reconnect on Roblox's Disconnected message (up to 3 tries, 2 min each for the game to load back); true once the message is gone
