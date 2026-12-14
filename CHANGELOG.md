@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: boss phase 1 uses z once, right after the forward walk
+- The z skill (a powerful overhead slash) fires once when the first forward walk ends, before any spinning (2 tries if no
+  cooldown shows). `BOSS_Z_PHASE1`, `BOSS_Z_ANIM_MS` in boss.ahk. `UseSkill` takes optional keys and animation time.
+
 ## 2026-12-14 - Raids: boss fight phase 2 (after the Skip) reworked
 - After the Skip the cutscene puts you back at the phase-1 start spot: walk forward `BOSS_SKIP_FORWARD_MS` = 6000 ms (was 2000),
   as at the start.

@@ -482,15 +482,15 @@ TopDownCamera() {   ; the Greedy Cey selling camera: right-drag fully down (the 
     Nap(400)
 }
 
-UseSkill(what) {   ; stop attacking AND walking (a spin key left held ran the character off for the ~2 s this takes), let the swing end, press the skill keys, stay still while its animation plays, check the cooldown label, attack again. Returns true if it fired
+UseSkill(what, keys := "", animMs := 0) {   ; stop attacking AND walking (a spin key left held ran the character off for the ~2 s this takes), let the swing end, press the skill keys, stay still while its animation plays, check the cooldown label, attack again. Returns true if it fired
     ReleaseAll()                             ; (the fight loop presses its keys again afterwards)
     Sleep(SKILL_PRE_MS)
-    for k in SKILL_KEYS {
+    for k in (keys ? keys : SKILL_KEYS) {
         TapKey(k, 120)
         Sleep(150)
     }
     t := SkillCooldownText()                 ; (half a second + the read)
-    Sleep(Max(0, SKILL_ANIM_MS - 700))
+    Sleep(Max(0, (animMs ? animMs : SKILL_ANIM_MS) - 700))
     AttackDown()
     fired := InStr(t, "it fired") ? true : false
     Log(what ": skill pressed " (fired ? "and fired" : "but NO cooldown showed (trying again soon)") "  " t)

@@ -16,6 +16,8 @@ BOSS_LOAD_MS := 1000         ; after clicking FIGHT: wait this long for the figh
 BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera this far LEFT (opposite to the door turn; same px per degree) ...
 BOSS_FORWARD_MS := 6000      ; ... then walking forward (W) this long, to get to the boss (was 2000, then 4000: "increase the move forward distance")
 BOSS_SKIP_FORWARD_MS := 6000 ; after each Skip (and equipping the weapon): walk forward this long (the cutscene puts you back at the phase-1 start spot, so as far as at the start), then hit
+BOSS_Z_PHASE1 := true        ; phase 1: z (a powerful overhead slash) once, right after the forward walk, before any spinning
+BOSS_Z_ANIM_MS := 1800       ; ... and stand still this long for it
 BOSS_HIT_DROP := 0.004       ; phase 2: the boss bar fell by this much (0..1) between two readings = the swings land
 BOSS_NOHIT_MS := 3500        ; phase 2: no fall for this long = not hitting: spin to find the boss (while hitting: just hold W)
 BOSS_USE_SKILLS := true     ; z and x now and then, as in the raids
@@ -186,6 +188,7 @@ FightBoss() {
     fwdUntil := start + BOSS_FORWARD_MS         ; (set again after each Skip)
     barSeen := false, barGone := 0, why := ""
     phase2 := false, lastFall := 0, prevSum := -1, wasHitting := false   ; phase 2 = after the first Skip
+    zDone := false, zTries := 0
     Loop {
         Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
@@ -200,6 +203,12 @@ FightBoss() {
         if phase2 && hitting != wasHitting {
             wasHitting := hitting
             Log("boss: phase 2 " (hitting ? "hitting the boss: holding W, skill allowed" : "no damage for " BOSS_NOHIT_MS // 1000 " s: spinning to find it again"))
+        }
+        if BOSS_Z_PHASE1 && !phase2 && !zDone && now >= fwdUntil {   ; the walk to the boss is over: z first, no spinning before it
+            fired := UseSkill("boss z", ["z"], BOSS_Z_ANIM_MS)
+            zTries += 1
+            zDone := fired || zTries >= 2
+            continue
         }
         if now < fwdUntil || hitting {          ; first: forward, to the boss (and stay pushing on it while the swings land)
             if cur != ""
