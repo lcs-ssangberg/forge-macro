@@ -30,6 +30,9 @@ BossHalf() {
     if HitBossLobby(Scan.Screen()) {   ; the lobby window is open already (the macro was picked up at the door): its difficulty and FIGHT
         Log("boss: the lobby window is open already")
         EnterLobby(true)
+    } else if FindE() {                 ; already standing at the door (the E prompt is showing): teleporting to where we are only leaves the map open over it
+        Log("boss: already at the door")
+        EnterLobby()
     } else {
         GoToBossDoor()
         EnterLobby()
