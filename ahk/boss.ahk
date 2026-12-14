@@ -9,7 +9,7 @@ TURN_DEG := 92               ; how far the camera is turned right after the tele
 PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg)
 TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
 WALK_TIMEOUT_MS := 20000     ; W held this long without an E prompt = something is wrong
-LOBBY_WAIT_MS := 660000      ; the lobby opens every 10 min: keep trying E for 11
+LOBBY_WAIT_MS := 1500000     ; the lobby opens every 10 min but only for a short while: keep trying E for 25 (11 was too tight once a window was missed)
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
 BOSS_LOAD_MS := 1000         ; after clicking FIGHT: wait this long for the fight to load ...
 BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera this far LEFT (opposite to the door turn; same px per degree) ...
