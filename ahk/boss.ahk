@@ -12,8 +12,8 @@ WALK_TIMEOUT_MS := 20000     ; W held this long without an E prompt = something 
 LOBBY_WAIT_MS := 660000      ; the lobby opens every 10 min: keep trying E for 11
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
 BOSS_LOAD_MS := 1000         ; after clicking FIGHT: wait this long for the fight to load ...
-BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera this far right (same direction and px per degree as TURN_DEG) ...
-BOSS_FORWARD_MS := 2000      ; ... then walking forward (W) this long, to get to the boss
+BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera this far LEFT (opposite to the door turn; same px per degree) ...
+BOSS_FORWARD_MS := 4000      ; ... then walking forward (W) this long, to get to the boss (was 2000: "twice the distance")
 BOSS_SKIP_FORWARD_MS := 1000 ; after each Skip (and equipping the weapon): walk forward a little this long, then spin again
 BOSS_USE_SKILLS := true     ; z and x now and then, as in the raids
 ; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_MS each)
@@ -133,9 +133,9 @@ SetMythic() {
 FightBoss() {
     Log("boss: fighting")
     if gMode != "live"
-        NotLive("turn the camera " BOSS_TURN_DEG " degrees right, hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
+        NotLive("turn the camera " BOSS_TURN_DEG " degrees left, hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
     EquipWeapon()                               ; (just spawned into the arena: the weapon isn't out)
-    RightDrag(TURN_SIGN * BOSS_TURN_DEG * PX_PER_DEG)
+    RightDrag(-TURN_SIGN * BOSS_TURN_DEG * PX_PER_DEG)   ; left
     Nap(300)
     start := A_TickCount
     nextScan := start + 1000
