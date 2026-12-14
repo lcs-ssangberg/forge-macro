@@ -5,14 +5,15 @@
 ; difficulty to MYTHIC -> FIGHT - MYTHIC -> fight (W forward + camera spin + attack) until the "Raid Ticket" loot shows;
 ; the cutscene's Skip button is clicked whenever it shows. The boss lobby only opens every 10 minutes: E is tried again until it does.
 
-TURN_DEG := 90               ; how far the camera is turned right after the teleport. Live 2026-12-14: 35, 60 and 75 missed the door, 90 reached it in 6 s (--turn N tries another)
+TURN_DEG := 92               ; how far the camera is turned right after the teleport. Live 2026-12-14: 35, 60 and 75 missed the door, 90 reached it in 6 s and was "almost perfect, maybe 2 more" (--turn N tries another)
 PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg)
 TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
 WALK_TIMEOUT_MS := 20000     ; W held this long without an E prompt = something is wrong
 LOBBY_WAIT_MS := 660000      ; the lobby opens every 10 min: keep trying E for 11
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
-BOSS_SPIN_KEY := "Right"     ; the arrow key that turns the camera while W walks forward = a circle around the boss
+BOSS_FORWARD_MS := 2000      ; the fight starts by walking forward (W) this long, to get to the boss
 BOSS_USE_SKILLS := true      ; z and x now and then, as in the raids
+; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_STEP_MS each)
 
 BossHalf() {
     GoToBossDoor()
@@ -121,15 +122,28 @@ SetMythic() {
 FightBoss() {
     Log("boss: fighting")
     if gMode != "live"
-        NotLive("hold W + the attack, turn the camera with " BOSS_SPIN_KEY ", click Skip in cutscenes, until the Raid Ticket loot shows")
+        NotLive("hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
     start := A_TickCount
     nextScan := start + 1000
     nextSkill := start + SKILL_EVERY_MS
+    keys := ["w", "a", "s", "d"]
+    ki := 0, cur := "", keyUntil := 0
     Loop {
         Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
-        for k in ["w", BOSS_SPIN_KEY]
-            if !gHeldKeys.Has(k)
-                KeyDown(k)
+        now := A_TickCount
+        if now - start < BOSS_FORWARD_MS {      ; first: forward, to the boss
+            if !gHeldKeys.Has("w")
+                KeyDown("w")
+        } else if now >= keyUntil {             ; then: W, A, S, D in turn = a small square
+            if cur != ""
+                KeyUp(cur)
+            else
+                KeyUp("w")                      ; (the forward walk ends: no diagonal on the first step)
+            ki := Mod(ki, 4) + 1, cur := keys[ki]
+            KeyDown(cur)
+            keyUntil := now + KEY_STEP_MS
+        } else if !gHeldKeys.Has(cur)
+            KeyDown(cur)
         AttackDown()
         if BOSS_USE_SKILLS && A_TickCount >= nextSkill {
             AttackUp()
