@@ -62,7 +62,7 @@ FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swing
 FACE_TAP_MS := 150             ; a key tapped this long turns the character that way (it moves less than a step)
 FACE_MIN_RATE := 0.0025        ; the swings land when the boss bars fall faster than this per second (a fraction of a bar: 0.25 %/s; reflection damage alone is well under that)
 FACE_RATE_SHARE := 0.4         ; ... and at least this share of the best rate seen so far in the wave (so it also holds when the damage grows)
-BOSS_HP := Map(8, 538389, 9, 1237152, 10, 2849930)   ; boss health per wave (wave 10: Golem 1,460,484 + Asura 1,389,446): only for the damage estimate in the log
+BOSS_HP := Map(8, 538389, 9, 1237152, 10, 1424965)   ; boss health per wave (wave 10: the two bosses averaged, Golem 1,460,484 and Asura 1,389,446, the bars' fractions are averaged too): only for the damage estimate in the log
 REWARDS_VISIBLE := 18          ; the win panel shows this many reward cards without scrolling: only more than that needs the wheel
 ARENA := true                  ; keep the character in the middle: measure how far the arena has drifted on screen (arena_shift.py) and walk back (--no-arena: don't)
 ARENA_TOL_PX := 90             ; a drift smaller than this is left alone
