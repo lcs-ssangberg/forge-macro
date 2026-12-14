@@ -204,19 +204,19 @@ StartFromMenu() {   ; a full stash (the game says so when FIND MATCH is clicked)
 
 CloseEvents() {   ; the F3 window is in the way of the inventory: F3 again closes it
     s := Scan.Screen()
-    if HitEventsMenu(s) {
+    if HitAnyMenu(s) {
         Act("key", "F3", "close the menu (to sell)")
         Nap(600)
-        if HitEventsMenu(Scan.Screen())
+        if HitAnyMenu(Scan.Screen())
             throw Error("couldn't close the events menu")
     }
 }
 
 TryStartRaid() {   ; "started", or "full" when the stash is full
     s := Scan.Screen()
-    if !HitEventsMenu(s) {
+    if !HitAnyMenu(s) {
         Act("key", "F3", "open the menu")
-        s := WaitFor(HitEventsMenu, 15000, "the F3 menu").s   ; (right after a teleport back to spawn the menu comes up slowly: 10 s once; not pressed twice, F3 toggles)
+        s := WaitFor(HitAnyMenu, 15000, "the F3 menu").s   ; (right after a teleport back to spawn the menu comes up slowly: 10 s once; not pressed twice, F3 toggles)
     }
     if !HitFindMatch(s) {
         if !HitTowerCard(s) {
