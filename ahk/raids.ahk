@@ -42,7 +42,7 @@ paused := true
 quitting := false
 checkOnly := false
 doSell := false
-TOPDOWN := false               ; --topdown: at the start of each raid tilt the camera straight down and zoom out
+TOPDOWN := true                ; at the start of a raid cycle (the first raid only: the camera stays) tilt the camera straight down and zoom out (--no-topdown: leave it)
 TOPDOWN_DRAG_PX := 5000        ; as config.json topdown_sell.tilt_drag_px: the tilt stops at its limit (straight down)
 TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like zoom_step_s)
 CAPTURE_WAVES := []            ; --capture-waves: take screenshot bursts by itself in these waves (for working out where the bosses come from)
@@ -62,8 +62,10 @@ while i <= A_Args.Length {
         doSell := true
     else if a = "--topdown"
         TOPDOWN := true
+    else if a = "--no-topdown"
+        TOPDOWN := false
     else if a = "--capture-waves"
-        CAPTURE_WAVES := [8, 9, 10]
+        CAPTURE_WAVES := [8]                 ; (wave 8 is the one that matters: its boss walks slowly; the others reach you fast)
     else if a = "--raids" && i < A_Args.Length
         RAIDS := Integer(A_Args[++i])
     else if a = "--turn" && i < A_Args.Length
@@ -133,10 +135,12 @@ RaidHalf(stage) {
         if n = 1 && stage = "menu"
             StartFromMenu()
         if !(n = 1 && (stage = "win" || stage = "failed"))
-            res := Fight(n, !(n = 1 && stage = "fight"))
+            res := Fight(n, !(n = 1 && stage = "fight"), n = 1)
         Collect(n, res)
-        if n < RAIDS
-            PressRetry(n)
+        if n < RAIDS && PressRetry(n) = "noTickets" {
+            Log("OUT OF RAID TICKETS after " n " raid(s): not going on (the game said so)")
+            break
+        }
     }
     s := Scan.Screen()                       ; the last win screen: leave the raid
     leave := HitGoToIsland(s)
@@ -214,6 +218,11 @@ WaitRaidStart(what) {   ; a raid has begun once "ENEMIES LEFT" shows; a full sta
         if HitStashFull(s) {
             Log("the stash is full (the game says so)")
             return "full"
+        }
+        if RegExMatch(s.text, NO_TICKETS_RE) {
+            Log("no raid tickets (the game says so): " SubStr(StrReplace(s.text, "`n", " | "), 1, 200))
+            try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\no_tickets.png"', A_ScriptDir, LOGDIR), , "Hide")
+            return "noTickets"
         }
         if A_TickCount >= nextNote && A_TickCount - start > 6000 {   ; the load takes ~18 s: after 6 s say what the screen shows (diagnosis)
             Log("  still waiting for " what ". On screen: " SubStr(StrReplace(s.text, "`n", " | "), 1, 220))
@@ -301,13 +310,13 @@ SellStash() {   ; sell everything through the inventory (sell-anywhere gamepass)
     Nap(800)
 }
 
-Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is away), not picked up half way through
+Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started (the weapon is away), not picked up half way through
     Log("raid " n ": fighting")
     if gMode != "live"
         NotLive("press 2 (weapon), hold the attack, spin with W A S D, press the skills, until RAID VICTORY or RAID FAILED shows")
     if fresh
         EquipWeapon()                        ; (the key toggles: only pressed on a fresh spawn)
-    if TOPDOWN
+    if TOPDOWN && camera
         TopDownCamera()
     start := A_TickCount
     result := ""
@@ -320,7 +329,7 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
         now := A_TickCount
         while capQueue.Length && now >= capQueue[1].t {   ; --capture-waves: a burst is due (started in the background: the fight goes on)
             tag := capQueue.RemoveAt(1).tag
-            Run(Format('"python" "{1}\capture_shot.py" "{1}\research\raids\burst_{2}_{3}" 6 500', ROOT, tag, A_Now), ROOT, "Hide")
+            Run(Format('"python" "{1}\capture_shot.py" "{1}\research\raids\burst_{2}_{3}" 10 500', ROOT, tag, A_Now), ROOT, "Hide")
             Log("  screenshot burst " tag)
         }
         if now >= keyUntil {
@@ -346,7 +355,7 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
                 Log("raid " n ": wave " wave)
                 for cw in CAPTURE_WAVES
                     if cw = w {
-                        capQueue.Push({t: A_TickCount + 4000, tag: "w" w "_early"}, {t: A_TickCount + 20000, tag: "w" w "_late"})
+                        capQueue.Push({t: A_TickCount + 1500, tag: "w" w "a"}, {t: A_TickCount + 8000, tag: "w" w "b"}, {t: A_TickCount + 16000, tag: "w" w "c"})
                     }
             }
             if HitVictory(s) {
@@ -389,18 +398,65 @@ Collect(n, res) {
         }
     }
     Log("raid " n ": drops revealed")
-    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": " StrReplace(StrReplace(r.s.text, "`r", ""), "`n", " | ") "`n", WINSFILE, "UTF-8")
+    pages := ReadDrops(r.s.text)
+    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": " pages "`n", WINSFILE, "UTF-8")
 }
 
-PressRetry(n) {
+ReadDrops(firstText) {   ; a long list of drops is cut off at the bottom of the panel: scroll the rewards and read each page, then scroll back up. Returns all the pages as one line
+    flat := (t) => StrReplace(StrReplace(t, "`r", ""), "`n", " | ")
+    out := "page 1: " flat(firstText)
+    if gMode != "live"
+        return out
+    g := GameRect()
+    MouseMove(g.x + g.w // 2, g.y + Round(g.h * 0.55), 0)   ; over the rewards
+    Sleep(300)
+    prev := firstText, scrolls := 0
+    Loop 6 {
+        Send("{WheelDown 3}")
+        scrolls += 1
+        Nap(500)
+        t := Scan.Screen([0.12, 0.10, 0.88, 0.88]).text
+        if SameWords(t, prev)
+            break                                        ; nothing new came into view: that was the end
+        out .= "  ||  page " (A_Index + 1) ": " flat(t)
+        prev := t
+    }
+    Loop scrolls {                                       ; back to the top (the panel stays as it was)
+        Send("{WheelUp 3}")
+        Sleep(150)
+    }
+    if scrolls > 1
+        Log("  the rewards list scrolled: " (scrolls - 1) " more page(s) read")
+    return out
+}
+
+SameWords(a, b) {   ; two OCR reads of the same screen: nearly the same words
+    wa := Map(), shared := 0, total := 0
+    for w in StrSplit(Trim(a), [" ", "`n", "`r"])
+        if w != ""
+            wa[w] := true
+    for w in StrSplit(Trim(b), [" ", "`n", "`r"]) {
+        if w = ""
+            continue
+        total += 1
+        if wa.Has(w)
+            shared += 1
+    }
+    return total = 0 || shared / total >= 0.9
+}
+
+PressRetry(n) {   ; "ok" once the next raid has started, "noTickets" if the game says there are no tickets left
     Loop 2 {
         s := Scan.Screen()
         hit := HitRetry(s)
         if !hit
             throw Error("Retry button gone")
         Act("click", hit, "Retry", s)
-        if WaitRaidStart("the next raid to start") = "started"
-            return
+        r := WaitRaidStart("the next raid to start")
+        if r = "started"
+            return "ok"
+        if r = "noTickets"
+            return "noTickets"
         if A_Index = 2
             throw Error("the stash is still full after selling")
         SellStash()                          ; (the inventory over the result panel: not tried live yet. If it fails, SellStash stops the run)

@@ -50,6 +50,11 @@ for shot, want in EXPECT {
         continue
     }
     s := Scan.File(DIR shot)
+    checks += 1
+    if RegExMatch(s.text, NO_TICKETS_RE) {   ; the "no tickets" pattern must never fire on a normal screen
+        fails += 1
+        report .= "FAIL " shot ": the no-tickets pattern fired on a normal screen`n"
+    }
     wn := WaveNumber(s), okWave := false
     for w in (WAVES.Has(shot) ? WAVES[shot] : [0])
         if w = wn
