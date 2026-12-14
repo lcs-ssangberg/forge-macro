@@ -308,6 +308,7 @@ ArenaBegin(n, calibrate) {
     if calibrate || !IsObject(arenaU) {
         arenaU := ""
         Nap(1500)                                 ; (the view settles after the camera move)
+        AttackDown()                              ; (attacking while it measures: the first enemies are on their way)
         u := Map()
         for k, back in Map("d", "a", "w", "s") {
             ArenaRun('--grab "' ref '"')
