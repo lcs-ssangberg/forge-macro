@@ -39,6 +39,7 @@ BossHalf() {
 
 GoToBossDoor() {
     Log("boss: to Asura's Temple")
+    CloseEvents()                               ; (an open F3 window would swallow the M key)
     s := Scan.Screen()
     if !HitMapOpen(s) {
         Act("key", "m", "open the map")
