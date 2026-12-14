@@ -27,6 +27,11 @@ EquipWeapon() {   ; hotbar slot 2. 1 first (the pickaxe), then 2: the weapon is 
 }
 
 BossHalf() {
+    if HitMapOpen(Scan.Screen()) {   ; a map left open covers the screen: E at the door does nothing under it
+        Log("boss: the map is open: closing it")
+        Act("key", "m", "close the map")
+        Nap(800)
+    }
     if HitBossLobby(Scan.Screen()) {   ; the lobby window is open already (the macro was picked up at the door): its difficulty and FIGHT
         Log("boss: the lobby window is open already")
         EnterLobby(true)
@@ -56,8 +61,10 @@ GoToBossDoor() {
         Nap(900)
     }
     s := Scan.Screen()
-    if !HitTeleportAsk(s)
+    if !HitTeleportAsk(s) {
+        Act("key", "m", "close the map")         ; (e.g. already at the temple: the icon asks nothing; the map must not stay open)
         throw Error("clicking the map never brought up the teleport question")
+    }
     if !HitTeleportTarget(s)
         throw Error("the teleport question isn't about Asura's Temple - not teleporting")
     yes := HitYes(s)
