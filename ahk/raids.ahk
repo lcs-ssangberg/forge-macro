@@ -21,9 +21,9 @@
 
 ; ---- settings (tune after watching) ----
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
-KEY_STEP_MS := 100             ; spin: W, A, S, D one after the other, fast = turning on the spot (450 was far too slow: "a lot faster")
+KEY_MS := Map("w", 100, "a", 115, "s", 100, "d", 85)   ; how long each spin key is held. The character drifted RIGHT: A a bit longer, D a bit shorter (first guess, tune)
 SKILL_KEYS := ["x"]             ; the skills pressed (z is off for now: add "z" to turn it on)
-SKILL_EVERY_MS := 5000         ; let go of the attack and press the skills this often
+SKILL_EVERY_MS := 18000        ; x has an 18 s cooldown. In the raids it is only pressed while a boss health bar is up (waves 8-10)
 SCAN_EVERY_MS := 1500          ; how often the fight looks for the win screen
 RAID_TIMEOUT_MS := 600000      ; a raid takes ~4.5 min: after 10 min something is wrong
 STEP_TIMEOUT_MS := 8000        ; menus: how long to wait for the next screen
@@ -188,7 +188,7 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
     nextScan := start + SCAN_EVERY_MS
     nextSkill := start + SKILL_EVERY_MS
     keys := ["w", "a", "s", "d"]
-    ki := 0, cur := "", keyUntil := 0
+    ki := 0, cur := "", keyUntil := 0, bossUp := false
     Loop {
         Nap(30)                              ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
@@ -197,11 +197,11 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
                 KeyUp(cur)
             ki := Mod(ki, 4) + 1, cur := keys[ki]
             KeyDown(cur)
-            keyUntil := now + KEY_STEP_MS
+            keyUntil := now + KEY_MS[cur]
         } else if !gHeldKeys.Has(cur)
             KeyDown(cur)
         AttackDown()
-        if now >= nextSkill {
+        if bossUp && now >= nextSkill {      ; (the cooldown runs from the last press; only while a boss bar is up)
             AttackUp()
             Sleep(80)
             for k in SKILL_KEYS {
@@ -212,8 +212,9 @@ Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is aw
             nextSkill := A_TickCount + SKILL_EVERY_MS
         }
         if now >= nextScan {
-            s := Scan.Screen()
+            s := Scan.Screen([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar
             nextScan := A_TickCount + SCAN_EVERY_MS
+            bossUp := HitBossHp(s) ? true : false
             if HitVictory(s) {
                 result := "won"
                 break

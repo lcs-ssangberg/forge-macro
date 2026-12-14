@@ -54,7 +54,7 @@ class Scan {
             for wd in line.Words {
                 n := Norm(wd.Text)
                 if n != ""
-                    ws.Push({n: n, x: wd.x - ox, y: wd.y - oy, w: wd.w, h: wd.h})
+                    ws.Push({n: n, r: wd.Text, x: wd.x - ox, y: wd.y - oy, w: wd.w, h: wd.h})
             }
             if ws.Length
                 this.lines.Push(ws)
@@ -88,6 +88,20 @@ class Scan {
                 cx := (x1 + x2) // 2, cy := (y1 + y2) // 2
                 if cx >= region[1] * this.gw && cx <= region[3] * this.gw && cy >= region[2] * this.gh && cy <= region[4] * this.gh
                     return {x: x1, y: y1, w: x2 - x1, h: y2 - y1, cx: cx, cy: cy}
+            }
+        }
+        return ""
+    }
+
+    ; The first single word whose raw text matches the regex (e.g. "^\d{1,3}%$" for a health percentage), centre inside region.
+    FindRaw(regex, region := [0, 0, 1, 1]) {
+        for ws in this.lines {
+            for wd in ws {
+                if !RegExMatch(wd.r, regex)
+                    continue
+                cx := wd.x + wd.w // 2, cy := wd.y + wd.h // 2
+                if cx >= region[1] * this.gw && cx <= region[3] * this.gw && cy >= region[2] * this.gh && cy <= region[4] * this.gh
+                    return {x: wd.x, y: wd.y, w: wd.w, h: wd.h, cx: cx, cy: cy}
             }
         }
         return ""

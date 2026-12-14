@@ -16,10 +16,12 @@ BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera t
 BOSS_FORWARD_MS := 2000      ; ... then walking forward (W) this long, to get to the boss
 BOSS_SKIP_FORWARD_MS := 1000 ; after each Skip (and equipping the weapon): walk forward a little this long, then spin again
 BOSS_USE_SKILLS := true     ; z and x now and then, as in the raids
-; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_STEP_MS each)
+; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_MS each)
 
-EquipWeapon() {   ; hotbar slot 2. The key TOGGLES the weapon, so it is only pressed where it is known to be put away
-    Log("equipping the weapon (2)")
+EquipWeapon() {   ; hotbar slot 2. 1 first (the pickaxe), then 2: the weapon is out whatever was in the hand before (2 alone toggles it away)
+    Log("equipping the weapon (1, then 2)")
+    TapKey("1")
+    Nap(350)
     TapKey("2")
     Nap(400)
 }
@@ -157,7 +159,7 @@ FightBoss() {
                 KeyUp("w")                      ; (the forward walk ends: no diagonal on the first step)
             ki := Mod(ki, 4) + 1, cur := keys[ki]
             KeyDown(cur)
-            keyUntil := now + KEY_STEP_MS
+            keyUntil := now + KEY_MS[cur]
         } else if !gHeldKeys.Has(cur)
             KeyDown(cur)
         AttackDown()

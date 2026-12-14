@@ -18,9 +18,9 @@ EXPECT := Map(
     "07_boss_setup_default.png", ["BossLobby", "DiffNormal"],
     "08_boss_setup_difficulty_set.png", ["BossLobby", "DiffMythic", "FightMythic"],
     "09_boss_setup_enter_button.png", ["BossLobby", "DiffMythic", "FightMythic"],
-    "10_boss_room_inside.png", ["BossBar"],
+    "10_boss_room_inside.png", ["BossBar", "BossHp"],
     "11_boss_alive.png", ["Skip"], "12_boss_skip_button.png", ["Skip"],
-    "13_boss_dead.png", ["BossTicket", "TicketCap", "BossBar"],
+    "13_boss_dead.png", ["BossTicket", "TicketCap", "BossBar", "BossHp"],
     "15_menu_open.png", ["EventsMenu"],
     "15_menu_open_2.png", ["EventsMenu", "TowerCard"],
     "15_menu_open_3.png", ["EventsMenu", "FindMatch", "SquadLabel"],
@@ -29,8 +29,8 @@ EXPECT := Map(
     "19_raid_start_button.png", ["EventsMenu", "FindMatch", "SquadLabel", "SoloRun"],
     ; waves 8-10: the boss's name is drawn over "ENEMIES LEFT" and the OCR reads only fragments (no scale fixes it), so
     ; EnemiesLeft only confirms that a raid STARTED (wave 1 reads clean); the fight ends on Victory alone.
-    "20_wave_counter.png", ["EnemiesLeft"], "22_wave_8_boss.png", [],
-    "23_wave_9_boss.png", [], "24_wave_10_boss.png", [],
+    "20_wave_counter.png", ["EnemiesLeft"], "22_wave_8_boss.png", ["BossHp"],
+    "23_wave_9_boss.png", ["BossHp"], "24_wave_10_boss.png", ["BossHp"],
     "25_won_screen_before_reveal.png", ["Victory", "RevealAll"],
     "25_won_screen_before_reveal_2.png", ["Victory", "RevealAll"],
     "28_raid_failed.png", ["Failed", "Retry", "GoToIsland"],
