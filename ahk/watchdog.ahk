@@ -81,10 +81,13 @@ Release() {   ; a killed macro may have left keys or the mouse button down
     Click("right up")
 }
 
-LastLine() {
+LastLine() {   ; the log's last line, read in a way that lets the macro keep writing (a plain FileRead locked it out once and froze the macro)
     try {
-        txt := FileRead(RAIDLOG, "UTF-8")
-        lines := StrSplit(RTrim(txt, "`r`n"), "`n")
+        f := FileOpen(RAIDLOG, "r", "UTF-8")       ; (no -rwd flag: the file stays open to everyone else, the macro included)
+        f.Seek(Max(0, f.Length - 3000))
+        tail := f.Read()
+        f.Close()
+        lines := StrSplit(RTrim(tail, "`r`n"), "`n")
         return lines.Length ? lines[lines.Length] : ""
     }
     return ""

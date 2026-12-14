@@ -63,6 +63,7 @@ arenaPid := 0
 arenaNext := 0
 checkOnly := false
 autoStart := false
+forceBoss := false            ; --force-boss: the first cycle starts with the boss step whatever the screen shows (e.g. after killing a macro in the middle of the boss fight)
 doSell := false
 SELL_EACH_CYCLE := true         ; after each cycle's raids, on the island: sell through the inventory (the stash then starts every cycle empty; a full stash mid-chain is still sold off)
 MAX_HOURS := 0                 ; --max-hours N: stop after the cycle that ends past N hours (0: no limit)
@@ -114,6 +115,8 @@ while i <= A_Args.Length {
         SELL_EACH_CYCLE := false
     else if a = "--autostart"
         autoStart := true
+    else if a = "--force-boss"
+        forceBoss := true
     else if a = "--no-facing"
         FACING := false
     else if a = "--facing"
@@ -175,6 +178,11 @@ Main() {
         cycle += 1
         s := Scan.Screen()
         stage := HitVictory(s) ? "win" : (HitFailed(s) ? "failed" : ((HitEnemiesLeft(s) || WaveNumber(s) > 0 || HitBossHp(s)) ? "fight" : "menu"))   ; (in a boss wave "ENEMIES LEFT" is covered: the wave banner or a boss bar says a raid is on)   ; (a raid already going on is finished first)
+        if forceBoss {
+            global forceBoss
+            stage := "menu", forceBoss := false
+            Log("--force-boss: starting with the boss step")
+        }
         Log("cycle " cycle ": starting at " stage)
         if stage = "menu" && DO_BOSS
             BossHalf()
@@ -730,7 +738,7 @@ Collect(n, res) {   ; returns "ok", or "noTickets" when the panel shows No Ticke
     if res = "failed" {   ; died: the panel already shows every reward (nothing to reveal) and Retry is there at once
         r := WaitStable(HitNext, 15000, "Retry on the failed panel")
         Log("raid " n ": FAILED (lost; the ticket is spent)")
-        FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": FAILED " StrReplace(StrReplace(r.s.text, "`r", ""), "`n", " | ") "`n", WINSFILE, "UTF-8")
+        try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": FAILED " StrReplace(StrReplace(r.s.text, "`r", ""), "`n", " | ") "`n", WINSFILE, "UTF-8")
         return HitNoTicket(r.s) ? "noTickets" : "ok"
     }
     ; the win panel animates in: act only once Reveal All stands still. Retry only exists once everything is revealed.
@@ -753,7 +761,7 @@ Collect(n, res) {   ; returns "ok", or "noTickets" when the panel shows No Ticke
     }
     Log("raid " n ": drops revealed")
     pages := ReadDrops(r.s.text)
-    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": " pages "`n", WINSFILE, "UTF-8")
+    try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": " pages "`n", WINSFILE, "UTF-8")
     return HitNoTicket(r.s) ? "noTickets" : "ok"
 }
 
@@ -954,7 +962,14 @@ NotLive(what) {   ; dry run / move test: the first thing it would do is the end 
     throw Error("quit")
 }
 
-Log(msg) {
-    DirCreate(LOGDIR)
-    FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  " msg "`n", LOGFILE, "UTF-8")
+Log(msg) {   ; never throws: another program reading raids.log at that instant made FileAppend fail with error 32, and the error dialog froze the whole macro
+    line := FormatTime(, "yyyy-MM-dd HH:mm:ss") "  " msg "`n"
+    Loop 8 {
+        try {
+            DirCreate(LOGDIR)
+            FileAppend(line, LOGFILE, "UTF-8")
+            return
+        } catch
+            Sleep(40 * A_Index)
+    }
 }
