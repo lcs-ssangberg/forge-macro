@@ -5,6 +5,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
+
+## 2026-12-14 - Raids: reconnect after a Disconnected message
+- The macro stopped at 14:56 on Roblox's Disconnected message (the old behaviour: alert and stop). It now clicks
+  "Reconnect" (found by OCR), waits for the game to load, and starts a cycle again from wherever it lands; gives up
+  with an alert after 3 failed tries. Untested live (no real Disconnected shot with the button exists yet).
+
 ## 2026-12-14 (dev: raids, preparation)
 
 - Raids will be an AHK v2 script (OCR + image search); farming stays in Python. Nothing of the raid loop is written yet: this is the groundwork for the capture pass.

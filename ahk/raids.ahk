@@ -267,9 +267,36 @@ CheckDisconnect() {   ; every 20 s while running: Roblox's Disconnected message 
         return
     dcNext := A_TickCount + 20000
     if HitDisconnected(Scan.Screen([0.2, 0.12, 0.8, 0.7])) {
-        Alert("Raid macro: DISCONNECTED", "Roblox shows the Disconnected message: the macro stopped", "urgent")
-        throw Error("disconnected")
+        Alert("Raid macro: disconnected", "Roblox shows the Disconnected message: trying Reconnect", "high")
+        if !Rejoin() {
+            Alert("Raid macro: DISCONNECTED", "Reconnect did not work: the macro stopped", "urgent")
+            throw Error("disconnected")
+        }
+        throw Error("rejoined after a disconnect")   ; RunForever starts a cycle again from wherever the game is
     }
+}
+
+Rejoin() {   ; click Reconnect on Roblox's Disconnected message (up to 3 tries, 2 min each for the game to load back); true once the message is gone
+    Loop 3 {
+        s := Scan.Screen([0.2, 0.12, 0.8, 0.8])
+        hit := s.Find("Reconnect", [0.2, 0.3, 0.8, 0.8])
+        if hit {
+            p := s.Pt(hit)
+            Log("rejoin " A_Index ": click Reconnect at " p.x "," p.y)
+            RealClick(p.x, p.y)
+        } else
+            Log("rejoin " A_Index ": no Reconnect button found (screen: " SubStr(StrReplace(s.text, "`n", " | "), 1, 200) ")")
+        t := A_TickCount
+        while A_TickCount - t < 120000 {
+            Nap(5000)
+            if !HitDisconnected(Scan.Screen([0.2, 0.12, 0.8, 0.7])) && A_TickCount - t > 20000 {
+                Log("rejoin: the Disconnected message is gone, waiting for the game to load")
+                Nap(25000)
+                return true
+            }
+        }
+    }
+    return false
 }
 
 RaidHalf(stage) {
