@@ -11,7 +11,8 @@ TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to
 WALK_TIMEOUT_MS := 20000     ; W held this long without an E prompt = something is wrong
 LOBBY_WAIT_MS := 660000      ; the lobby opens every 10 min: keep trying E for 11
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
-BOSS_FORWARD_MS := 2000      ; the fight starts by walking forward (W) this long, to get to the boss
+BOSS_TURN_DEG := 45          ; the fight starts by turning the camera this far right (same direction and px per degree as TURN_DEG) ...
+BOSS_FORWARD_MS := 2000      ; ... then walking forward (W) this long, to get to the boss
 BOSS_USE_SKILLS := true      ; z and x now and then, as in the raids
 ; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_STEP_MS each)
 
@@ -122,7 +123,9 @@ SetMythic() {
 FightBoss() {
     Log("boss: fighting")
     if gMode != "live"
-        NotLive("hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
+        NotLive("turn the camera " BOSS_TURN_DEG " degrees right, hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
+    RightDrag(TURN_SIGN * BOSS_TURN_DEG * PX_PER_DEG)
+    Nap(300)
     start := A_TickCount
     nextScan := start + 1000
     nextSkill := start + SKILL_EVERY_MS
