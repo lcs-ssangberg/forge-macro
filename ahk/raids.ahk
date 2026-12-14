@@ -68,7 +68,7 @@ forceBoss := false            ; --force-boss: the first cycle starts with the bo
 doSell := false
 SELL_EACH_CYCLE := true         ; after each cycle's raids, on the island: sell through the inventory (the stash then starts every cycle empty; a full stash mid-chain is still sold off)
 MAX_HOURS := 0                 ; --max-hours N: stop after the cycle that ends past N hours (0: no limit)
-ERRORS_MAX := 4                ; this many errors within 30 minutes stop the run for good (one error: wait, work out where the game is, go on)
+ERRORS_MAX := 10               ; this many errors within 30 minutes stop the run for good (one error: wait, work out where the game is, go on; each wait is longer than the last: 20 s, 40 s ... up to 2 min, so a blocked path (a world event) can pass)
 CAPTURE_MAX := 8               ; --capture-waves takes bursts in at most this many raids (the first raid of a cycle)
 FACING := false                ; boss waves: stop spinning, hold one facing and turn 90 degrees whenever the boss bar stops falling (--facing turns it on: the first live try turned every 3 s and the waves took minutes)
 BARS := true                   ; read the boss bars (boss_bars.py) in every mode: the damage rate goes to the log, and the x skill is pressed only while the bars fall
@@ -227,7 +227,7 @@ RunForever() {   ; Main(), and when something goes wrong: wait, then start a cyc
                 throw e
             }
             Alert("Raid macro error (recovering)", e.Message, "default")
-            Nap(15000)                       ; let it settle (a loading screen, a message)
+            Nap(Min(120000, 20000 * errs.Length))   ; let it settle (a loading screen, a message, an event that blocks the path): longer each time
             Log("recovering: starting a cycle again from wherever the game is")
         }
     }
