@@ -95,7 +95,8 @@ TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like 
 CAPTURE_WAVES := []            ; --capture-waves: take screenshot bursts by itself in these waves (for working out where the bosses come from)
 failStreak := 0               ; errors since the last finished cycle (2 in a row: leave and rejoin the game)
 PYTHON := "python"
-REJOIN_BEFORE_BOSS := true     ; leave and rejoin the game before every boss run (--no-rejoin turns it off)
+REJOIN_BEFORE_BOSS := true     ; leave and rejoin the game before the first boss run after the start (--no-rejoin turns it off); later only after errors
+didRejoin := false
 PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
 doRejoin := false
 ROOT := A_ScriptDir "\.."
@@ -298,7 +299,9 @@ CheckDisconnect() {   ; every 20 s while running: Roblox's Disconnected message 
     }
 }
 
-RejoinGame() {   ; leave the game (Esc, L, Enter) and join it again by Roblox's link: camera, character and every screen start fresh. true when the game is back
+RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it again by Roblox's link: camera, character and every screen start fresh. true when the game is back
+    global didRejoin
+    didRejoin := true
     Log("rejoin: leaving the game (Esc, L, Enter) and joining again")
     Alert("Raid macro: rejoining", "leaving the game and joining again", "low")
     ReleaseAll()

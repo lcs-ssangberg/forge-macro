@@ -32,8 +32,10 @@ EquipWeapon() {   ; hotbar slot 2. 1 first (the pickaxe), then 2: the weapon is 
 }
 
 BossHalf() {
-    if REJOIN_BEFORE_BOSS && gMode = "live"
-        RejoinGame()                            ; a fresh game first: camera, character and screens as after a spawn (~100 s)
+    if REJOIN_BEFORE_BOSS && gMode = "live" && cycleTotal = 0 && !didRejoin
+        RejoinGame()                            ; the first boss run after the start: a fresh game (camera, character, screens as after a spawn, ~100 s). Errors rejoin in RunForever
+    else if gMode = "live" && !HitBossLobby(Scan.Screen())
+        ResetCharacter()                        ; coming from a raid cycle: the raids left the camera tilted straight down; a reset (Esc, R, Enter) puts it behind the character again
     if HitMapOpen(Scan.Screen()) {   ; a map left open covers the screen: E at the door does nothing under it
         Log("boss: the map is open: closing it")
         Act("key", "m", "close the map")
@@ -204,15 +206,20 @@ FightBoss() {
         hitting := phase2 && now - lastFall < BOSS_NOHIT_MS
         if phase2 && hitting != wasHitting {
             wasHitting := hitting
-            Log("boss: phase 2 " (hitting ? "hitting the boss: holding W, skill allowed" : "no damage for " BOSS_NOHIT_MS // 1000 " s: spinning to find it again"))
+            Log("boss: phase 2 " (hitting ? "hitting the boss: standing still and attacking, skill allowed" : "no damage for " BOSS_NOHIT_MS // 1000 " s: spinning to find it again"))
         }
         if BOSS_Z_PHASE1 && !phase2 && !zDone && now >= fwdUntil {   ; the walk to the boss is over: z first, no spinning before it
             fired := UseSkill("boss z", ["z"], BOSS_Z_ANIM_MS)
             zTries += 1
-            zDone := fired || zTries >= 2
+            zDone := true                           ; (one press: a second try 3 s later is too late, the Skip comes soon)
             continue
         }
-        if now < fwdUntil || hitting {          ; first: forward, to the boss (and stay pushing on it while the swings land)
+        if hitting {                            ; the swings land (phase 2): stand still and kill it (walking on carries you past the boss)
+            if cur != ""
+                KeyUp(cur), cur := ""
+            if gHeldKeys.Has("w")
+                KeyUp("w")
+        } else if now < fwdUntil {              ; first: forward, to the boss
             if cur != ""
                 KeyUp(cur), cur := ""
             if !gHeldKeys.Has("w")

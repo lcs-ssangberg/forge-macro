@@ -6,6 +6,14 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: boss phase tweaks, rejoin only at the start, reset instead of rejoin between cycles
+- Phase 1: z is pressed once (no retry 3 s later, it came too late). Phase 2: once the boss bar falls the character
+  stands still and attacks (walking on carried it past the boss); it walks only before damage starts and spins only when
+  no damage is done for 3.5 s.
+- Rejoin before the boss only on the first boss run after the start (`didRejoin`, errors still rejoin). Coming from a raid
+  cycle the camera is left tilted straight down (the walk to the door then timed out): BossHalf does a character reset
+  (Esc, R, Enter) first. The reset run got to "walking to the door" fine; not watched to the end (stopped by the user).
+
 ## 2026-12-14 - Raids: rejoin before every boss run; Roblox brought forward on autostart
 - `REJOIN_BEFORE_BOSS` (`--no-rejoin` turns it off): BossHalf leaves and rejoins first (~100 s). `--live --autostart`
   now brings Roblox to the front itself (a test run waited 40 s for the window).
