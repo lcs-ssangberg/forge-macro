@@ -38,6 +38,9 @@ DO_RAIDS := true
 paused := true
 quitting := false
 checkOnly := false
+doSell := false
+PYTHON := "python"
+ROOT := A_ScriptDir "\.."
 
 i := 1
 while i <= A_Args.Length {
@@ -48,6 +51,8 @@ while i <= A_Args.Length {
         gMode := "move"
     else if a = "--check"
         checkOnly := true
+    else if a = "--sell"
+        doSell := true
     else if a = "--raids" && i < A_Args.Length
         RAIDS := Integer(A_Args[++i])
     else if a = "--turn" && i < A_Args.Length
@@ -63,10 +68,13 @@ while i <= A_Args.Length {
 
 F6::Toggle()
 F8::Quit()
+OnExit((*) => ReleaseAll())   ; whatever ends this script (a second copy replacing it included) lets go of the mouse and the keys
 
 try {
     if checkOnly
         CheckNow()
+    else if doSell
+        SellOnly()
     else
         Main()
 } catch as e {
@@ -158,24 +166,74 @@ StartFromMenu() {
     }
     s := Scan.Screen()
     Act("click", HitFindMatch(s), "FIND MATCH", s)
-    WaitRaidStart("the raid to start")
+    if WaitRaidStart("the raid to start") = "full"
+        throw Error("the stash is full (selling isn't wired in yet: run raids.ahk --sell --live first)")
 }
 
 WaitRaidStart(what) {   ; a raid has begun once "ENEMIES LEFT" shows; a full stash stops the queue
     end := A_TickCount + 90000
+    start := A_TickCount
+    nextNote := start + 3000
+    shot := false
     Loop {
         Gate()
         s := Scan.Screen()
         if HitEnemiesLeft(s)
-            return
+            return "started"
         if HitStashFull(s) {
-            SoundBeep(300, 700)
-            throw Error("stash is full - selling isn't wired into the raids yet (sell by hand, then start again)")
+            Log("the stash is full (the game says so)")
+            return "full"
+        }
+        if A_TickCount >= nextNote && A_TickCount - start > 6000 {   ; the load takes ~18 s: after 6 s say what the screen shows (diagnosis)
+            Log("  still waiting for " what ". On screen: " SubStr(StrReplace(s.text, "`n", " | "), 1, 220))
+            if !shot {
+                shot := true
+                try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\wait_last.png"', A_ScriptDir, LOGDIR), , "Hide")
+                Log("  saved the frame to " LOGDIR "\wait_last.png")
+            }
+            nextNote := A_TickCount + 3000
         }
         if A_TickCount > end
             throw Error("timed out waiting for " what)
         Nap(400)
     }
+}
+
+SellOnly() {   ; --sell: just one sale through the inventory, to test it on its own (needs --live)
+    Log("---- sell test: mode " gMode)
+    Gate()
+    SellStash()
+    Log("sell test done")
+}
+
+SellStash() {   ; sell everything through the inventory (sell-anywhere gamepass), as the Eclipse Temple macro does: the Python macro's own routine
+    Log("selling through the inventory (python forge_topdown.py --test-sell --stash-only)")
+    ReleaseAll()
+    if gMode != "live"
+        NotLive("sell through the inventory")
+    out := LOGDIR "\raid_sell.log"
+    try FileDelete(out)
+    EnvSet("PYTHONIOENCODING", "utf-8")
+    cmd := Format('"{1}" /c ""{2}" -u forge_topdown.py --test-sell --stash-only > "{3}" 2>&1"', A_ComSpec, PYTHON, out)
+    Run(cmd, ROOT, "Hide", &pid)
+    end := A_TickCount + 150000
+    while ProcessExist(pid) {
+        if A_TickCount > end {
+            ProcessClose(pid)
+            throw Error("the sale took over 150 s")
+        }
+        try Nap(250)
+        catch as e {                                 ; quit: end the sale too
+            ProcessClose(pid)
+            throw e
+        }
+    }
+    code := ""
+    try code := RegExMatch(FileRead(out), "\[sell\] result: (\w+)", &m) ? m[1] : ""
+    Log("the sale says: " (code != "" ? code : "nothing") "  (details: " out ")")
+    if code != "sold"
+        throw Error("selling didn't work - not going on with a full stash")
+    Nap(800)
 }
 
 Fight(n, fresh := true) {   ; fresh: the raid has just started (the weapon is away), not picked up half way through
@@ -271,7 +329,8 @@ PressRetry(n) {
         throw Error("Retry button gone")
     Act("click", hit, "Retry", s)
     WaitFor((t) => !HitVictory(t) && !HitFailed(t), 15000, "the result panel to close")
-    WaitRaidStart("the next raid to start")
+    if WaitRaidStart("the next raid to start") = "full"
+        throw Error("the stash is full (selling isn't wired in yet)")
 }
 
 ; ------------------------------------------------------------------------------------------------ checking

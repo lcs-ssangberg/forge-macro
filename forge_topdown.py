@@ -5321,15 +5321,24 @@ def main():
         if "--walk" in sys.argv:  # walk to Greedy Cey even with the gamepass (to test that walk)
             TS["method"] = "walk"
             print("[sell] test: walking to Greedy Cey (not using the gamepass)")
+        stash_only = "--stash-only" in sys.argv  # the raids' sell: through the inventory only, never walk to a seller (not on the rock field), exit code 0 = sold
+        if stash_only:
+            TS["method"] = "stash"
+            TS["stash_fallback_walk"] = False
+            print("[sell] test: selling through the inventory only (no walking)")
         print("[sell] test: click into Roblox (top-down camera, near the rock area)...")
+        sold = False
         if fm.wait_for_roblox(30):
             Ctl.running = True
             try:
-                print("[sell] result:", "sold" if sell(scr) else "failed")
+                sold = bool(sell(scr))
+                print("[sell] result:", "sold" if sold else "failed")
             except Paused:
                 print("[sell] stopped (Roblox left the front)")
             finally:
                 release_all()
+        if stash_only:
+            sys.exit(0 if sold else 3)
         return
     if "--break-from-wav" in sys.argv:  # rebuild break_profile.npz from the last recording
         make_break_profile(fm.load_wav(os.path.join(fm.HERE, "learn_break.wav")))

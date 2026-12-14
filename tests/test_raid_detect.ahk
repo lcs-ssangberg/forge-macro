@@ -34,11 +34,14 @@ EXPECT := Map(
     "25_won_screen_before_reveal.png", ["Victory", "RevealAll"],
     "25_won_screen_before_reveal_2.png", ["Victory", "RevealAll"],
     "28_raid_failed.png", ["Failed", "Retry", "GoToIsland"],
+    ; the stash-full message (templates/stash_full.png) pasted into a menu shot and a wave shot at its own size:
+    "29_stash_full_synth_center.png", ["EventsMenu", "FindMatch", "SquadLabel", "SoloRun", "StashFull"],   ; (built on shot 18)
+    "29_stash_full_synth_upper.png", ["EnemiesLeft", "StashFull"],   ; (built on shot 20)
     "26_reveal_all_button.png", ["Victory", "Retry", "GoToIsland"], "27_won_screen_revealed.png", ["Victory", "Retry", "GoToIsland"],
 )
 
 ; the banner number: what each shot must read (0 = not read). Wave 8's own banner is overlapped by the boss name, so 0 is allowed there.
-WAVES := Map("20_wave_counter.png", [2], "22_wave_8_boss.png", [0, 8], "23_wave_9_boss.png", [9], "24_wave_10_boss.png", [10])
+WAVES := Map("20_wave_counter.png", [2], "29_stash_full_synth_upper.png", [2], "22_wave_8_boss.png", [0, 8], "23_wave_9_boss.png", [9], "24_wave_10_boss.png", [10])
 
 fails := 0, checks := 0, report := ""
 for shot, want in EXPECT {
