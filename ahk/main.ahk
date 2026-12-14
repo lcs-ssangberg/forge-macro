@@ -12,6 +12,7 @@
 PYTHON := "python"                   ; change if python isn't on PATH
 GRACE_MS := 20000                    ; how long a quit may take before it is ended (as launcher.pyw)
 ROOT := A_ScriptDir "\.."
+CONFIG := EnvGet("FORGE_CONFIG") || ROOT "\config.json"   ; (FORGE_CONFIG: only for testing against a scratch copy)
 
 MODES := [
     ["Ore hunt", "--ore-hunt", "Yellow rocks are mined to half health and finished only when a wanted ore shows on them. Grey rocks are mined as usual."],
@@ -98,7 +99,7 @@ ModeNames() {
 
 HotkeyName(which, default) {  ; the key names in config.json (hotkeys section), only for the button labels
     try {
-        if RegExMatch(FileRead(ROOT "\config.json"), '"' which '"\s*:\s*"(\w+)"', &m)
+        if RegExMatch(FileRead(CONFIG), '"' which '"\s*:\s*"(\w+)"', &m)
             return StrUpper(m[1])
     }
     return default
@@ -280,7 +281,7 @@ ShowTools() {
     AddRow(toolsGui, "Open problem screenshots", (*) => OpenFolder("problems"), "Screenshots from around each problem the macro had.", false)
     AddRow(toolsGui, "Update", (*) => Update("main"), "Downloads the newest version (main). Your settings and files are kept.", true)
     AddRow(toolsGui, "Update to the test version", (*) => Update("dev"), "The newest changes that are still being tested (dev).", true)
-    AddRow(toolsGui, "Open config.json", (*) => Run('notepad.exe "' ROOT '\config.json"'), "Every setting, in Notepad (the common ones are in Settings...). Changes are used the next time you Start.", false)
+    AddRow(toolsGui, "Open config.json", (*) => Run('notepad.exe "' CONFIG '"'), "Every setting, in Notepad (the common ones are in Settings...). Changes are used the next time you Start.", false)
     AddRow(toolsGui, "Make a desktop shortcut", MakeShortcut, 'A "Forge Macro (AHK)" icon on your Desktop that opens this window.', false)
     toolsGui.AddText("xm w770", "Discord messages are still set up in launcher.pyw (Tools tab): that needs notify.json, which this window never opens.")
     toolsGui.OnEvent("Close", (*) => toolsGui.Hide())
@@ -316,8 +317,8 @@ SendLogs(*) {
 
 Update(branch) {
     which := branch = "dev" ? "test (dev) version" : "version"
-    warn := DirExist(ROOT "\.git") ? "`n`nThis folder is a git checkout: Update downloads the branch from GitHub as a zip and writes its files over this folder, so changes to tracked files here are overwritten." : ""
-    if MsgBox("Download the newest " which " now? Your settings are kept." warn, "Forge macro", "YesNo Icon? Default2") != "Yes"
+    warn := DirExist(ROOT "\.git") ? "`n`nThis folder is a git checkout. Update replaces the files here with GitHub's version of the branch, which can be OLDER than your local commits (the old files are saved in backups\, and git still has your commits). Use git here instead." : ""
+    if MsgBox("Download the newest " which " now? config.json, notify.json, sell_spots.json and runs.csv are kept; every other file that differs is replaced (the old one is saved in backups\)." warn, "Forge macro", "YesNo Icon? Default2") != "Yes"
         return
     Launch("update", "update.py" (branch = "dev" ? " dev" : ""), false, "tool", "Update" (branch = "dev" ? " to the test version" : ""))
 }
@@ -366,7 +367,7 @@ ShowSettings() {
         settingsGui.Destroy()
         settingsGui := ""
     }
-    cur := RunPy('--get-config "' ROOT '\config.json"')
+    cur := RunPy('--get-config "' CONFIG '"')
     if !InStr(cur, "{") {
         MsgBox("config.json can't be read:`n" cur, "Forge macro")
         return
@@ -404,6 +405,15 @@ ShowSettings() {
     settingsGui.Show()
 }
 
+RefreshKeyLabels() {  ; the Run / Pause and Stop buttons and the texts name the keys: follow a saved change
+    global keyToggle, keyQuit
+    keyToggle := HotkeyName("toggle", "F6")
+    keyQuit := HotkeyName("quit", "F8")
+    bPause.Text := "Run / Pause  (" keyToggle ")"
+    bStop.Text := "Stop  (" keyQuit ")"
+    SetState(state)
+}
+
 SaveSettings(controls, note) {
     pairs := ""
     for name, cc in controls {
@@ -411,10 +421,11 @@ SaveSettings(controls, note) {
         val := kind = "bool" ? (c.Value ? "true" : "false") : kind = "int" ? c.Value : c.Text
         pairs .= ' "' name "=" val '"'
     }
-    res := RunPy('--set-config "' ROOT '\config.json"' pairs)
-    if res = "saved"
+    res := RunPy('--set-config "' CONFIG '"' pairs)
+    if res = "saved" {
+        RefreshKeyLabels()
         note.Text := job = "macro" ? "Saved. The macro that's running now keeps the old settings until you Start it again." : "Saved."
-    else if res = "unchanged"
+    } else if res = "unchanged"
         note.Text := "Nothing to change."
     else
         note.Text := "Couldn't save: " res
