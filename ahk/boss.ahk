@@ -141,6 +141,7 @@ FightBoss() {
     keys := ["w", "a", "s", "d"]
     ki := 0, cur := "", keyUntil := 0
     fwdUntil := start + BOSS_FORWARD_MS         ; (set again after each Skip)
+    barSeen := false, barGone := 0, why := ""
     Loop {
         Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
@@ -173,10 +174,23 @@ FightBoss() {
         if A_TickCount >= nextScan {
             s := Scan.Screen()
             nextScan := A_TickCount + 1000
-            if HitBossTicket(s)
-                break
             skip := HitSkip(s)
+            if HitBossTicket(s) || HitTicketCap(s) {
+                why := "the ticket loot showed"
+                break
+            }
+            if HitBossBar(s) {
+                barSeen := true
+                barGone := 0
+            } else if barSeen && !skip {
+                barGone += 1                    ; the boss bar was there and is gone (dead: you are back at spawn)
+                if barGone >= 3 {
+                    why := "the boss bar went away"
+                    break
+                }
+            }
             if skip {
+                barGone := 0
                 ReleaseAll()
                 Act("click", skip, "Skip", s)
                 Nap(500)
@@ -190,6 +204,6 @@ FightBoss() {
         }
     }
     ReleaseAll()
-    Log("boss: dead after " (A_TickCount - start) // 1000 " s")
+    Log("boss: dead after " (A_TickCount - start) // 1000 " s (" why ")")
     Nap(3000)                                   ; let the loot toasts finish
 }

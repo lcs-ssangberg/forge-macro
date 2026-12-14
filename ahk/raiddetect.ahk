@@ -29,6 +29,8 @@ HitDiffMythic(s) => s.Find("MYTHIC", DIFF_REGION)
 HitFightMythic(s) => s.Find("FIGHT MYTHIC", [0.62, 0.70, 0.78, 0.78])              ; "FIGHT · MYTHIC": only ever click this one
 HitSkip(s) => s.Find("Skip", [0.40, 0.86, 0.60, 0.97])                              ; the cutscene's Skip button (bottom centre)
 HitBossTicket(s) => s.Find("Raid Ticket", [0.0, 0.65, 0.25, 0.95])                 ; the loot toast that appears when the boss dies
+HitTicketCap(s) => s.Find("Raid Tickets reached", [0.0, 0.65, 0.25, 0.95])         ; "Max Raid Tickets reached (7/7)": the other toast
+HitBossBar(s) => s.Find("Incarnate", [0.30, 0.02, 0.70, 0.10])                     ; the boss's name over its health bar (gone once it is dead and you are back at spawn)
 
 ; the difficulty name now showing, as a hit ("" if unreadable): arrows sit DIFF_ARROW_DX (of the game width) either side of it
 DiffLabel(s) {
@@ -51,5 +53,5 @@ DETECTORS := [
     ["GoToIsland", HitGoToIsland], ["MapOpen", HitMapOpen], ["TeleportAsk", HitTeleportAsk],
     ["TeleportTarget", HitTeleportTarget], ["Yes", HitYes], ["BossLobby", HitBossLobby],
     ["DiffNormal", HitDiffNormal], ["DiffMythic", HitDiffMythic], ["FightMythic", HitFightMythic],
-    ["Skip", HitSkip], ["BossTicket", HitBossTicket],
+    ["Skip", HitSkip], ["BossTicket", HitBossTicket], ["TicketCap", HitTicketCap], ["BossBar", HitBossBar],
 ]

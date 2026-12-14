@@ -21,7 +21,7 @@
 
 ; ---- settings (tune after watching) ----
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
-KEY_STEP_MS := 450             ; spin: W, A, S, D one after the other = a small square around the middle
+KEY_STEP_MS := 100             ; spin: W, A, S, D one after the other, fast = turning on the spot (450 was far too slow: "a lot faster")
 SKILL_EVERY_MS := 5000         ; let go of the attack and press z and x this often
 SCAN_EVERY_MS := 1500          ; how often the fight looks for the win screen
 RAID_TIMEOUT_MS := 600000      ; a raid takes ~4.5 min: after 10 min something is wrong
