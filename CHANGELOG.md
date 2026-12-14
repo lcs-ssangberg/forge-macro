@@ -5,6 +5,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **main** is the shared version, tested in the game.
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
+## 2026-12-13 night (dev: the AHK launcher gets launcher.pyw's other features)
+
+- **Tools... window** in `ahk/main.ahk`: Test selling (also at Greedy Cey), Test what it sees, Teach the break sound, Set up phone messages, Export logs, Send logs, Open logs / problem screenshots folders, Update (and to the test version), Open config.json, and a desktop shortcut ("Forge Macro (AHK).lnk": the old one is left alone). One job runs at a time, as in launcher.pyw; the buttons are off while one runs. Update warns when the folder is a git checkout (it unpacks GitHub's zip over the files).
+- **Settings... window:** the same 12 settings as launcher.pyw's Settings tab. The AHK script never edits `config.json`: it asks `launcher.pyw --get-config PATH` / `--set-config PATH section.key=value ...`, which uses the existing writer (keeps the file's layout, checks it reads back as intended). `tests/test_launcher_cli.py` checks that on a scratch copy.
+- **Not ported:** Discord setup (it needs `notify.json`, which holds the private ntfy topic / webhook): use launcher.pyw for that. Untested on purpose while the macro was running: Update, Send logs, Set up phone, Test selling, the desktop shortcut.
+
 ## 2026-12-13 late (dev: farming stays in Python; AHK is the launcher)
 
 - **`ahk/main.ahk` is now a launcher window** for the Python macro (ore hunt is the default mode; also mine everything, moon rocks only, record ores): Start, Run / Pause, Stop, Roblox to front, Open logs, and the macro's output. It runs `forge_topdown.py --launcher` and sends `toggle` / `quit` like launcher.pyw. It binds no keys (the Python macro keeps F6 / F8). Quit is polite: `quit`, up to 20 s, then ended; killing the launcher makes the macro quit too (closed stdin). `launcher.pyw` lists Ore hunt first as well.

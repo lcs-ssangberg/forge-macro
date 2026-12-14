@@ -49,6 +49,12 @@ class ProcPipe {
         return this.hProc && DllCall("GetExitCodeProcess", "ptr", this.hProc, "uint*", &code) && code = 259
     }
 
+    ExitCode() {
+        code := 0
+        DllCall("GetExitCodeProcess", "ptr", this.hProc, "uint*", &code)
+        return code
+    }
+
     Send(text) {
         n := StrPut(text "`n", "UTF-8") - 1
         b := Buffer(n + 1)

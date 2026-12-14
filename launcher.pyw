@@ -114,14 +114,15 @@ def set_value(text, section, key, value):
     return text[:s] + f'{sep}"{key}": {val},' + text[s:]
 
 
-def load_config():
-    with open(CONFIG, "rb") as f:
+def load_config(path=None):
+    with open(path or CONFIG, "rb") as f:
         return json.loads(f.read().decode("utf-8-sig"))
 
 
-def save_config(changes):
+def save_config(changes, path=None):
     """changes: {(section, key): value}. Raises if the file wouldn't read back as intended."""
-    with open(CONFIG, "rb") as f:
+    path = path or CONFIG
+    with open(path, "rb") as f:
         raw = f.read().decode("utf-8-sig")  # (written back without a BOM)
     text, want = raw, json.loads(raw)
     for (section, key), value in changes.items():
@@ -131,10 +132,10 @@ def save_config(changes):
         raise ValueError("the settings didn't read back as intended - nothing was saved")
     if text == raw:
         return False
-    tmp = CONFIG + ".new"
+    tmp = path + ".new"
     with open(tmp, "wb") as f:
         f.write(text.encode("utf-8"))
-    os.replace(tmp, CONFIG)
+    os.replace(tmp, path)
     return True
 
 
@@ -694,7 +695,54 @@ class App:
         self.stop()
 
 
+def cli(argv):
+    """For the AHK launcher (it must not edit JSON itself). Prints one line:
+         launcher.pyw --get-config PATH                     -> {"section.key": value, ...} (defaults filled in)
+         launcher.pyw --set-config PATH section.key=value ... -> saved | unchanged | error: ...
+    Values by kind: bool true/false, int 1-240, key f1-f12, method walk/stash. Same checks as the Settings tab."""
+    try:
+        cmd, path, pairs = argv[0], argv[1], argv[2:]
+        cfg = load_config(path)
+        cur = {f"{sec}.{key}": cfg.get(sec, {}).get(key, default) for sec, key, default, _, _ in App.SETTINGS}
+        if cmd == "--get-config":
+            print(json.dumps(cur))
+            return 0
+        kinds = {f"{sec}.{key}": (sec, key, kind) for sec, key, _, kind, _ in App.SETTINGS}
+        new = dict(cur)
+        for pair in pairs:
+            name, _, raw = pair.partition("=")
+            if name not in kinds:
+                raise ValueError(f"unknown setting {name}")
+            kind = kinds[name][2]
+            if kind == "bool":
+                if raw.lower() not in ("true", "false"):
+                    raise ValueError(f"{name} must be true or false")
+                new[name] = raw.lower() == "true"
+            elif kind == "int":
+                if not raw.isdigit() or not 1 <= int(raw) <= 240:
+                    raise ValueError("the stats minutes must be a whole number from 1 to 240")
+                new[name] = int(raw)
+            elif kind == "key":
+                if raw.lower() not in KEYS:
+                    raise ValueError(f"{name} must be one of f1-f12")
+                new[name] = raw.lower()
+            else:  # method
+                if raw not in ("walk", "stash"):
+                    raise ValueError("the selling method must be walk or stash")
+                new[name] = raw
+        if new["hotkeys.toggle"] == new["hotkeys.quit"]:
+            raise ValueError("the run/pause key and the quit key must be different")
+        diff = {(kinds[n][0], kinds[n][1]): v for n, v in new.items() if v != cur[n]}
+        print("saved" if diff and save_config(diff, path) else "unchanged")
+        return 0
+    except Exception as ex:
+        print(f"error: {ex}")
+        return 1
+
+
 def main():
+    if len(sys.argv) > 2 and sys.argv[1] in ("--get-config", "--set-config"):
+        sys.exit(cli(sys.argv[1:]))
     try:
         ctypes.windll.shcore.SetProcessDpiAwareness(1)  # sharp text with Windows display scaling
     except Exception:

@@ -20,8 +20,40 @@ MODES := [
     ["Mine + record ores", "--all --record-ores", "Mines everything and saves close-ups of every yellow rock (for checking the ore colours)."],
 ]
 
-proc := ""                           ; the ProcPipe while the macro runs
-state := "stopped"                   ; stopped | paused | running | stopping
+; (name, what to run, what it does, brings Roblox forward) - as launcher.pyw's tools
+TOOLS := [
+    ["Test selling", "forge_topdown.py --test-sell", "One selling trip from where you stand, the way the settings say (gamepass or walking).", true],
+    ["Test selling at Greedy Cey", "forge_topdown.py --test-sell --walk", "One selling trip walking to Greedy Cey, even if you have the gamepass.", true],
+    ["Test what it sees", "forge_topdown.py --test", "Only watches (no keys or clicks) and saves topdown_debug.png every second. Stop when done.", true],
+    ["Teach the break sound", "forge_topdown.py --learn-break", "Records while you mine a rock until it breaks, to learn the sound of a rock breaking.", true],
+    ["Set up phone messages", "forge_topdown.py --setup-phone", "Makes a private ntfy topic and sends a test message. Follow what it prints.", false],
+]
+
+; (section.key, what it is, kind, default): the same list as launcher.pyw's Settings tab. The values are read and
+; written by launcher.pyw (--get-config / --set-config): this script never edits config.json itself.
+SETTINGS := [
+    ["topdown_sell.method", "How to sell", "method", "walk"],
+    ["topdown_sell.stash_fallback_walk", "If selling through the stash fails, walk to Greedy Cey instead", "bool", "true"],
+    ["topdown.hunt_aidaite", "Ore hunt: finish rocks with Aidaite", "bool", "true"],
+    ["topdown.hunt_fireatackkite", "Ore hunt: finish rocks with Fireatackkite", "bool", "true"],
+    ["topdown.hunt_ghost", "Ore hunt: finish rocks with Ewalkerite (zooms in on white ores to check)", "bool", "true"],
+    ["topdown.hunt_other", "Ore hunt: finish rocks with any other violet/pink ore (Invertite...)", "bool", "true"],
+    ["topdown.notify_kept", "Phone message when the ore hunt keeps a rock (needs phone messages set up)", "bool", "true"],
+    ["topdown.use_map", "Use the rock-spot map (ignore things that aren't where rocks grow)", "bool", "true"],
+    ["topdown.sprint", "Sprint (hold Shift) on long walks", "bool", "false"],
+    ["topdown.stats_every_min", "Print the stats every ... minutes (1-240)", "int", "10"],
+    ["hotkeys.toggle", "Run / pause key", "key", "f6"],
+    ["hotkeys.quit", "Quit key", "key", "f8"],
+]
+
+proc := ""                           ; the ProcPipe while the macro (or a tool) runs
+job := ""                            ; macro | tool | logs | update
+jobLabel := ""
+zipPath := ""
+jobButtons := []                     ; the buttons (in the Tools window) that start a job: off while one runs
+toolsGui := ""
+settingsGui := ""
+state := "stopped"                   ; stopped | paused | running | stopping | tool
 stopDeadline := 0
 closing := false
 
@@ -39,6 +71,8 @@ bPause := g.AddButton("x+8 w170", "Run / Pause  (" keyToggle ")")
 bStop := g.AddButton("x+8 w110", "Stop  (" keyQuit ")")
 bRoblox := g.AddButton("x+8 w130", "Roblox to front")
 bLogs := g.AddButton("x+8 w110", "Open logs")
+bTools := g.AddButton("xm w110", "Tools...")
+bSettings := g.AddButton("x+8 w110", "Settings...")
 status := g.AddText("xm w640 h40", "")
 g.SetFont("s9", "Consolas")
 out := g.AddEdit("xm w640 r18 ReadOnly -Wrap +VScroll")
@@ -46,7 +80,9 @@ bStart.OnEvent("Click", (*) => Start())
 bPause.OnEvent("Click", (*) => Toggle())
 bStop.OnEvent("Click", (*) => Stop())
 bRoblox.OnEvent("Click", (*) => RobloxToFront())
-bLogs.OnEvent("Click", (*) => Run('"' EnvGet("LOCALAPPDATA") '\ForgeMacro"'))
+bLogs.OnEvent("Click", (*) => Run('"' EnvGet("LOCALAPPDATA") '\ForgeMacro\logs"'))
+bTools.OnEvent("Click", (*) => ShowTools())
+bSettings.OnEvent("Click", (*) => ShowSettings())
 g.OnEvent("Close", OnClose)
 OnExit(Quit)
 SetState("stopped")
@@ -69,25 +105,32 @@ HotkeyName(which, default) {  ; the key names in config.json (hotkeys section), 
 }
 
 Start() {
-    global proc
+    mode := MODES[modeBox.Value]
+    Launch("macro", "forge_topdown.py " mode[2], true, "paused", mode[1])  ; it starts paused: Run / Pause (or the key in Roblox) sets it going
+}
+
+Launch(what, args, controllable, newState, label) {  ; one job at a time, on the single `proc`
+    global proc, job, jobLabel, zipPath
     if proc
         return
-    mode := MODES[modeBox.Value]
     EnvSet("PYTHONIOENCODING", "utf-8")
     EnvSet("PYTHONUNBUFFERED", "1")
-    cmd := Format('"{1}" -u forge_topdown.py {2} --launcher', PYTHON, mode[2])
-    Say("[launcher] " mode[1] "  (" FormatTime(, "HH:mm:ss") ")")
+    cmd := Format('"{1}" -u {2}{3}', PYTHON, args, controllable ? " --launcher" : "")
+    Say("[launcher] " label "  (" FormatTime(, "HH:mm:ss") ")")
     try
         proc := ProcPipe(cmd, ROOT)
     catch as e {
         Say("[launcher] couldn't start it: " e.Message)
         return
     }
-    SetState("paused")  ; it starts paused: Run / Pause (or the key in Roblox) sets it going
+    job := what
+    jobLabel := label
+    zipPath := ""
+    SetState(newState)
 }
 
 Toggle() {
-    if proc && (state = "paused" || state = "running") {
+    if proc && job = "macro" && (state = "paused" || state = "running") {
         proc.Send("toggle")
         if state = "paused"
             SetTimer(RobloxToFront, -150)
@@ -97,6 +140,8 @@ Toggle() {
 Stop() {
     global stopDeadline
     if proc && state != "stopping" {
+        if job = "logs" || job = "update"  ; (not listening for "quit")
+            return proc.Terminate()
         proc.Send("quit")
         stopDeadline := A_TickCount + GRACE_MS
         SetState("stopping")
@@ -104,18 +149,22 @@ Stop() {
 }
 
 Tick() {  ; read what the macro prints (always: a full pipe would freeze it mid-walk) and follow its state
-    global proc
+    global proc, job, zipPath
     if !proc
         return
     proc.Poll()
     for line in proc.Lines() {
         Say(line)
-        if InStr(line, "[macro] RUNNING")
-            SetState("running")
-        else if InStr(line, "[macro] PAUSED")
-            SetState("paused")
-        else if InStr(line, "[macro] quitting")
-            SetState("stopping")
+        if job = "macro" {
+            if InStr(line, "[macro] RUNNING")
+                SetState("running")
+            else if InStr(line, "[macro] PAUSED")
+                SetState("paused")
+            else if InStr(line, "[macro] quitting")
+                SetState("stopping")
+        }
+        if job = "logs" && RegExMatch(Trim(line), "i)\.zip$")
+            zipPath := Trim(line)
     }
     if state = "stopping" && A_TickCount > stopDeadline && proc.Alive() {
         Say("[launcher] it didn't stop in " GRACE_MS // 1000 " s - ending it")
@@ -123,12 +172,22 @@ Tick() {  ; read what the macro prints (always: a full pipe would freeze it mid-
     }
     if !proc.Alive() {
         proc.Poll()
-        for line in proc.Lines()
+        for line in proc.Lines() {
             Say(line)
-        Say("[launcher] finished")
+            if job = "logs" && RegExMatch(Trim(line), "i)\.zip$")
+                zipPath := Trim(line)
+        }
+        code := proc.ExitCode()
+        Say("[launcher] finished" (code = 0 ? "" : " (exit code " code ")"))
         proc.CloseHandles()
         proc := ""
+        finished := job
+        job := ""
         SetState("stopped")
+        if finished = "logs" && zipPath && FileExist(zipPath)
+            Run('explorer /select,"' zipPath '"')
+        else if finished = "update" && code = 0
+            MsgBox("Updated. Close this window and open it again to use the new version of the launcher too.", "Forge macro")
         if closing
             ExitApp
     }
@@ -141,13 +200,16 @@ SetState(s) {
         "stopped", "Not running. Pick a mode and press Start. It starts paused: then press Run / Pause (or " keyToggle " in Roblox). Roblox must stay in front while it runs.",
         "paused", "Paused. Press Run / Pause (or " keyToggle " in Roblox) to go. Roblox is brought to the front for you.",
         "running", "Running. Keep Roblox in front. " keyToggle " pauses, " keyQuit " quits.",
-        "stopping", "Stopping... letting go of the keys and saving the stats.")
+        "stopping", "Stopping... letting go of the keys and saving the stats.",
+        "tool", jobLabel ". Stop ends it.")
     status.Text := titles[s]
     busy := s != "stopped"
     bStart.Enabled := !busy
     modeBox.Enabled := !busy
-    bPause.Enabled := s = "paused" || s = "running"
+    bPause.Enabled := job = "macro" && (s = "paused" || s = "running")
     bStop.Enabled := busy && s != "stopping"
+    for b in jobButtons
+        b.Enabled := !busy
 }
 
 Say(text) {  ; append a line to the output box, keeping it from growing without end
@@ -179,6 +241,8 @@ Quit(*) {  ; however this script ends: ask the macro to stop, wait, and only the
     global proc
     if !proc
         return
+    if proc.Alive() && (job = "logs" || job = "update")
+        proc.Terminate()  ; (these don't listen for "quit")
     if proc.Alive() {
         proc.Send("quit")
         end := A_TickCount + GRACE_MS
@@ -191,4 +255,167 @@ Quit(*) {  ; however this script ends: ask the macro to stop, wait, and only the
     }
     proc.CloseHandles()
     proc := ""
+}
+
+; ----------------------------------------------------------------------------- Tools window
+ShowTools() {
+    global toolsGui, jobButtons
+    if toolsGui {
+        toolsGui.Show()
+        return
+    }
+    toolsGui := Gui(, "Forge macro - tools")
+    toolsGui.SetFont("s10")
+    jobButtons := []
+    for t in TOOLS {
+        b := toolsGui.AddButton("xm w230", t[1])
+        b.OnEvent("Click", RunTool.Bind(t))
+        jobButtons.Push(b)
+        toolsGui.AddText("x+12 w520", t[3])
+    }
+    toolsGui.AddText("xm w770 h8 0x10")  ; a line
+    AddRow(toolsGui, "Export logs", ExportLogs, "Puts the newest logs and problem screenshots in one zip on your Desktop, to send to whoever is helping you.", true)
+    AddRow(toolsGui, "Send logs", SendLogs, "The same zip, sent straight to the macro maker's Discord channel (asks for your name and what went wrong first).", true)
+    AddRow(toolsGui, "Open logs folder", (*) => OpenFolder("logs"), "Every run's text log.", false)
+    AddRow(toolsGui, "Open problem screenshots", (*) => OpenFolder("problems"), "Screenshots from around each problem the macro had.", false)
+    AddRow(toolsGui, "Update", (*) => Update("main"), "Downloads the newest version (main). Your settings and files are kept.", true)
+    AddRow(toolsGui, "Update to the test version", (*) => Update("dev"), "The newest changes that are still being tested (dev).", true)
+    AddRow(toolsGui, "Open config.json", (*) => Run('notepad.exe "' ROOT '\config.json"'), "Every setting, in Notepad (the common ones are in Settings...). Changes are used the next time you Start.", false)
+    AddRow(toolsGui, "Make a desktop shortcut", MakeShortcut, 'A "Forge Macro (AHK)" icon on your Desktop that opens this window.', false)
+    toolsGui.AddText("xm w770", "Discord messages are still set up in launcher.pyw (Tools tab): that needs notify.json, which this window never opens.")
+    toolsGui.OnEvent("Close", (*) => toolsGui.Hide())
+    SetState(state)  ; (the job buttons follow what is running)
+    toolsGui.Show()
+}
+
+AddRow(win, name, fn, desc, isJob) {
+    global jobButtons
+    b := win.AddButton("xm w230", name)
+    b.OnEvent("Click", fn)
+    if isJob
+        jobButtons.Push(b)
+    win.AddText("x+12 w520", desc)
+}
+
+RunTool(t, *) {
+    Launch("tool", t[2], true, "tool", t[1])
+    if proc && t[4]  ; these wait for Roblox to be in front
+        SetTimer(RobloxToFront, -600)
+}
+
+ExportLogs(*) {
+    Launch("logs", "collect_logs.py", false, "tool", "Export logs")
+}
+
+SendLogs(*) {
+    r := InputBox("Sends the newest logs and problem screenshots to the macro maker's Discord.`nYour name (Discord) and what went wrong:", "Send logs", "w520 h160")
+    if r.Result != "OK"
+        return
+    Launch("logs", 'collect_logs.py --send "' StrReplace(Trim(r.Value), '"', "'") '"', false, "tool", "Send logs")
+}
+
+Update(branch) {
+    which := branch = "dev" ? "test (dev) version" : "version"
+    warn := DirExist(ROOT "\.git") ? "`n`nThis folder is a git checkout: Update downloads the branch from GitHub as a zip and writes its files over this folder, so changes to tracked files here are overwritten." : ""
+    if MsgBox("Download the newest " which " now? Your settings are kept." warn, "Forge macro", "YesNo Icon? Default2") != "Yes"
+        return
+    Launch("update", "update.py" (branch = "dev" ? " dev" : ""), false, "tool", "Update" (branch = "dev" ? " to the test version" : ""))
+}
+
+OpenFolder(name) {
+    dir := EnvGet("LOCALAPPDATA") "\ForgeMacro\" name
+    DirCreate(dir)
+    Run('"' dir '"')
+}
+
+MakeShortcut(*) {
+    link := A_Desktop "\Forge Macro (AHK).lnk"
+    try {
+        FileCreateShortcut(A_AhkPath, link, ROOT, '"' A_ScriptFullPath '"', "Forge macro launcher")
+        Say("[launcher] desktop shortcut made: " link)
+    } catch as e
+        Say("[launcher] couldn't make the shortcut: " e.Message)
+}
+
+; ----------------------------------------------------------------------------- Settings window
+; launcher.pyw reads and writes config.json (--get-config / --set-config): it keeps the file's layout and
+; checks the result reads back as intended. This window only shows the values and passes the changes on.
+RunPy(args) {  ; run launcher.pyw with args, wait for it (a few seconds at most), return what it printed
+    p := ProcPipe(Format('"{1}" -u launcher.pyw {2}', PYTHON, args), ROOT)
+    end := A_TickCount + 15000
+    text := ""
+    while A_TickCount < end {
+        p.Poll()
+        for l in p.Lines()
+            text .= l "`n"
+        if !p.Alive()
+            break
+        Sleep 30
+    }
+    p.Poll()
+    for l in p.Lines()
+        text .= l "`n"
+    p.Terminate()
+    p.CloseHandles()
+    return Trim(text, "`r`n ")
+}
+
+ShowSettings() {
+    global settingsGui
+    if settingsGui {
+        settingsGui.Destroy()
+        settingsGui := ""
+    }
+    cur := RunPy('--get-config "' ROOT '\config.json"')
+    if !InStr(cur, "{") {
+        MsgBox("config.json can't be read:`n" cur, "Forge macro")
+        return
+    }
+    settingsGui := Gui(, "Forge macro - settings")
+    settingsGui.SetFont("s10")
+    controls := Map()
+    keys := ["f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12"]
+    for st in SETTINGS {
+        name := st[1], kind := st[3]
+        v := RegExMatch(cur, '"' StrReplace(name, ".", "\.") '":\s*("[^"]*"|true|false|\d+)', &m) ? Trim(m[1], '"') : st[4]
+        if kind = "bool" {
+            c := settingsGui.AddCheckbox("xm", st[2])
+            c.Value := v = "true"
+        } else if kind = "method" {
+            settingsGui.AddText("xm w470", st[2])
+            c := settingsGui.AddDropDownList("x+8 w250", ["walk", "stash"])
+            c.Text := v
+            settingsGui.AddText("x+8", "(walk = Greedy Cey; stash = gamepass, T menu)")
+        } else if kind = "int" {
+            settingsGui.AddText("xm w470", st[2])
+            c := settingsGui.AddEdit("x+8 w60 Number", v)
+        } else {
+            settingsGui.AddText("xm w470", st[2])
+            c := settingsGui.AddDropDownList("x+8 w80", keys)
+            c.Text := StrLower(v)
+        }
+        controls[name] := [c, kind]
+    }
+    note := settingsGui.AddText("xm w760 h40", "Changes are used the next time you press Start. Everything else is in config.json.")
+    sv := settingsGui.AddButton("xm w100", "Save")
+    sv.OnEvent("Click", (*) => SaveSettings(controls, note))
+    settingsGui.AddButton("x+8 w120", "Undo changes").OnEvent("Click", (*) => ShowSettings())
+    settingsGui.OnEvent("Close", (*) => settingsGui.Hide())
+    settingsGui.Show()
+}
+
+SaveSettings(controls, note) {
+    pairs := ""
+    for name, cc in controls {
+        c := cc[1], kind := cc[2]
+        val := kind = "bool" ? (c.Value ? "true" : "false") : kind = "int" ? c.Value : c.Text
+        pairs .= ' "' name "=" val '"'
+    }
+    res := RunPy('--set-config "' ROOT '\config.json"' pairs)
+    if res = "saved"
+        note.Text := job = "macro" ? "Saved. The macro that's running now keeps the old settings until you Start it again." : "Saved."
+    else if res = "unchanged"
+        note.Text := "Nothing to change."
+    else
+        note.Text := "Couldn't save: " res
 }

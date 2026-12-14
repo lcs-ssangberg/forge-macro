@@ -18,7 +18,7 @@ GitHub (private): `main` = working version, `dev` = being worked on.
 ## Commands
 - Run: `python forge_topdown.py` (modes: `--moon-only`, `--ore-hunt`, `--record-ores`, `--test`, `--test-sell`)
 - Run the AHK launcher: `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\main.ahk` (F6 / F8 are the Python macro's own keys; the launcher binds none)
-- Tests (no game needed): `python tests/test_detect.py`, `python tests/test_walk.py` and `python tests/test_helper.py`
+- Tests (no game needed): `python tests/test_detect.py`, `python tests/test_walk.py`, `python tests/test_helper.py` and `python tests/test_launcher_cli.py`
 - Launcher window: `pythonw launcher.pyw`
 
 ## Rules
@@ -32,4 +32,4 @@ GitHub (private): `main` = working version, `dev` = being worked on.
 - Screen coordinates were tuned on 2880x1800; pixel values in config.json assume that unless scaled.
 - Debug images (topdown_frame.png, topdown_debug.png) are large and gitignored; don't open them unless asked.
 - Logs and problem screenshots live in %LOCALAPPDATA%\ForgeMacro, not in this folder.
-- launcher.pyw and ahk/main.ahk both drive the Python macro over stdin ("toggle" / "quit"); the AHK one is meant to replace launcher.pyw, then later a Rust UI.
+- launcher.pyw and ahk/main.ahk both drive the Python macro over stdin ("toggle" / "quit"); the AHK one has most of its features (Discord setup is still only in launcher.pyw) and is meant to replace it, then later a Rust UI. Settings are read and written only through `launcher.pyw --get-config / --set-config`.
