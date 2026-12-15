@@ -6,9 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
-## 2026-12-15 - Raids: the x skill only on wave 10
-- User decision: the skill (up to ~500k damage, but it dashes the character off the boss) is used on wave 10 only; it was waves 8-10 (~5 casts a raid, one every ~20 s for an 18 s cooldown). `SKILL_FROM_WAVE` is 10 now; the new `BOSS_WAVE_FROM` = 8 keeps the HP watch and the hold variants where they were. The boss fight (boss.ahk) is unchanged.
-- First full cycle at 1080 (boss, then raids): boss dead in 25 s, raid 1 won in 216 s, raid 2 in 188 s, no errors; menus, squad arrow, FIND MATCH, wave counter, HP bar, arena drift and the result screens all read at 1080.
+## 2026-12-15 - Raids: x skill once in waves 8 and 9, on cooldown in wave 10
+- Game facts from the user: the skill-damage buff grows 4% a second to a cap of 140% (35 s) and resets on every cast; x dashes the character off the boss; wave 10 bosses have far more health and hit back. So: one cast in each of waves 8 and 9 (the wave lengths space them 28-43 s apart, about the buff cap) and a cast on every cooldown in wave 10. Before: every cooldown (~every 20 s) in waves 8-10, ~5 casts a raid. `SKILL_FROM_WAVE` 8, `SKILL_SPAM_WAVE` 10, `castWave` per raid; `BOSS_WAVE_FROM` 8 keeps the HP watch and the hold variants apart from the skill setting. (A 36 s gap rule was considered and dropped: wave 9 lasted only 18-19 s in two raids today.)
+- First full cycle at 1080 (old skill rule, ~5 casts a raid): boss dead in 25 s; raids won in 216, 188, 242 and 189 s (4 of 4, 14:47 from the start of raid 1 to the end of raid 4); the sale said "sold" in 19 s; no errors. Menus, squad arrow, FIND MATCH, wave counter, HP bar, arena drift and the result screens all read at 1080. Raid time budget: the user's damage buff lasts 15 minutes. Next: measure the same four raids with the new skill rule.
 
 ## 2026-12-15 - Raids at a real 1920x1080: the boss step works (door in 5.2 s, boss dead in 32 s)
 - Tested with the PC's display switched to 1920x1080@120 and Roblox in fullscreen (F11), not a resized window (a window lays the UI out differently). Switch with `ChangeDisplaySettingsEx` (temporary; a reboot restores 2880x1800).

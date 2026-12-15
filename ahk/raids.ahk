@@ -24,7 +24,8 @@ RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill
 KEY_MS := Map("w", 50, "a", 50, "s", 50, "d", 50)   ; how long each spin key is held ("spin faster": was 100; the A-long / D-short bias made the character drift LEFT: the drift corrections all went D, so equal now)
 SKILL_KEYS := ["x"]             ; the skills pressed. x only: the user wants z off in the raids (2026-12-14)
 BOSS_WAVE_FROM := 8             ; waves 8, 9, 10 have the bosses (the HP watch and the hold variants start here)
-SKILL_FROM_WAVE := 10           ; the x skill is used from this wave on: wave 10 only (user, 2026-12-15; it was 8)
+SKILL_FROM_WAVE := 8            ; the x skill is used from this wave on...
+SKILL_SPAM_WAVE := 10           ; ... once in each of waves 8 and 9, and on every cooldown in wave 10 (user, 2026-12-15: the skill-damage buff grows 4% a second to a cap of 140% and resets on every cast, wave 10 bosses have far more health and hit back; the dash also moves you off the boss)
 SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
 SKILL_ANIM_MS := 1000          ; ... and stay off the attack this long after it (the skill's own animation)
 SKILL_RETRY_MS := 3000         ; no cooldown showing after a press = it didn't fire: try again this soon
@@ -827,6 +828,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     result := ""
     nextScan := start + SCAN_EVERY_MS
     nextSkill := start + SKILL_EVERY_MS
+    castWave := 0                                       ; the wave of the last skill cast (waves 8 and 9 get one cast each)
     keys := ["w", "a", "s", "d"]
     ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0, lastW := 0, capQueue := []
     fixQueue := [], fixKey := "", fixUntil := 0
@@ -929,10 +931,12 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 KeyDown(cur)
         }
         AttackDown()
-        canSkill := wave >= SKILL_FROM_WAVE && (bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
+        canSkill := wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || castWave != wave) && (bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill {   ; (the cooldown runs from the last press)
             fired := UseSkill("raid " n ", wave " wave)
             nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
+            if fired
+                castWave := wave
         }
         if now >= nextScan {
             s := Scan.Screen([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar
