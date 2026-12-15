@@ -25,15 +25,21 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   run has been watched.
 - Untested through the AHK launcher: Update, Send logs, Set up phone, Test selling, the desktop shortcut. Update is
   unsafe on this checkout: it overwrites tracked files with GitHub's version of the branch (use git here).
-- **Raids (2026-12-14), written but never run in the game:** `ahk/raids.ahk` (+ `boss.ahk`, `raidlib.ahk`, `raiddetect.ahk`, `OCR.ahk`)
-  does boss -> 4 raids -> Go To Island, reading the screen with Windows OCR and finding buttons by their text. It starts as a
-  dry run (sends nothing); `--check`, `--move`, `--live` step it up. Needs the first watched runs (see the last bullet of the
-  CHANGELOG's "raids, preparation" entry for the guesses: camera turn sign, boss "spin", E-prompt tolerance, z/x timing). Not
-  built: selling inside the loop (a full stash stops it; it needs a Python stash-only flag, ask before touching forge_topdown.py),
-  death / out-of-tickets / Disconnected handling (the user will capture out-of-tickets). `tests/test_raid_detect.ahk` runs 21
-  detectors over `research/raids/` (untracked, 134 MB, never commit); `ahk/capture.ahk` (F7/F9...) takes those screenshots.
-- Next candidate piece: an AHK watchdog that alerts when the macro dies, shows Disconnected, or makes no progress for a
-  long time. Nothing else is planned; ask before porting anything. Consult the advisor before each new piece.
+- **Raids (2026-12-14), running live:** `ahk/raids.ahk` (+ `boss.ahk`, `raidlib.ahk`, `raiddetect.ahk`, `OCR.ahk`) does boss -> 4 raids -> Go To Island,
+  reading the screen with Windows OCR. Run: `ahk\watchdog.ahk --live --cycles 0 --max-hours 5` (restarts the macro if it dies); one boss kill:
+  `ahk\raids.ahk --live --boss-only --cycles 1 --force-boss --autostart`; `--rejoin` tests leave-and-rejoin alone. Roblox must be in front for any live run.
+  Watched working: F3 menu -> Tower of Hell -> 4 raids chained with Retry, "No Ticket" detection, selling, drift correction, the boss kill (33-70 s),
+  leave-and-rejoin (29 s: Esc, L, Enter, then `roblox://placeId=76558904092080`). Rejoin happens before the first boss run, after 2 errors in a
+  row, and if Reconnect fails; a load over 1 min rejoins again. Boss fight: z once after the first forward walk; after the Skip walk 6 s, then stand
+  still and attack while the boss bar falls (boss_bars.py), x only while hitting, spin only when no damage for 3.5 s.
+  NOT yet watched live: that latest boss change end to end, the facing experiment (every 3rd raid), Reconnect on a real Disconnected, phone alerts
+  arriving, a full unattended cycle chain. Known problems: the walk to the boss door failed repeatedly during a world event (comet star) and after
+  the camera was left top-down (the raid half ends on the island, which resets it); a macro that "Disconnected" stopped it once (now clicks Reconnect).
+  Logs: `%LOCALAPPDATA%\ForgeMacro\raids.log`, `watchdog.log`. Offline detector test: `tests/test_raid_detect.ahk` over `research/raids/` (untracked, 134 MB+,
+  never commit). Details of every change: CHANGELOG.md (top entries).
+- Run only one raids.ahk at a time (`#SingleInstance Force` kills the other). Stop only the processes you started; killing the macro leaves keys/mouse held
+  (run a release script). Validate AHK from PowerShell with `Start-Process ... /ErrorStdOut /validate ahk\raids.ahk -Wait -PassThru` (check ExitCode 0).
+- The ponytail plugin's prompt hook needed Node.js: installed 2026-12-14 (winget OpenJS.NodeJS.LTS); restart Claude Code to pick up the PATH.
 
 ## Commands
 - Run: `python forge_topdown.py` (modes: `--moon-only`, `--ore-hunt`, `--record-ores`, `--test`, `--test-sell`)
