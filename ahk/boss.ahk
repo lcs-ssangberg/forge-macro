@@ -292,5 +292,5 @@ FightBoss(resume := false) {   ; resume: the fight is already on (a boss-only ru
     }
     ReleaseAll()
     Log("boss: dead after " (A_TickCount - start) // 1000 " s (" why ")")
-    Nap(3000)                                   ; let the loot toasts finish
+    Nap(15000)                                  ; the loot toasts, and the teleport back to the island: FIND MATCH 3 s after the kill failed twice (2026-12-15 01:24 and 01:49: "Traveling...", then the menu again, no raid)
 }

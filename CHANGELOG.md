@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: wait 15 s after the boss dies before the first raid
+- Overnight, twice (01:24, 01:49): the F3 menu opened 3 s after the boss kill, FIND MATCH was clicked, the game showed "Traveling..."
+  and came back to the menu with no raid; the 90 s wait timed out and the recovery cost ~4 min and another boss kill. After a boss kill
+  `FightBoss` now waits 15 s (was 3 s), as in the manual boss-then-raids run that worked (raid started ~20 s after the kill).
+
 ## 2026-12-15 - Raids: FIND MATCH again when the raid hasn't started after 40 s
 - Overnight run, 01:24: after the boss kill FIND MATCH was clicked, the screen showed "Traveling..." and the game came back to the
   menu without a raid; `WaitRaidStart` waited 90 s, timed out, and the recovery went to the boss door. It now clicks FIND MATCH once
