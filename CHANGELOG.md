@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: hold only in waves 8-9 (HOLD_MAX_WAVE)
+- Overnight A/B after 16 spin and 12 hold raids (all won): both ~215 s. Hold was faster in wave 9 (27.5 s against 35.6 s) and slower in
+  wave 10 (55.2 s against 44.9 s; two bosses, so standing still while one bar falls leaves the other boss unhit). The hold rule now
+  applies up to `HOLD_MAX_WAVE` = 9; wave 10 always spins.
+- x's dash measured on the recorded Potato frames: ~70 px (one clean reading), well under the 90 px drift tolerance, so no counter-key.
+
 ## 2026-12-15 - Raids: the teleport YES retries higher when the question stays up
 - 02:13-02:14 (comet star event up): the map teleport question stayed on screen after the YES click, 3 times. OCR put YES at y=1010,
   the button's centre is ~972 (earlier clicks at 973-996 worked, so the text position drifts down). `GoToBossDoor` now clicks YES,
