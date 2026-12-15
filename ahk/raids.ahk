@@ -30,6 +30,7 @@ SKILL_SPAM_WAVE := 10           ; ... once in each of waves 8 and 9, and on ever
 SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
 SKILL_ANIM_MS := 1000          ; ... and stay off the attack this long after it (the skill's own animation)
 SKILL_RETRY_MS := 3000         ; no cooldown showing after a press = it didn't fire: try again this soon
+SKILL_LEAD_MS := 400             ; the skill is started this long before its cooldown ends: UseSkill stops attacking for SKILL_PRE_MS first, so the press lands ~0.2 s after the cooldown ends (a press before it does not fire and costs a retry)
 SKILL_EVERY_MS := 18000        ; x has an 18 s cooldown. In the raids it is only pressed while a boss health bar is up (waves 8-10)
 SCAN_EVERY_MS := 1500          ; how often the fight looks for the win screen
 RAID_TIMEOUT_MS := 600000      ; a raid takes ~4.5 min: after 10 min something is wrong
@@ -174,6 +175,7 @@ if autoStart                    ; (started by ahk\watchdog.ahk: no F6 needed)
     paused := false
 F6::Toggle()
 F8::Quit()
+OnMessage(0x5555, (*) => (Quit(), 0))   ; the launcher (ahk\main.ahk) stops a run by posting this message: the same as F8, and unlike a Send it reaches this script
 OnExit((*) => ReleaseAll())   ; whatever ends this script (a second copy replacing it included) lets go of the mouse and the keys
 
 try {
@@ -933,9 +935,10 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
         }
         AttackDown()
         canSkill := wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || bbSum > SKILL_MIN_BOSS_HP))) && (bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
-        if canSkill && now >= nextSkill {   ; (the cooldown runs from the last press)
+        if canSkill && now >= nextSkill - SKILL_LEAD_MS {   ; (the cooldown runs from the last press)
+            castAt := A_TickCount
             fired := UseSkill("raid " n ", wave " wave)
-            nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
+            nextSkill := castAt + (fired ? SKILL_PRE_MS + SKILL_EVERY_MS : SKILL_RETRY_MS)   ; (the press came SKILL_PRE_MS after castAt, not after the animation: the old count ran ~1.7 s late)
             if fired
                 castWave := wave
         }
