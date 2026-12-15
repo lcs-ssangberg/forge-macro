@@ -23,6 +23,8 @@
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
 KEY_MS := Map("w", 50, "a", 50, "s", 50, "d", 50)   ; how long each spin key is held ("spin faster": was 100; the A-long / D-short bias made the character drift LEFT: the drift corrections all went D, so equal now)
 SKILL_KEYS := ["x"]             ; the skills pressed (z is off for now: add "z" to turn it on)
+RAID_SKILL_KEYS := ["x", "z"]   ; the raids' boss waves press these together every SKILL_EVERY_MS (the boss fight keeps SKILL_KEYS). z (Earthbreaker, an overhead slash) was switched off in 7ec9f4c with no reason noted: compare the "falling %/s" lines with and without it (set ["x"] to turn it off)
+RAID_SKILL_ANIM_MS := 1800     ; ... and stand still this long for both animations
 SKILL_FROM_WAVE := 8            ; the skill is used from this wave on (waves 8, 9, 10 have the bosses)
 SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
 SKILL_ANIM_MS := 1000          ; ... and stay off the attack this long after it (the skill's own animation)
@@ -854,7 +856,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
         AttackDown()
         canSkill := bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= SKILL_FROM_WAVE)   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill {   ; (the cooldown runs from the last press)
-            fired := UseSkill("raid " n ", wave " wave)
+            fired := UseSkill("raid " n ", wave " wave, RAID_SKILL_KEYS, RAID_SKILL_ANIM_MS)
             nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
         }
         if now >= nextScan {
