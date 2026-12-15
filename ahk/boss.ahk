@@ -183,21 +183,23 @@ SetMythic() {
     throw Error("couldn't set the difficulty to MYTHIC")
 }
 
-FightBoss() {
-    Log("boss: fighting")
+FightBoss(resume := false) {   ; resume: the fight is already on (a boss-only run started in the arena, or the last run ended early): no weapon swap, camera turn or forward walk, phase 2 rules from the start
+    Log("boss: " (resume ? "resuming the fight" : "fighting"))
     if gMode != "live"
         NotLive("turn the camera " BOSS_TURN_DEG " degrees left, hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
-    EquipWeapon()                               ; (just spawned into the arena: the weapon isn't out)
-    RightDrag(-TURN_SIGN * BOSS_TURN_DEG * PX_PER_DEG)   ; left
-    Nap(300)
+    if !resume {
+        EquipWeapon()                           ; (just spawned into the arena: the weapon isn't out)
+        RightDrag(-TURN_SIGN * BOSS_TURN_DEG * PX_PER_DEG)   ; left
+        Nap(300)
+    }
     start := A_TickCount
     nextScan := start + 1000
     nextSkill := start + SKILL_EVERY_MS
     keys := ["w", "a", "s", "d"]
     ki := 0, cur := "", keyUntil := 0
-    fwdUntil := start + BOSS_FORWARD_MS         ; (set again after each Skip)
+    fwdUntil := resume ? start : start + BOSS_FORWARD_MS   ; (set again after each Skip)
     barSeen := false, barGone := 0, why := ""
-    phase2 := false, lastFall := 0, prevSum := -1, wasHitting := false   ; phase 2 = after the first Skip
+    phase2 := resume, lastFall := 0, prevSum := -1, wasHitting := false   ; phase 2 = after the first Skip
     zDone := false, zTries := 0, spin := false, peak := -1, goodDmg := false
     Loop {
         Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
@@ -268,7 +270,7 @@ FightBoss() {
                 barGone := 0
             } else if barSeen && !skip {
                 barGone += 1                    ; the boss bar was there and is gone (dead: you are back at spawn)
-                if barGone >= 3 {
+                if barGone >= 8 {                ; (8 scans: a cutscene between two Skips hides the bar for a few seconds, 3 called a live boss dead on 2026-12-15)
                     why := "the boss bar went away"
                     break
                 }

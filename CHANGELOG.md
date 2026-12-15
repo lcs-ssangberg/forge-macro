@@ -6,6 +6,15 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: boss "dead" check waits 8 scans; a boss-only run resumes a fight already on
+- On Potato graphics a boss run was called dead after 17 s: the cutscene between two Skips hid the bar for 3 scans. `barGone`
+  now needs 8 (the ticket loot still ends the fight at once). The character stood idle in the live fight until a second run.
+- `FightBoss(resume)`: with `--boss-only`, a boss bar already up at the start (stage "fight") carries on with that fight: no weapon
+  swap, camera turn or forward walk, phase 2 rules. Watched live: dead after 21 s, ticket loot showed.
+- Display note: StarDesk's virtual display became the only screen (2556x1179) and the macro could not find the F3 menu or the
+  FIND MATCH button. At 2880x1800 it works. Game settings: Roblox Graphics Quality 10; the game's own Graphics Preset tested
+  on Potato (Effects Off, other players hidden, render distance 200). Baseline: Medium preset, Effects Reduced, Bloom on.
+
 ## 2026-12-14 - Raids: `--record` (data for hitting the boss; changes no behaviour)
 - Bosses are different colours and the arena is full of red hazards and explosions, so a colour locator is out. Spinning on the
   spot (50 ms a key) only hits when the boss walks up to the character; the Golem in wave 8 stands ~700 px away, and the old

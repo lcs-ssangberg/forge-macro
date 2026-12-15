@@ -212,6 +212,10 @@ Main() {
         Log("cycle " cycle ": starting at " stage)
         if stage = "menu" && DO_BOSS
             BossHalf()
+        else if stage = "fight" && DO_BOSS && !DO_RAIDS {   ; a boss-only run that finds a boss bar already up: carry on with that fight
+            Log("boss: a fight is on already")
+            FightBoss(true)
+        }
         if DO_RAIDS
             RaidHalf(stage)
         Log("cycle " cycle " done")
