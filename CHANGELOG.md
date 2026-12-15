@@ -6,12 +6,6 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
-## 2026-12-14 - Raids: z with x on the boss waves (experiment)
-- Waves 8-10 are 2-3 min of a ~4.5 min raid, and a skill press is worth ~10x the normal swing damage (13:19:00: 31 %/s vs ~2.5).
-  z (Earthbreaker) had been off since 7ec9f4c with no reason noted. `RAID_SKILL_KEYS := ["x", "z"]` presses both together on the
-  18 s timer, standing still `RAID_SKILL_ANIM_MS` = 1800 ms; the boss fight keeps `SKILL_KEYS`. Compare "falling %/s" and the
-  wave times with ["x"]. Not watched live.
-
 ## 2026-12-14 - Raids: boss skill only after good damage, forward walk 5 s
 - Phase 2: the skill (and so the spinning after it) waits until the boss bar is `BOSS_SKILL_DROP` = 5% below its highest reading
   since the Skip (the last run fired it 2 s after the Skip, on a bar still settling). Logs "good damage ... skill allowed".
