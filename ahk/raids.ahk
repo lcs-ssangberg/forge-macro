@@ -472,12 +472,17 @@ WaitRaidStart(what) {   ; a raid has begun once "ENEMIES LEFT" shows; a full sta
     end := A_TickCount + 90000
     start := A_TickCount
     nextNote := start + 3000
-    shot := false
+    shot := false, clickedAgain := false
     Loop {
         Gate()
         s := Scan.Screen()
         if HitEnemiesLeft(s)
             return "started"
+        if !clickedAgain && A_TickCount - start > 40000 && (fm := HitFindMatch(s)) {   ; still in the menu after 40 s: the server hand-off failed ("Traveling..." then back, 2026-12-15 01:24): FIND MATCH once more
+            clickedAgain := true
+            Log("  still on the menu after 40 s: clicking FIND MATCH again")
+            Act("click", fm, "FIND MATCH (again)", s)
+        }
         if HitStashFull(s) {
             Log("the stash is full (the game says so)")
             return "full"
