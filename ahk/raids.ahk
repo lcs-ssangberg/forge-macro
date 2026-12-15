@@ -74,7 +74,7 @@ FACING := false                ; boss waves: stop spinning, hold one facing and 
 BARS := true                   ; read the boss bars (boss_bars.py) in every mode: the damage rate goes to the log, and the x skill is pressed only while the bars fall
 FACING_TEST := false            ; the facing experiment on 1 raid in 4 (--no-facing-test: off). Per boss wave: spin and measure how fast the bars fall, face each of W D S A for FACE_DWELL_MS and measure again, keep the best side only if it beats spinning by FACE_GAIN
 HOLD_MAX_WAVE := 9              ; hold only in waves up to this one: the A/B overnight 2026-12-15 (16 spin / 12 hold raids, all won, both ~215 s) had hold faster in wave 9 (27.5 s against 35.6 s) and slower in wave 10 (55.2 s against 44.9 s)
-HOLD_MODE := "ab"               ; boss waves (8-10): "hold" = stand still while the boss bars fall, spin only after FACE_PATIENCE_MS without damage (the boss fight's rule); "spin" = spin all the time; "ab" = hold on odd cycles, spin on even ones (--hold / --spin force one). The summary line and raid_stats.csv name the variant
+HOLD_MODE := "spin"               ; boss waves (8-10): "hold" = stand still while the boss bars fall, spin only after FACE_PATIENCE_MS without damage (the boss fight's rule); "spin" = spin all the time; "ab" = hold on odd cycles, spin on even ones (--hold / --spin / --ab force one). Default "spin": the overnight A/B 2026-12-15 had spin 28/28 won (211 s) and hold 24/27 won (217 s) The summary line and raid_stats.csv name the variant
 FACE_DWELL_MS := 2600          ; each side is held this long (two bar readings)
 FACE_GAIN := 1.25              ; a side must kill this much faster than spinning to be kept
 FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swings miss: face the next direction
@@ -146,6 +146,8 @@ while i <= A_Args.Length {
         HOLD_MODE := "hold"
     else if a = "--spin"
         HOLD_MODE := "spin"
+    else if a = "--ab"
+        HOLD_MODE := "ab"
     else if a = "--record"
         REC := true
     else if a = "--capture-waves"
