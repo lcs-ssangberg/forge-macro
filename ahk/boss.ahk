@@ -67,6 +67,12 @@ ResetCharacter() {   ; Esc, R, Enter: the character respawns at the island spawn
     Nap(9000)                                   ; the respawn and the loading
 }
 
+FindYes(s) {   ; the button's small "YES" is not read on a whole-screen scan at 1920x1080: then OCR just the question, enlarged 3x (scale 1 and 2 read nothing there; 2880 never needs this)
+    if y := HitYes(s)
+        return y
+    return HitYes(Scan.Screen([0.27, 0.49, 0.45, 0.60], 3))
+}
+
 GoToBossDoor(retry := true) {
     Log("boss: to Asura's Temple")
     CloseEvents()                               ; (an open F3 window would swallow the M key)
@@ -93,7 +99,7 @@ GoToBossDoor(retry := true) {
     }
     if !HitTeleportTarget(s)
         throw Error("the teleport question isn't about Asura's Temple - not teleporting")
-    yes := HitYes(s)
+    yes := FindYes(s)
     if !yes
         throw Error("no YES button on the teleport question")
     ok := false
@@ -108,7 +114,7 @@ GoToBossDoor(retry := true) {
                 throw e
             Log("boss: the teleport question is still up: clicking YES a little higher")
             s := Scan.Screen()
-            if !(yes2 := HitYes(s))
+            if !(yes2 := FindYes(s))
                 break
         }
     }

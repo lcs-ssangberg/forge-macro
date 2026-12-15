@@ -320,7 +320,7 @@ CheckDisconnect() {   ; every 20 s while running: Roblox's Disconnected message 
 }
 
 HudUp() {   ; the game's own HUD is showing (the "Leaderboard" tab, top right): a loaded game, not a loading screen or the Roblox home page
-    try return !!Scan.Screen([0.7, 0.02, 1.0, 0.12]).Find("Leaderboard", [0, 0, 1, 1])
+    try return !!Scan.Screen([0.7, 0.02, 1.0, 0.16]).Find("Leaderboard", [0, 0, 1, 1])
     return false
 }
 
