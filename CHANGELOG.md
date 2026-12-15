@@ -6,6 +6,17 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: boss waves A/B (hold vs spin), per-raid stats file
+- `HOLD_MODE` (`--hold` / `--spin`; default "ab"): in boss waves 8-10 the "hold" variant stands still while the boss bars fall
+  (`bbHitAt` within `FACE_PATIENCE_MS`) and spins only after 3 s without damage, the rule that works in the boss fight. "ab" runs
+  hold on odd cycles and spin on even ones, so each variant gets every raid position. The summary line names the variant and each
+  raid appends `time,cycle,raid,variant,result,secs,wave8,wave9,wave10` to `%LOCALAPPDATA%\ForgeMacro\raid_stats.csv`.
+- `FACING_TEST` is off by default (`--facing-test` turns it on): its raid 3 died in wave 10 and its wave-10 readings were
+  invalid (a 2.6 s dwell leaves under two bar readings, so `BarRateSince` gave -1). Its wave-8 "25x" is one reading, probably
+  the slow Golem arriving, not a proven gain.
+- Overnight 2026-12-15: game preset Low, Roblox quality 10, toasts off, PC display-off/sleep timeouts off on AC (restore commands in
+  the scratch notes: `powercfg /change monitor-timeout-ac 10`, `standby-timeout-ac 300`, `ToastEnabled` = 1).
+
 ## 2026-12-15 - Raids: boss "dead" check waits 8 scans; a boss-only run resumes a fight already on
 - On Potato graphics a boss run was called dead after 17 s: the cutscene between two Skips hid the bar for 3 scans. `barGone`
   now needs 8 (the ticket loot still ends the fight at once). The character stood idle in the live fight until a second run.

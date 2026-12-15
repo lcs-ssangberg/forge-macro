@@ -72,7 +72,8 @@ ERRORS_MAX := 10               ; this many errors within 30 minutes stop the run
 CAPTURE_MAX := 8               ; --capture-waves takes bursts in at most this many raids (the first raid of a cycle)
 FACING := false                ; boss waves: stop spinning, hold one facing and turn 90 degrees whenever the boss bar stops falling (--facing turns it on: the first live try turned every 3 s and the waves took minutes)
 BARS := true                   ; read the boss bars (boss_bars.py) in every mode: the damage rate goes to the log, and the x skill is pressed only while the bars fall
-FACING_TEST := true            ; the facing experiment on 1 raid in 4 (--no-facing-test: off). Per boss wave: spin and measure how fast the bars fall, face each of W D S A for FACE_DWELL_MS and measure again, keep the best side only if it beats spinning by FACE_GAIN
+FACING_TEST := false            ; the facing experiment on 1 raid in 4 (--no-facing-test: off). Per boss wave: spin and measure how fast the bars fall, face each of W D S A for FACE_DWELL_MS and measure again, keep the best side only if it beats spinning by FACE_GAIN
+HOLD_MODE := "ab"               ; boss waves (8-10): "hold" = stand still while the boss bars fall, spin only after FACE_PATIENCE_MS without damage (the boss fight's rule); "spin" = spin all the time; "ab" = hold on odd cycles, spin on even ones (--hold / --spin force one). The summary line and raid_stats.csv name the variant
 FACE_DWELL_MS := 2600          ; each side is held this long (two bar readings)
 FACE_GAIN := 1.25              ; a side must kill this much faster than spinning to be kept
 FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swings miss: face the next direction
@@ -138,6 +139,12 @@ while i <= A_Args.Length {
         FACING := true
     else if a = "--no-facing-test"
         FACING_TEST := false
+    else if a = "--facing-test"
+        FACING_TEST := true
+    else if a = "--hold"
+        HOLD_MODE := "hold"
+    else if a = "--spin"
+        HOLD_MODE := "spin"
     else if a = "--record"
         REC := true
     else if a = "--capture-waves"
@@ -771,6 +778,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     ki := 0, cur := "", keyUntil := 0, bossUp := false, wave := 0, lastW := 0, capQueue := []
     fixQueue := [], fixKey := "", fixUntil := 0
     faceKeys := ["w", "d", "s", "a"], waveAt := Map()
+    holdVar := HOLD_MODE = "hold" || (HOLD_MODE = "ab" && Mod(cycleTotal, 2) = 1), wasHold := false
     testRaid := FACING_TEST && Mod(n, 4) = 3          ; the facing experiment runs on every 4th raid (the 3rd of a cycle)
     fmode := "spin", fAt := 0, fBase := -1, fDirI := 0, fRates := [], fBest := 0, holdAt := 0, fRescans := 0, fWave := -1
     BossBarsReset()
@@ -850,7 +858,14 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             fixKey := st.key, fixUntil := now + st.ms
             KeyDown(fixKey)
         }
-        if fixKey = "" && !fixQueue.Length && !faceNow {   ; otherwise: spin on the spot (not on a boss wave: there the character stands facing the boss)
+        holdStill := holdVar && wave >= SKILL_FROM_WAVE && bbSeen && bbPresent && now - bbHitAt < FACE_PATIENCE_MS   ; the swings land: stay facing the boss
+        if holdVar && wave >= SKILL_FROM_WAVE && holdStill != wasHold {
+            wasHold := holdStill
+            Log("raid " n ", wave " wave ": " (holdStill ? "hitting the boss: standing still" : "no damage for " FACE_PATIENCE_MS // 1000 " s: spinning to find it"))
+        }
+        if holdStill && cur != ""
+            KeyUp(cur), cur := "", keyUntil := 0
+        if fixKey = "" && !fixQueue.Length && !faceNow && !holdStill {   ; otherwise: spin on the spot (not on a boss wave: there the character stands facing the boss)
             if now >= keyUntil {
                 if cur != ""
                     KeyUp(cur)
@@ -908,7 +923,12 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     for bw in [8, 9, 10]
         if waveAt.Has(bw)
             times .= "  wave " bw ": " ((waveAt.Has(bw + 1) ? waveAt[bw + 1] : A_TickCount) - waveAt[bw]) // 1000 " s;"
-    Log("raid " n " summary: " result ", " (A_TickCount - start) // 1000 " s, " (FACING ? "facing" : "spinning") " on the boss waves;" times)
+    variant := FACING ? "facing" : (testRaid ? "facing-test" : (holdVar ? "hold" : "spin"))
+    Log("raid " n " summary: " result ", " (A_TickCount - start) // 1000 " s, " variant " on the boss waves;" times)
+    wt := ""
+    for bw in [8, 9, 10]
+        wt .= "," (waveAt.Has(bw) ? ((waveAt.Has(bw + 1) ? waveAt[bw + 1] : A_TickCount) - waveAt[bw]) // 1000 : "")
+    try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "," cycleTotal "," n "," variant "," result "," (A_TickCount - start) // 1000 wt "`n", LOGDIR "\raid_stats.csv", "UTF-8")   ; time,cycle,raid,variant,result,secs,wave8,wave9,wave10
     CountRaid(result)
     return result
 }
