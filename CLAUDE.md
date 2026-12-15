@@ -38,9 +38,10 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   Logs: `%LOCALAPPDATA%\ForgeMacro\raids.log`, `watchdog.log`. Offline detector test: `tests/test_raid_detect.ahk` over `research/raids/` (untracked, 134 MB+,
   never commit). Details of every change: CHANGELOG.md (top entries).
 - **Overnight run 2026-12-15 (watched live):** `ahk\watchdog.ahk --live --cycles 0 --max-hours 7` ran the whole chain (boss -> 4 raids ->
-  Go To Island -> sell -> boss ...) for hours. Boss waves run an A/B (`HOLD_MODE`, default "ab": hold on odd cycles, spin on even; `--hold` /
-  `--spin` force one); every raid appends `time,cycle,raid,variant,result,secs,wave8,wave9,wave10` to `%LOCALAPPDATA%\ForgeMacro\raid_stats.csv`.
-  The A/B parity restarts at every macro restart (cycle 0 = spin). Fixes made on the way: boss "dead" check waits 8 scans; boss-only runs
+  Go To Island -> sell -> boss ...) for hours. Boss waves were A/B tested (`HOLD_MODE`): **spin 28/28 won (211 s), hold 24/27 won (217 s)**, so
+  the default is "spin" (`--hold` / `--ab` bring the variants back). Waves 3-7 are timer-driven (15-17 s each, sd ~2 s), so a raid has a floor of
+  ~200 s; the macro is within ~5% of it. Every raid appends `time,cycle,raid,variant,result,secs,wave8,wave9,wave10` to `%LOCALAPPDATA%\ForgeMacro\raid_stats.csv`.
+  Fixes made on the way: boss "dead" check waits 8 scans; boss-only runs
   resume a fight already on; the first raid waits 15 s after the boss dies (FIND MATCH right after the kill failed: "Traveling..." then the menu);
   FIND MATCH is clicked again after 40 s; the teleport YES retries higher (its OCR position drifts); a missed boss door rejoins once.
   Facing test is off by default (it cost a raid; its wave-10 readings were invalid). Graphics: the game's own Settings > Graphics (top-left menu >
