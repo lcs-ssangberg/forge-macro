@@ -6,8 +6,8 @@
 ; the cutscene's Skip button is clicked whenever it shows. The boss lobby only opens every 10 minutes: E is tried again until it does.
 
 TURN_DEG := 92               ; how far the camera is turned right after the teleport. Live 2026-12-14: 35, 60 and 75 missed the door, 90 reached it in 6 s and was "almost perfect, maybe 2 more" (--turn N tries another)
-PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg): used at 2880 wide only, where it was tuned; other widths turn by the compass (TurnToHeading)
-DOOR_HEADING := -57          ; the compass reading (CompassHeading, raidlib.ahk) when the camera faces the door: the post-teleport view reads ~33 and the 2880 runs that reached the door ended at -56..-58. A fixed 92 degree turn ended at -60 here and walked into boulders: the start heading varies a little, so turn to this reading, not by an amount
+DOOR_REAL_DEG := 70.3        ; what the door turn really is: at 2880 the 552 px drag (TURN_DEG 92 x 6 px) turns the camera 70.3 real degrees (measured 2026-12-15 with an arrow-key ruler: 69.3 and 70.8). "92" is only a pixel count. CalibrateTurn makes other screens turn this same real angle
+PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg)
 TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
 BOSS_STEP_MS := 1500          ; E opened the map instead of the lobby: walk this much further forward, then try E again
 MIN_WALK_MS := 3500          ; W held at least this long before an E prompt counts (the door is ~6 s from the teleport; the waypoint's E is much nearer)
@@ -127,16 +127,47 @@ GoToBossDoor(retry := true) {
     WalkToDoor()
 }
 
+CalibrateTurn() {   ; once per run, where 6 px per degree was never measured (not 2880): how many REAL degrees does a 552 px mouse drag turn the camera here? Ruler: an arrow-key turn of 92 degrees (exact: 120 degrees a second); the compass change of the drag over the compass change of the arrow turn is the drag's size in real degrees. Then PX_PER_DEG is set so that the door turn (TURN_DEG x PX_PER_DEG px) is DOOR_REAL_DEG real degrees, the same turn as at 2880. Unreadable compass: it stays as it was
+    global PX_PER_DEG, gTurnCalibrated
+    gTurnCalibrated := true
+    refPx := 552, ruler := 92
+    ratios := []
+    Loop 2 {
+        h0 := CompassHeading()
+        TurnDeg(ruler), Sleep(600)
+        h1 := CompassHeading()
+        TurnDeg(-ruler), Sleep(600)      ; (back to where we started: both turns are then measured over the same stretch of the compass, which is not linear)
+        RightDrag(refPx), Sleep(600)
+        h2 := CompassHeading()
+        RightDrag(-refPx), Sleep(600)        ; (and back again: the camera is left where it was, not turned 100+ degrees)
+        if h0 = "" || h1 = "" || h2 = ""
+            continue
+        a := Mod(h0 - h1 + 540, 360) - 180
+        d := Mod(h0 - h2 + 540, 360) - 180
+        Log("turn calibration: the arrow turn read " Round(a, 1) " compass degrees, the " refPx " px drag " Round(d, 1))
+        if a > 30 && d > 30
+            ratios.Push(d / a)
+    }
+    if !ratios.Length {
+        ; shortcut: the drag gain scaled with the width on this PC (552 px = 70 degrees at 2880, 104 at 1920: ratio 1.49 for width ratio 1.5), two data points; upgrade: measure a third screen size
+        PX_PER_DEG := PX_PER_DEG * GameRect().w / 2880
+        Log("turn calibration: compass unreadable: scaling " 6 " px per degree by the width: " Round(PX_PER_DEG, 2) " (the door turn is " Round(TURN_DEG * PX_PER_DEG) " px)")
+        return
+    }
+    r := 0
+    for v in ratios
+        r += v
+    r /= ratios.Length
+    realDeg := ruler * r                              ; real degrees that refPx turns here
+    PX_PER_DEG := DOOR_REAL_DEG * (refPx / realDeg) / TURN_DEG
+    Log("turn calibration: " refPx " px turn " Round(realDeg, 1) " real degrees here (70 at 2880): the door turn is now " Round(TURN_DEG * PX_PER_DEG) " px = " DOOR_REAL_DEG " degrees")
+}
+
 TurnCamera() {
     Log("boss: turning the camera " TURN_DEG " degrees right")
     if gMode != "live"
-        NotLive("turn the camera " TURN_DEG " degrees to the right (hold the Right arrow " Round(TURN_DEG / CAM_KEY_DEG_PER_S * 1000) " ms)")
-    if GameRect().w = 2880 {   ; the tuned setup: the original mouse turn, exactly as before (92 degrees x 6 px/deg was "perfect" here)
-        RightDrag(TURN_SIGN * TURN_DEG * PX_PER_DEG)
-    } else if !TurnToHeading(DOOR_HEADING) {   ; (compass unreadable: the fixed turn, held on the arrow keys)
-        Log("boss: the compass can't be read: turning by the fixed " TURN_DEG " degrees")
-        TurnDeg(TURN_SIGN * TURN_DEG)
-    }
+        NotLive("turn the camera " TURN_DEG " degrees to the right (right-drag " TURN_SIGN * TURN_DEG * PX_PER_DEG " px)")
+    RightDrag(TURN_SIGN * TURN_DEG * PX_PER_DEG)
     Nap(400)
 }
 
@@ -218,7 +249,7 @@ FightBoss(resume := false) {   ; resume: the fight is already on (a boss-only ru
         NotLive("turn the camera " BOSS_TURN_DEG " degrees left, hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
     if !resume {
         EquipWeapon()                           ; (just spawned into the arena: the weapon isn't out)
-        TurnDeg(-TURN_SIGN * BOSS_TURN_DEG)   ; left
+        RightDrag(-TURN_SIGN * BOSS_TURN_DEG * PX_PER_DEG)   ; left
         Nap(300)
     }
     start := A_TickCount

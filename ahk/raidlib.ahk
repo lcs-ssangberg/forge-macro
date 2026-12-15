@@ -162,11 +162,12 @@ ReleaseAll() {  ; always safe to call (pause, quit, error, focus lost)
         KeyUp(k)
 }
 
-CAM_KEY_DEG_PER_S := 120   ; Roblox's own camera turn rate on the Left/Right arrow keys: measured on the compass 2026-12-15 (250 ms = 30 degrees, 500 ms = 61), the same for every mouse sensitivity, DPI and screen size
+CAM_KEY_DEG_PER_S := 120   ; Roblox's own camera turn rate on the Left/Right arrow keys: measured on the compass 2026-12-15 (250 ms = 30 degrees, 500 ms = 61): the same for every screen, DPI and mouse setting, so it is the ruler for CalibrateTurn
+gTurnCalibrated := false
 
-TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise (negative: counter-clockwise) by holding the Right (Left) arrow
+TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise by holding the Right (Left) arrow (used only to calibrate the mouse turn)
     k := deg >= 0 ? "Right" : "Left"
-    DllCall("winmm\timeBeginPeriod", "uint", 1)   ; Sleep ticks of 1 ms instead of 15: a 15 ms error is 1.8 degrees
+    DllCall("winmm\timeBeginPeriod", "uint", 1)   ; Sleep ticks of 1 ms instead of 15 (15 ms = 1.8 degrees)
     try {
         Send("{" k " down}")
         Sleep(Round(Abs(deg) / CAM_KEY_DEG_PER_S * 1000))
@@ -176,12 +177,10 @@ TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise (negative: counter-cl
     }
 }
 
-COMPASS_K := 2.97   ; compass strip px per degree at 1920 wide (the labels 45 degrees apart are 134 px apart); the strip does NOT scale with the width, so two labels in view re-measure it
-
-CompassHeading() {   ; the compass strip at the top: where the camera looks, in degrees (a number that FALLS when the camera turns right, rises when it turns left), or "" if no diagonal label (NE NW SE SW) is readable. The one-letter labels (N E S W) are not read by OCR, even enlarged
+CompassHeading() {   ; the compass strip at the top: where the camera looks, in compass degrees (falls when the camera turns right), "" if no diagonal label (NE NW SE SW) is readable (the one-letter labels are not read by OCR; the read is flaky: several enlargements are tried). Only DIFFERENCES of these are used, so the strip's px per degree (2.97 at 1920 wide) only needs to be about right; two labels in view measure it
     bearing := Map("ne", 45, "nw", -45, "sw", -135, "se", 135)
     pts := []
-    for sc in [3, 2, 4, 2.5] {   ; (the OCR reads a label at one enlargement and misses it at another: take the first scale that finds one)
+    for sc in [3, 2, 4, 2.5] {
         s := Scan.Screen([0.30, 0.012, 0.70, 0.075], sc)
         for row in s.lines
             for wd in row
@@ -192,7 +191,7 @@ CompassHeading() {   ; the compass strip at the top: where the camera looks, in 
     }
     if !pts.Length
         return ""
-    k := COMPASS_K * s.gw / 1920
+    k := 2.97 * s.gw / 1920
     if pts.Length >= 2 && Abs(pts[1].b - pts[2].b) = 90 && Abs(pts[1].x - pts[2].x) / 90 > 1.5 && Abs(pts[1].x - pts[2].x) / 90 < 8
         k := Abs(pts[1].x - pts[2].x) / 90
     best := pts[1]
@@ -202,30 +201,10 @@ CompassHeading() {   ; the compass strip at the top: where the camera looks, in 
     return best.b + (best.x - s.gw / 2) / k
 }
 
-TurnToHeading(target, tol := 1.5) {   ; turn the camera until the compass reads `target` degrees (a few tries, each reads, turns the missing angle by the arrow keys, reads again). false when the compass can't be read
-    misses := 0, turned := false
-    Loop 6 {
-        h := CompassHeading()
-        if h = "" {
-            if ++misses >= 2
-                return turned   ; (never read: false, the caller turns by a fixed amount. Read once and turned, then unreadable: trust the turn, a second fixed turn on top of it would double it)
-            Sleep(300)
-            continue
-        }
-        misses := 0
-        d := Mod(h - target + 540, 360) - 180   ; > 0: the camera is too far left: turn right by d
-        Log("camera heading " Round(h, 1) ", target " target ": " (Abs(d) <= tol ? "there" : "turning " Round(d, 1) " degrees right"))
-        if Abs(d) <= tol
-            return true
-        TurnDeg(d), turned := true
-        Sleep(400)
-    }
-    return true
-}
-
 RightDrag(dx) => RightDragXY(dx, 0)   ; sideways: turns the camera (dx > 0 = clockwise from above)
 
 RightDragXY(dx, dy) {   ; hold the right mouse button in the middle of the game and move the mouse dx, dy px (down = the camera tilts down)
+    dx := Round(dx), dy := Round(dy)   ; (a calibrated px per degree makes these floats, and // below wants integers)
     g := GameRect()
     MouseMove(g.x + g.w // 2, g.y + Round(g.h * 0.42), 0)
     Sleep(50)
