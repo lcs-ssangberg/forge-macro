@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: the teleport YES retries higher when the question stays up
+- 02:13-02:14 (comet star event up): the map teleport question stayed on screen after the YES click, 3 times. OCR put YES at y=1010,
+  the button's centre is ~972 (earlier clicks at 973-996 worked, so the text position drifts down). `GoToBossDoor` now clicks YES,
+  and while the map stays open tries y offsets -22, -40, -10 (5-8 s each) before giving up.
+
 ## 2026-12-15 - Raids: wait 15 s after the boss dies before the first raid
 - Overnight, twice (01:24, 01:49): the F3 menu opened 3 s after the boss kill, FIND MATCH was clicked, the game showed "Traveling..."
   and came back to the menu with no raid; the 90 s wait timed out and the recovery cost ~4 min and another boss kill. After a boss kill

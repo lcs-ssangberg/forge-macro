@@ -96,8 +96,24 @@ GoToBossDoor(retry := true) {
     yes := HitYes(s)
     if !yes
         throw Error("no YES button on the teleport question")
-    Act("click", yes, "YES (teleport)", s)
-    WaitFor((t) => !HitMapOpen(t), 20000, "the map to close")
+    ok := false
+    for off in [0, -22, -40, -10] {                ; (the text position of YES drifts down by up to ~40 px: 1010 against the button at 972 missed it for 4 runs in a row, 2026-12-15 02:14: click a little higher while the question stays up)
+        Act("click", {cx: yes.cx, cy: yes.cy + off}, "YES (teleport)", s)
+        try {
+            WaitFor((t) => !HitMapOpen(t), off = 0 ? 8000 : 5000, "the map to close")
+            ok := true
+            break
+        } catch as e {
+            if e.Message = "quit"
+                throw e
+            Log("boss: the teleport question is still up: clicking YES a little higher")
+            s := Scan.Screen()
+            if !(yes2 := HitYes(s))
+                break
+        }
+    }
+    if !ok
+        throw Error("the teleport YES never closed the map")
     Nap(4000)                                   ; the teleport loads
     TurnCamera()
     WalkToDoor()
