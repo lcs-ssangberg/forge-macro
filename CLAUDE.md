@@ -48,16 +48,14 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   used it can make its virtual display the only screen (2556x1179): the macro then can't find its menus; it needs the 2880x1800 panel.
   PC settings changed for the night (restore if wanted): toasts off (`HKCU\...\PushNotifications\ToastEnabled` = 0), display-off/sleep timeouts 0 on AC
   (`powercfg /change monitor-timeout-ac 10`, `standby-timeout-ac 300`), game preset on Low (was Medium).
-- **Raids, state 2026-12-15 11:30:** `dev` has ~20 unpushed commits (latest `eb95558`); run is live (`ahk\watchdog.ahk --live --cycles 0 --max-hours 7`).
-  Overnight: 119/124 raids won (96%), ~206 s each, 0 lost in the last 30. Boss waves spin (no boss tracking exists: every locator failed, see CHANGELOG).
-  `DeathCheck` (raids.ahk) reads HP every 2.5 s from wave 8; at 0 HP it clicks a "Resurrection/Revive/Stone" button and re-equips the sword (1, 2).
-  It has NEVER fired: the real button text is unknown. After the first death read `raids.log` ("hp ... DEAD; low-middle text: ...") and the
-  `death_*.png` / `lowhp_*.png` in `%LOCALAPPDATA%\ForgeMacro`, then fix `REVIVE_WORDS`. HP misreads like "8/29,543" are OCR dropping leading digits.
-  **Next planned: other resolutions.** The raids code is tuned on 2880x1800: fixed spots in raiddetect.ahk (MAP_ICON, SQUAD_ARROW_DY, DIFF_ARROW_DX),
-  the YES click offsets, pixel distances (arena tolerance 90, x dash ~70, PX_PER_DEG 6), the E-prompt patch (raidlib.ahk), boss_bars.py / arena_shift.py.
-  Lessons from the Python macro's multi-screen work (CHANGELOG 2026-12 entries): scale by screen width/height, but the game's UI does NOT shrink
-  uniformly (on 1920x991 the Stash tab was 0.75x, SELL 0.81x, X 0.63x of the 2880 pictures), so search buttons over a wide size range, never one scale.
-  Test by resizing the Roblox window on this PC; never while a run is live.
+- **Raids, state 2026-12-15 17:30:** `dev` is ~110 commits ahead of `origin/dev`. The repo is **public** (`update.py` downloads the branch zip without a login; `notify.json` is gitignored and untracked). Pushing is still the user's call.
+  **Resolutions:** the full chain (boss, 4 raids, sell) works live at 2880x1800 and at a REAL fullscreen 1920x1080 (switch the display with `ChangeDisplaySettingsEx`, temporary; a resized window lays the UI out differently and is not a valid test; Windows was at 100% there).
+  The door turn "92" is a PIXEL count (92 x 6 = 552 px), not degrees: measured against an arrow-key ruler (Roblox turns 120 degrees a second on Left/Right) the 552 px drag turns 70.3 real degrees at 2880 and 104 at 1080. `CalibrateTurn` (boss.ahk, once per run, skipped at 2880) measures each PC and sets `PX_PER_DEG` for the same 70.3 degrees (compass unreadable: 6 x width/2880). Never tune a new setup before measuring what the known-good one really does.
+  The E prompt needs a patch per screen size (`templates/e_prompt_core.png` 2880, `e_prompt_core_1080.png`): cut one from a real frame at a new size (a scaled patch needs a tolerance of ~110+ and was not trusted). Next: 1280x720, 1600x1000, 1920x1200, 2560x1600 on this panel (it also offers 1680x1050, 1280x800 and 4:3 ones); 2560x1440, 4K, 1366x768, 1600x900 need tester data.
+  **Skill:** once in wave 8 and once in wave 9 (only while the boss bar is above 50%), every cooldown in wave 10 (started 0.4 s before the cooldown ends). Buff: +4%/s up to 140%, resets on cast; x dashes the character off the boss. 4 raids take ~14:30-14:50 (a 15 minute damage buff covers them). One raid lost in wave 10 at 1080 (a short wave 9 made its cast delay wave 10's).
+  `DeathCheck` (raids.ahk) reads HP every 2.5 s from wave 8; at 0 HP it clicks a "Resurrection/Revive/Stone" button. It has NEVER fired (the HP OCR drops digits: "21/3002"): the real button text is unknown. After a death read `raids.log` and the `death_*.png` / `lowhp_*.png` in `%LOCALAPPDATA%\ForgeMacro`, then fix `REVIVE_WORDS`.
+  **For testers:** `ahk/main.ahk` has a "Raids" mode (it starts the watchdog; Stop posts window message 0x5555 to raids.ahk, which quits like F8: never kill raids.ahk, the watchdog restarts it and a kill leaves keys held). `Start raids.bat`, `Test what raids sees.bat` (`raids.ahk --check`), a README section, and `collect_logs.py` sends the raids logs. They need AutoHotkey v2 and the Windows OCR language (English).
+  Lessons from the Python macro's multi-screen work (CHANGELOG 2026-12 entries): the game's UI does NOT shrink uniformly with the width (the E prompt box, the compass strip, the F3 list), so search buttons over a wide size range, never one scale.
 - Run only one raids.ahk at a time (`#SingleInstance Force` kills the other). Stop only the processes you started; killing the macro leaves keys/mouse held
   (run a release script). Validate AHK from PowerShell with `Start-Process ... /ErrorStdOut /validate ahk\raids.ahk -Wait -PassThru` (check ExitCode 0).
 - The ponytail plugin's prompt hook needed Node.js: installed 2026-12-14 (winget OpenJS.NodeJS.LTS); restart Claude Code to pick up the PATH.
@@ -77,6 +75,8 @@ GitHub (private): `main` = working version, `dev` = being worked on.
 - Don't read or print notify.json (private ntfy topic / Discord webhook).
 
 ## Gotchas
+- AHK v2 traps found 2026-12-15: a script that includes only `raidlib.ahk` and uses variables defined in `boss.ahk` gets an "unassigned variable" warning dialog at load, hidden behind fullscreen Roblox, so it looks like a hang (keep functions next to their variables); `ln` is a built-in function (do not use it as a variable); `//` wants integers (`Round` a calibrated distance).
+- Following the log: `tools/poll.ps1` keeps one position mark shared by every caller (two monitors steal each other's lines and replay old history): use ONE poller, or `tools/watchlog.ps1 -Since "yyyy-MM-dd HH:mm:ss"` which keeps its own position. Filter log reads with `$_ -match '^\d{4}-\d\d-\d\d '` (a multi-line error leaves an unstamped continuation line that sorts after every date).
 - forge_topdown.py is ~5,400 lines. Search it with grep for the function you need; don't read it whole.
 - Screen coordinates were tuned on 2880x1800; pixel values in config.json assume that unless scaled.
 - Debug images (topdown_frame.png, topdown_debug.png) are large and gitignored; don't open them unless asked.
