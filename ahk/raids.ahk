@@ -465,7 +465,7 @@ TryStartRaid() {   ; "started", or "full" when the stash is full
         lab := HitSquadLabel(s)
         if !lab
             throw Error("lost the SQUAD label")
-        Act("click", {cx: lab.cx, cy: lab.cy + Round(SQUAD_ARROW_DY * s.gh)}, "squad arrow (<)", s)
+        Act("click", {cx: lab.cx, cy: lab.cy + Round(SQUAD_ARROW_DY * s.gw)}, "squad arrow (<)", s)
         Nap(500)
     }
     s := Scan.Screen()

@@ -79,7 +79,7 @@ GoToBossDoor(retry := true) {
         s := Scan.Screen()
         if HitTeleportAsk(s)
             break
-        Act("click", {cx: Round(MAP_ICON[1] * s.gw) + off[1], cy: Round(MAP_ICON[2] * s.gh) + off[2]}, "Asura's Temple icon", s)
+        Act("click", {cx: Round(MAP_ICON[1] * s.gw) + Round(off[1] * s.gw / 2880), cy: Round(MAP_ICON[2] * s.gh) + Round(off[2] * s.gw / 2880)}, "Asura's Temple icon", s)
         Nap(900)
     }
     s := Scan.Screen()
@@ -98,7 +98,7 @@ GoToBossDoor(retry := true) {
         throw Error("no YES button on the teleport question")
     ok := false
     for off in [0, -22, -40, -10] {                ; (the text position of YES drifts down by up to ~40 px: 1010 against the button at 972 missed it for 4 runs in a row, 2026-12-15 02:14: click a little higher while the question stays up)
-        Act("click", {cx: yes.cx, cy: yes.cy + off}, "YES (teleport)", s)
+        Act("click", {cx: yes.cx, cy: yes.cy + Round(off * s.gw / 2880)}, "YES (teleport)", s)
         try {
             WaitFor((t) => !HitMapOpen(t), off = 0 ? 8000 : 5000, "the map to close")
             ok := true

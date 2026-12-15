@@ -67,7 +67,7 @@ WaveNumber(s) {   ; the banner at the top centre ("CURRENT WAVE: 9"): the number
 ; Whole words only, and the test checks it stays silent on every screenshot (the loot toast "Raid Ticket x1" must not trigger it).
 NO_TICKETS_RE := "i)\b(not enough|insufficient|don't have|do not have|no)\b[^|]{0,40}\braid tickets?\b|\braid tickets?\b[^|]{0,30}\b(required|needed)\b"
 
-SQUAD_ARROW_DY := 44 / 1800   ; the squad "<" arrow: this far (of the game height) under the word SQUAD
+SQUAD_ARROW_DY := 44 / 2880   ; the squad "<" arrow: this far (of the game WIDTH: the UI scales with width) under the word SQUAD
 DIFF_ARROW_DX := 181 / 2880   ; the difficulty ">" arrow: this far (of the game width) to the right of its name
 MAP_ICON := [1118 / 2880, 800 / 1800]   ; Asura's Temple on the open map (the map window always opens in the same place)
 
