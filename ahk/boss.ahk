@@ -14,9 +14,9 @@ LOBBY_WAIT_MS := 1500000     ; the lobby opens every 10 min but only for a short
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
 BOSS_LOAD_MS := 1000         ; after clicking FIGHT: wait this long for the fight to load ...
 BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera this far LEFT (opposite to the door turn; same px per degree) ...
-BOSS_FORWARD_MS := 6000      ; ... then walking forward (W) this long, to get to the boss (was 2000, then 4000: "increase the move forward distance")
-BOSS_SKIP_FORWARD_MS := 6000 ; after each Skip (and equipping the weapon): walk forward this long (the cutscene puts you back at the phase-1 start spot, so as far as at the start), then hit
-BOSS_Z_PHASE1 := true        ; phase 1: z (a powerful overhead slash) once, right after the forward walk, before any spinning
+BOSS_FORWARD_MS := 4000      ; ... then walking forward (W) this long, to get to the boss (6000 was too far: the boss's air attack lands behind you, you walk under it and past it)
+BOSS_SKIP_FORWARD_MS := 4000 ; after each Skip (and equipping the weapon): walk forward this long (the cutscene puts you back at the phase-1 start spot, so as far as at the start), then hit
+BOSS_Z_PHASE1 := false       ; phase 1: z (a powerful overhead slash) once, right after the forward walk, before any spinning. Off: the skill is for phase 2 only
 BOSS_Z_ANIM_MS := 1800       ; ... and stand still this long for it
 BOSS_HIT_DROP := 0.004       ; phase 2: the boss bar fell by this much (0..1) between two readings = the swings land
 BOSS_NOHIT_MS := 3500        ; phase 2: no fall for this long = not hitting: spin to find the boss (while hitting: just hold W)
@@ -197,7 +197,7 @@ FightBoss() {
     fwdUntil := start + BOSS_FORWARD_MS         ; (set again after each Skip)
     barSeen := false, barGone := 0, why := ""
     phase2 := false, lastFall := 0, prevSum := -1, wasHitting := false   ; phase 2 = after the first Skip
-    zDone := false, zTries := 0
+    zDone := false, zTries := 0, spin := false
     Loop {
         Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
@@ -219,7 +219,7 @@ FightBoss() {
             zDone := true                           ; (one press: a second try 3 s later is too late, the Skip comes soon)
             continue
         }
-        if hitting {                            ; the swings land (phase 2): stand still and kill it (walking on carries you past the boss)
+        if hitting && !spin {                   ; the swings land (phase 2): stand still and kill it (walking on carries you past the boss) - until the skill is used: then spin, to turn back to the boss
             if cur != ""
                 KeyUp(cur), cur := ""
             if gHeldKeys.Has("w")
@@ -243,6 +243,10 @@ FightBoss() {
         if BOSS_USE_SKILLS && phase2 && hitting && A_TickCount >= nextSkill {   ; the skill only once the swings land in phase 2
             fired := UseSkill("boss")
             nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
+            if !spin {
+                spin := true                    ; the user: after the skill, spin (the boss's air attack leaves you past it and standing still never turns you back)
+                Log("boss: skill used: spinning from now on")
+            }
         }
         if A_TickCount >= nextScan {
             s := Scan.Screen()
@@ -270,7 +274,7 @@ FightBoss() {
                 EquipWeapon()                   ; (the cutscene puts the weapon away)
                 cur := "", keyUntil := 0        ; (ReleaseAll let go of the spin key)
                 fwdUntil := A_TickCount + BOSS_SKIP_FORWARD_MS   ; and the cutscene moved us back: forward as far as at the start
-                phase2 := true, lastFall := 0, prevSum := -1, wasHitting := false
+                phase2 := true, lastFall := 0, prevSum := -1, wasHitting := false, spin := false
                 continue
             }
             if A_TickCount - start > BOSS_TIMEOUT_MS

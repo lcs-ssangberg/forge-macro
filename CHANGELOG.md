@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: boss fight - skill in phase 2 only, shorter forward walk, spin after the skill
+- User: the boss's air attack landed while the character walked under it, then it walked past the boss and never turned back.
+  `BOSS_FORWARD_MS` and `BOSS_SKIP_FORWARD_MS` 6000 -> 4000; `BOSS_Z_PHASE1` off (z only in phase 2, once the swings land);
+  after the first skill in phase 2 the character spins (W, A, S, D) instead of standing still, until the next Skip. Not watched live yet.
+- Door-walk fix from the entry below watched live: missed the door after 12 s, rejoined (24 s), reached the door in 5.2 s.
+
 ## 2026-12-14 - Raids: a missed boss door rejoins once and retries
 - Cause (raids.log): the 92 degree camera turn is relative. Every door walk that worked came right after a rejoin (6 s);
   every miss came with a camera left turned by an earlier run (a boss run, or a restart at the door), and the generic
