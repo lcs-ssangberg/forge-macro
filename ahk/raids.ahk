@@ -25,6 +25,7 @@ KEY_MS := Map("w", 50, "a", 50, "s", 50, "d", 50)   ; how long each spin key is 
 SKILL_KEYS := ["x"]             ; the skills pressed. x only: the user wants z off in the raids (2026-12-14)
 BOSS_WAVE_FROM := 8             ; waves 8, 9, 10 have the bosses (the HP watch and the hold variants start here)
 SKILL_FROM_WAVE := 8            ; the x skill is used from this wave on...
+SKILL_MIN_BOSS_HP := 0.5          ; waves 8 and 9: the skill only while the boss bar reads above this (a boss already low is finished by the swings; user, 2026-12-15). Wave 10 casts on every cooldown
 SKILL_SPAM_WAVE := 10           ; ... once in each of waves 8 and 9, and on every cooldown in wave 10 (user, 2026-12-15: the skill-damage buff grows 4% a second to a cap of 140% and resets on every cast, wave 10 bosses have far more health and hit back; the dash also moves you off the boss)
 SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
 SKILL_ANIM_MS := 1000          ; ... and stay off the attack this long after it (the skill's own animation)
@@ -931,7 +932,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 KeyDown(cur)
         }
         AttackDown()
-        canSkill := wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || castWave != wave) && (bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
+        canSkill := wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || bbSum > SKILL_MIN_BOSS_HP))) && (bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill {   ; (the cooldown runs from the last press)
             fired := UseSkill("raid " n ", wave " wave)
             nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
