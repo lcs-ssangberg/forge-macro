@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: boss skill only after good damage, forward walk 5 s
+- Phase 2: the skill (and so the spinning after it) waits until the boss bar is `BOSS_SKILL_DROP` = 5% below its highest reading
+  since the Skip (the last run fired it 2 s after the Skip, on a bar still settling). Logs "good damage ... skill allowed".
+  Both forward walks 4000 -> 5000 ms. Not watched live (the user: fine for now).
+
 ## 2026-12-14 - Raids: boss fight - skill in phase 2 only, shorter forward walk, spin after the skill
 - User: the boss's air attack landed while the character walked under it, then it walked past the boss and never turned back.
   `BOSS_FORWARD_MS` and `BOSS_SKIP_FORWARD_MS` 6000 -> 4000; `BOSS_Z_PHASE1` off (z only in phase 2, once the swings land);

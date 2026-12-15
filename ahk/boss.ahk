@@ -14,11 +14,12 @@ LOBBY_WAIT_MS := 1500000     ; the lobby opens every 10 min but only for a short
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
 BOSS_LOAD_MS := 1000         ; after clicking FIGHT: wait this long for the fight to load ...
 BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera this far LEFT (opposite to the door turn; same px per degree) ...
-BOSS_FORWARD_MS := 4000      ; ... then walking forward (W) this long, to get to the boss (6000 was too far: the boss's air attack lands behind you, you walk under it and past it)
-BOSS_SKIP_FORWARD_MS := 4000 ; after each Skip (and equipping the weapon): walk forward this long (the cutscene puts you back at the phase-1 start spot, so as far as at the start), then hit
+BOSS_FORWARD_MS := 5000      ; ... then walking forward (W) this long, to get to the boss (6000 was too far: the boss's air attack lands behind you, you walk under it and past it; 4000 too short)
+BOSS_SKIP_FORWARD_MS := 5000 ; after each Skip (and equipping the weapon): walk forward this long (the cutscene puts you back at the phase-1 start spot, so as far as at the start), then hit
 BOSS_Z_PHASE1 := false       ; phase 1: z (a powerful overhead slash) once, right after the forward walk, before any spinning. Off: the skill is for phase 2 only
 BOSS_Z_ANIM_MS := 1800       ; ... and stand still this long for it
 BOSS_HIT_DROP := 0.004       ; phase 2: the boss bar fell by this much (0..1) between two readings = the swings land
+BOSS_SKILL_DROP := 0.05     ; phase 2: the skill only once the boss bar is this far (0..1) below its highest reading since the Skip = good damage, not a refill or one lucky hit
 BOSS_NOHIT_MS := 3500        ; phase 2: no fall for this long = not hitting: spin to find the boss (while hitting: just hold W)
 BOSS_USE_SKILLS := true     ; z and x now and then, as in the raids
 ; after that the character spins in place as in the raids: W, A, S, D one after the other (KEY_MS each)
@@ -197,7 +198,7 @@ FightBoss() {
     fwdUntil := start + BOSS_FORWARD_MS         ; (set again after each Skip)
     barSeen := false, barGone := 0, why := ""
     phase2 := false, lastFall := 0, prevSum := -1, wasHitting := false   ; phase 2 = after the first Skip
-    zDone := false, zTries := 0, spin := false
+    zDone := false, zTries := 0, spin := false, peak := -1, goodDmg := false
     Loop {
         Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
@@ -206,6 +207,12 @@ FightBoss() {
             if prevSum >= 0 && bbSum < prevSum - BOSS_HIT_DROP
                 lastFall := now
             prevSum := bbSum
+            if phase2 && bbSum > peak
+                peak := bbSum
+            if phase2 && !goodDmg && peak >= 0 && peak - bbSum >= BOSS_SKILL_DROP {
+                goodDmg := true
+                Log("boss: good damage (bar down " Round((peak - bbSum) * 100) "% since the phase started): skill allowed")
+            }
         } else
             prevSum := -1
         hitting := phase2 && now - lastFall < BOSS_NOHIT_MS
@@ -240,7 +247,7 @@ FightBoss() {
         } else if !gHeldKeys.Has(cur)
             KeyDown(cur)
         AttackDown()
-        if BOSS_USE_SKILLS && phase2 && hitting && A_TickCount >= nextSkill {   ; the skill only once the swings land in phase 2
+        if BOSS_USE_SKILLS && phase2 && hitting && goodDmg && A_TickCount >= nextSkill {   ; the skill only once the swings land in phase 2
             fired := UseSkill("boss")
             nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)
             if !spin {
@@ -274,7 +281,7 @@ FightBoss() {
                 EquipWeapon()                   ; (the cutscene puts the weapon away)
                 cur := "", keyUntil := 0        ; (ReleaseAll let go of the spin key)
                 fwdUntil := A_TickCount + BOSS_SKIP_FORWARD_MS   ; and the cutscene moved us back: forward as far as at the start
-                phase2 := true, lastFall := 0, prevSum := -1, wasHitting := false, spin := false
+                phase2 := true, lastFall := 0, prevSum := -1, wasHitting := false, spin := false, peak := -1, goodDmg := false
                 continue
             }
             if A_TickCount - start > BOSS_TIMEOUT_MS
