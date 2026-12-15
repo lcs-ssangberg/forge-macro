@@ -4,7 +4,7 @@
 ; Every region is kept tight on purpose: a short word like "Skip" or "NO" searched over the whole screen finds other
 ; text (it found the capture tooltip). tests/test_raid_detect.ahk checks every detector on every screenshot, wrong screens too.
 
-HitEventsMenu(s) => s.Find("Dungeons", [0.18, 0.40, 0.32, 0.52])         ; the F3 menu's left list
+HitEventsMenu(s) => s.Find("Dungeons", [0.18, 0.33, 0.32, 0.52])         ; the F3 menu's left list (y 0.45 at 2880x1800, 0.37 at 1920x1080: the list does not follow the centred-panel rule)
 HitAnyMenu(s) => HitEventsMenu(s) ? HitEventsMenu(s) : (HitTowerCard(s) ? HitTowerCard(s) : HitFindMatch(s))   ; the F3 window is open, whichever page it shows (its left list can be missed while it opens)
 HitTowerCard(s) => s.Find("Tower of Hell", [0.40, 0.58, 0.60, 0.70])     ; the Dungeons page's card
 HitFindMatch(s) => s.Find("FIND MATCH", [0.62, 0.64, 0.82, 0.74])        ; the Tower of Hell page
