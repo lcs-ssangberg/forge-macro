@@ -23,6 +23,7 @@ for a in A_Args
     args .= " " a
 restarts := []
 pid := 0
+startTick := A_TickCount
 
 Note("watchdog started, options:" args)
 Start()
@@ -31,17 +32,19 @@ SetTimer(Check, CHECK_MS)
 Persistent
 
 Start() {
-    global pid
+    global pid, startTick
     Release()
     Run(Format('"{1}" "{2}\raids.ahk"{3} --autostart', A_AhkPath, A_ScriptDir, args), ROOT, , &pid)
+    startTick := A_TickCount
     Note("raids.ahk started (process " pid ")")
 }
 
 Check() {
-    global pid, restarts
+    global pid, restarts, startTick
     last := LastLine()
     quietFor := 0
     try quietFor := DateDiff(A_Now, FileGetTime(RAIDLOG, "M"), "Seconds")
+    quietFor := Min(quietFor, (A_TickCount - startTick) // 1000)   ; a fresh start isn't "quiet" because of the OLD log (2026-12-15: that restarted it every 15 s)
     if !ProcessExist(pid) {
         if InStr(last, "finished") && quietFor < 600 {
             Note("raids.ahk ended on its own (the log says finished): the watchdog ends too")

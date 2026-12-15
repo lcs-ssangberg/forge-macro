@@ -81,6 +81,7 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   id / handle, never by the title "Forge macro".
 - Check AHK scripts with `AutoHotkey64.exe /ErrorStdOut /validate file.ahk` from PowerShell (Git Bash turns `/flags`
   into paths and actually runs the script). Validation misses runtime mistakes (e.g. a static method called through `this`).
+- Never follow `raids.log` with `tail -F` (or any open that denies writes): the macro's log lines are dropped, the watchdog sees a dead log and kills a healthy macro. Poll it with `Get-Content -Tail` or a shared-read open.
 - Raids OCR: search text only in tight regions and as whole words (the OCR drops letters from small text, and a short word like
   "Skip" matched the capture tooltip). Never draw anything over the game while it runs (a tooltip is read as game text).
   `ahk/boss.ahk` can't be validated alone (it needs raids.ahk's helpers; the validator hangs): validate `ahk\raids.ahk`.
