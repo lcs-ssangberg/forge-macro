@@ -37,6 +37,8 @@ class Scan {
 
     static Screen(box := [0, 0, 1, 1], scale := 1) {
         g := GameRect()
+        if scale = 1 && g.w < 1700
+            scale := Max(2, 1920 / g.w)     ; a small screen (1280x720): the OCR does not read the small labels (SQUAD, FIND MATCH) unless they are enlarged at least 2x, so every ordinary scan is (the OCR library maps the positions back)
         x := g.x + Round(box[1] * g.w)
         y := g.y + Round(box[2] * g.h)
         w := Round((box[3] - box[1]) * g.w)

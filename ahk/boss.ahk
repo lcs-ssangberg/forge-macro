@@ -75,6 +75,14 @@ FindYes(s) {   ; the button's small "YES" is not read on a whole-screen scan at 
     return HitYes(Scan.Screen([0.27, 0.49, 0.45, 0.60], 3))
 }
 
+AskScan() {   ; the teleport question as a Scan: the whole-screen scan when that reads it, else just its area enlarged 3x (at 1280x720 the question's text is too small on the whole-screen scan; the area keeps game coordinates, so every detector still works on it)
+    s := Scan.Screen()
+    if HitTeleportAsk(s)
+        return s
+    t := Scan.Screen([0.27, 0.43, 0.46, 0.60], 3)
+    return HitTeleportAsk(t) ? t : s
+}
+
 GoToBossDoor(retry := true) {
     Log("boss: to Asura's Temple")
     CloseEvents()                               ; (an open F3 window would swallow the M key)
@@ -84,13 +92,13 @@ GoToBossDoor(retry := true) {
         s := WaitFor(HitMapOpen, STEP_TIMEOUT_MS, "the map").s
     }
     for off in [[0, 0], [-14, -10], [14, 10], [0, 18]] {   ; the icon is small: nudge until the teleport question shows
-        s := Scan.Screen()
+        s := AskScan()
         if HitTeleportAsk(s)
             break
         Act("click", {cx: Round(MAP_ICON[1] * s.gw) + Round(off[1] * s.gw / 2880), cy: Round(MAP_ICON[2] * s.gh) + Round(off[2] * s.gw / 2880)}, "Asura's Temple icon", s)
         Nap(900)
     }
-    s := Scan.Screen()
+    s := AskScan()
     if !HitTeleportAsk(s) {
         Act("key", "m", "close the map")         ; (e.g. "Asura's Temple (You)": we are near it already and the icon asks nothing; the map must not stay open)
         if retry {
@@ -127,6 +135,8 @@ GoToBossDoor(retry := true) {
     WalkToDoor()
 }
 
+TunedSetup() => GameRect().w = 2880 && DllCall("user32\GetDpiForSystem", "uint") = 144   ; the screen the 6 px per degree was tuned on: 2880 wide at 150% Windows scaling
+
 CalibrateTurn() {   ; once per run, where 6 px per degree was never measured (not 2880): how many REAL degrees does a 552 px mouse drag turn the camera here? Ruler: an arrow-key turn of 92 degrees (exact: 120 degrees a second); the compass change of the drag over the compass change of the arrow turn is the drag's size in real degrees. Then PX_PER_DEG is set so that the door turn (TURN_DEG x PX_PER_DEG px) is DOOR_REAL_DEG real degrees, the same turn as at 2880. Unreadable compass: it stays as it was
     global PX_PER_DEG, gTurnCalibrated
     gTurnCalibrated := true
@@ -149,9 +159,9 @@ CalibrateTurn() {   ; once per run, where 6 px per degree was never measured (no
             ratios.Push(d / a)
     }
     if !ratios.Length {
-        ; shortcut: the drag gain scaled with the width on this PC (552 px = 70 degrees at 2880, 104 at 1920: ratio 1.49 for width ratio 1.5), two data points; upgrade: measure a third screen size
-        PX_PER_DEG := PX_PER_DEG * GameRect().w / 2880
-        Log("turn calibration: compass unreadable: scaling " 6 " px per degree by the width: " Round(PX_PER_DEG, 2) " (the door turn is " Round(TURN_DEG * PX_PER_DEG) " px)")
+        ; shortcut: the drag gain follows the Windows display scaling, not the width: 552 px = 70 degrees at 150% (2880 wide), 104 at 100% (1920 and 1280 wide: same gain for both widths), ratio 1.49 for scaling ratio 1.5; three data points on one PC, upgrade: check a PC with another scaling (125%, 175%)
+        PX_PER_DEG := PX_PER_DEG * DllCall("user32\GetDpiForSystem", "uint") / 144
+        Log("turn calibration: compass unreadable: scaling the px per degree by the Windows display scaling: " Round(PX_PER_DEG, 2) " (the door turn is " Round(TURN_DEG * PX_PER_DEG) " px)")
         return
     }
     r := 0

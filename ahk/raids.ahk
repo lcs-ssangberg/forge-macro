@@ -216,7 +216,7 @@ Main() {
         Sleep(1500)
     }
     Gate()                                   ; (--live) waits for F6 and for Roblox to be in front
-    if gMode = "live" && !gTurnCalibrated && GameRect().w != 2880   ; (2880 keeps its tuned 6 px per degree untouched)
+    if gMode = "live" && !gTurnCalibrated && !TunedSetup()   ; (the tuned screen keeps its 6 px per degree untouched)
         CalibrateTurn()
     cycle := 0
     Loop {

@@ -9,7 +9,7 @@ HitAnyMenu(s) => HitEventsMenu(s) ? HitEventsMenu(s) : (HitTowerCard(s) ? HitTow
 HitTowerCard(s) => s.Find("Tower of Hell", [0.40, 0.58, 0.60, 0.70])     ; the Dungeons page's card
 HitFindMatch(s) => s.Find("FIND MATCH", [0.62, 0.64, 0.82, 0.74])        ; the Tower of Hell page
 HitSoloRun(s) => s.Find("SOLO RUN", [0.62, 0.68, 0.82, 0.76])            ; under FIND MATCH once the squad is 1
-HitSquadLabel(s) => s.Find("SQUAD", [0.30, 0.64, 0.46, 0.74])            ; the squad arrows sit just under it
+HitSquadLabel(s) => s.Find("SQUAD", [0.30, 0.64, 0.46, 0.74]) ? s.Find("SQUAD", [0.30, 0.64, 0.46, 0.74]) : s.FindRaw("i)^s[oq0]u[a4][do0]$", [0.30, 0.64, 0.46, 0.74])   ; the squad arrows sit just under it. At 1280x720 the OCR misreads the tiny label as SOUAD / SOUAO
 HitEnemiesLeft(s) => s.Find("ENEMIES LEFT", [0.30, 0.02, 0.70, 0.12])    ; a raid has STARTED (unreadable on boss waves 8-10: a boss name covers it)
 HitVictory(s) => s.Find("RAID VICTORY", [0.15, 0.10, 0.60, 0.25])        ; the won panel
 HitBossHp(s) => s.FindRaw("\d{1,3},\d{3}", [0.28, 0.03, 0.74, 0.20])        ; a boss health bar is up (its "709,323 / 773,039"): raid waves 8-10, and the real boss
@@ -24,7 +24,7 @@ HitStashFull(s) => s.Find("filled all the available slots", [0, 0, 1, 1]) ; "You
 HitGoToIsland(s) => s.Find("Island", [0.60, 0.75, 0.85, 0.90])           ; "Go To Island": leaves the raid (the OCR sometimes drops "Go To")
 
 ; ---- the boss half
-HitMapOpen(s) => s.FindRaw("i)^m[il1]n[il1]m[aeo]p$", [0.25, 0.18, 0.40, 0.28])   ; the M map's window title (not the small tab at the top right); at 1920x1080 the OCR reads it "Minimop"
+HitMapOpen(s) => s.FindRaw("i)^m[il1]n[il1]m[aeo]p$", [0.25, 0.18, 0.40, 0.28]) ? s.FindRaw("i)^m[il1]n[il1]m[aeo]p$", [0.25, 0.18, 0.40, 0.28]) : s.Find("waypoints to teleport", [0.55, 0.22, 0.82, 0.34])   ; the map window: its title (the world chat can run into it and merge with the word), else its "Click waypoints to teleport!" line (found at 1920x1080, 1280x720)
 HitTeleportAsk(s) => s.Find("Do you want to teleport", [0.30, 0.45, 0.48, 0.54])   ; the question after clicking a waypoint
 HitTeleportTarget(s) => s.Find("Asura's Temple", [0.30, 0.46, 0.50, 0.54])         ; ... naming where it would go
 HitYes(s) => s.Find("YES", [0.30, 0.52, 0.40, 0.57])
