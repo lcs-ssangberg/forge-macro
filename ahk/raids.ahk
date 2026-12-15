@@ -22,7 +22,7 @@
 ; ---- settings (tune after watching) ----
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
 KEY_MS := Map("w", 50, "a", 50, "s", 50, "d", 50)   ; how long each spin key is held ("spin faster": was 100; the A-long / D-short bias made the character drift LEFT: the drift corrections all went D, so equal now)
-SKILL_KEYS := ["x"]             ; the skills pressed (z is off for now: add "z" to turn it on)
+SKILL_KEYS := ["x"]             ; the skills pressed. x only: the user wants z off in the raids (2026-12-14)
 SKILL_FROM_WAVE := 8            ; the skill is used from this wave on (waves 8, 9, 10 have the bosses)
 SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
 SKILL_ANIM_MS := 1000          ; ... and stay off the attack this long after it (the skill's own animation)

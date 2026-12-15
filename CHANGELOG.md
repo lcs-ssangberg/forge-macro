@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: z stays off (x only)
+- Tried z with x on the boss waves and reverted it at the user's request. Next: the facing experiment (raid 3 of a cycle) is the
+  untested lever for the boss waves; its "facing test" lines in raids.log have never been produced.
+
 ## 2026-12-14 - Raids: boss skill only after good damage, forward walk 5 s
 - Phase 2: the skill (and so the spinning after it) waits until the boss bar is `BOSS_SKILL_DROP` = 5% below its highest reading
   since the Skip (the last run fired it 2 s after the Skip, on a bar still settling). Logs "good damage ... skill allowed".
