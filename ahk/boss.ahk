@@ -9,7 +9,7 @@ TURN_DEG := 92               ; how far the camera is turned right after the tele
 PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg)
 TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
 BOSS_STEP_MS := 1500          ; E opened the map instead of the lobby: walk this much further forward, then try E again
-WALK_TIMEOUT_MS := 20000     ; W held this long without an E prompt = something is wrong
+WALK_TIMEOUT_MS := 12000     ; W held this long without an E prompt = a missed door (a good walk takes ~6 s; was 20 s)
 LOBBY_WAIT_MS := 1500000     ; the lobby opens every 10 min but only for a short while: keep trying E for 25 (11 was too tight once a window was missed)
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
 BOSS_LOAD_MS := 1000         ; after clicking FIGHT: wait this long for the fight to load ...
@@ -43,7 +43,14 @@ BossHalf() {
         Log("boss: the lobby window is open already")
         EnterLobby(true)
     } else {
-        GoToBossDoor()
+        try GoToBossDoor()
+        catch as e {   ; the turn is relative to the camera: a camera left turned by an earlier run misses the door, and recovering from "wherever" repeats the miss (7 times in a row on 2026-12-14). A rejoin resets it
+            if gMode != "live" || !InStr(e.Message, "without the E prompt")
+                throw e
+            Log("boss: missed the door: rejoining for a fresh camera, then once more")
+            RejoinGame()
+            GoToBossDoor()
+        }
         EnterLobby()
     }
     FightBoss()

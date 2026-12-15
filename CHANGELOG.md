@@ -6,6 +6,14 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: a missed boss door rejoins once and retries
+- Cause (raids.log): the 92 degree camera turn is relative. Every door walk that worked came right after a rejoin (6 s);
+  every miss came with a camera left turned by an earlier run (a boss run, or a restart at the door), and the generic
+  recovery restarted from that same camera, so it missed 7 times in a row (14:24-14:44). The 109/125 ms "successes" were
+  the character already standing at the door.
+- `BossHalf`: a "without the E prompt" miss now calls `RejoinGame()` and tries `GoToBossDoor()` once more. `WALK_TIMEOUT_MS`
+  20 s -> 12 s (a good walk is ~6 s). Not watched live yet.
+
 ## 2026-12-14 - Raids: rejoin in 29 s, only at the first start and after errors; slow loads rejoin again
 - `RejoinGame()` waits for the game's HUD ("Leaderboard") instead of fixed sleeps: 29 s (was 66-100 s). Not loaded after
   `REJOIN_LOAD_MS` = 1 min: leave and join again, up to 3 tries.
