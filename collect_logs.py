@@ -8,6 +8,7 @@ The zip goes on your Desktop (or in this folder if there's no Desktop) and holds
 - the newest logs, the newest problem screenshots and the newest debug frames;
 - from the newest rock-map records, only the position fixes (where the macro thought you were
   and each correction of it);
+- the raids macro's files (raids.log's last 5000 lines, watchdog.log, raid_stats.csv, raid_sell.log and its newest low-HP / death screenshots);
 - config.json, sell_spots.json and runs.csv from this folder;
 - info.txt: your screen size, Windows display scaling, the Roblox window's size and
   which version of the macro files you have.
@@ -26,6 +27,9 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ForgeMacro")
 NEWEST = {"logs": 2, "problems": 3, "td_frames": 6, "rock_map": 2}  # how many of the newest to take
+RAID_FILES = ("raids.log", "watchdog.log", "raid_stats.csv", "raid_sell.log")  # the raids macro (ahk\raids.ahk) writes these into the same data folder
+RAID_PICS = ("lowhp_*.png", "death_*.png", "wait_last.png")                      # its HP-watch and "still waiting" screenshots (newest few of each)
+RAID_LOG_LINES = 5000  # raids.log gets very long: only its end is sent
 SHRINK_W = 1000  # pictures are made this wide (small enough to send in a chat)
 PICS_PER_PROBLEM = 3
 MAP_KINDS = {"kind", "fix", "bigfix", "mapfix"}  # rock-map lines kept: the header and the position fixes
@@ -125,6 +129,10 @@ def make_zip(out, newest_n=None):
     info += screen_info()
     for name in ("forge_topdown.py", "forge_macro.py", "update.py"):
         info.append(f"{name}: {git_blob(os.path.join(HERE, name))}")
+    for name in ("ahk/raids.ahk", "ahk/boss.ahk", "ahk/raidlib.ahk", "ahk/raiddetect.ahk"):
+        info.append(f"{name}: {git_blob(os.path.join(HERE, *name.split(chr(47))))}")
+    ahk = os.path.join(os.environ.get("ProgramFiles", ""), "AutoHotkey", "v2", "AutoHotkey64.exe")
+    info.append("AutoHotkey v2 (needed for the raids macro): " + ("installed" if os.path.isfile(ahk) else "NOT FOUND at " + ahk))
     n = 0
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("info.txt", "\n".join(info) + "\n")
@@ -132,6 +140,16 @@ def make_zip(out, newest_n=None):
             p = os.path.join(HERE, name)
             if os.path.isfile(p):
                 z.write(p, name)
+                n += 1
+        for name in RAID_FILES:
+            p = os.path.join(DATA, name)
+            if os.path.isfile(p):
+                with open(p, encoding="utf-8", errors="replace") as f:
+                    z.writestr(os.path.join("raids", name), "".join(f.readlines()[-RAID_LOG_LINES:]))
+                n += 1
+        for pattern in RAID_PICS:
+            for f in sorted(glob.glob(os.path.join(DATA, pattern)), key=os.path.getmtime)[-3:]:
+                add(z, f, os.path.join("raids", os.path.basename(f)))
                 n += 1
         for folder, count in newest_n.items():
             for item in newest(os.path.join(DATA, folder), count):

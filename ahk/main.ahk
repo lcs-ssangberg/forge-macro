@@ -15,10 +15,11 @@ ROOT := A_ScriptDir "\.."
 CONFIG := EnvGet("FORGE_CONFIG") || ROOT "\config.json"   ; (FORGE_CONFIG: only for testing against a scratch copy)
 
 MODES := [
-    ["Ore hunt", "--ore-hunt", "Yellow rocks are mined to half health and finished only when a wanted ore shows on them. Grey rocks are mined as usual."],
-    ["Mine everything", "--all", "Mines every rock, yellow Eclipse rocks first, and sells when full."],
-    ["Moon rocks only", "--moon-only", "Mines only the grey Moon rocks and leaves the yellow ones for you."],
-    ["Mine + record ores", "--all --record-ores", "Mines everything and saves close-ups of every yellow rock (for checking the ore colours)."],
+    ["Mining: ore hunt", "--ore-hunt", "MINING. Yellow rocks are mined to half health and finished only when a wanted ore shows on them. Grey rocks are mined as usual. Press Start, then Run / Pause."],
+    ["Mining: everything", "--all", "MINING. Mines every rock, yellow Eclipse rocks first, and sells when full. Press Start, then Run / Pause."],
+    ["Mining: moon rocks only", "--moon-only", "MINING. Mines only the grey Moon rocks and leaves the yellow ones for you. Press Start, then Run / Pause."],
+    ["Mining: record ores", "--all --record-ores", "MINING. Mines everything and saves close-ups of every yellow rock (for checking the ore colours). Press Start, then Run / Pause."],
+    ["Raids: boss + 4 raids + sell", "(raids)", "RAIDS. Kills the boss, plays 4 raids, sells, and does it again. Before you press Start: be in the game on the island with Roblox in FULLSCREEN (F11). Then leave the mouse and keyboard alone. It starts by itself: Stop (or F8) ends it."],
 ]
 
 ; (name, what to run, what it does, brings Roblox forward) - as launcher.pyw's tools
@@ -63,7 +64,7 @@ keyQuit := HotkeyName("quit", "F8")
 
 g := Gui(, "Forge macro")
 g.SetFont("s10")
-g.AddText(, "Mode")
+g.AddText(, "What to run")
 modeBox := g.AddDropDownList("w260 Choose1", ModeNames())   ; Choose1 = Ore hunt: the main mode
 hint := g.AddText("w640 h40", MODES[1][3])
 modeBox.OnEvent("Change", (*) => hint.Text := MODES[modeBox.Value][3])
@@ -107,6 +108,8 @@ HotkeyName(which, default) {  ; the key names in config.json (hotkeys section), 
 
 Start() {
     mode := MODES[modeBox.Value]
+    if mode[2] = "(raids)"
+        return StartRaids(mode[1])
     Launch("macro", "forge_topdown.py " mode[2], true, "paused", mode[1])  ; it starts paused: Run / Pause (or the key in Roblox) sets it going
 }
 
@@ -130,6 +133,77 @@ Launch(what, args, controllable, newState, label) {  ; one job at a time, on the
     SetState(newState)
 }
 
+RAIDS_QUIT_MSG := 0x5555             ; raids.ahk quits through its own Quit() when it gets this message (the same as its F8)
+RAIDS_GRACE_MS := 40000
+raidsLogAt := 0
+
+StartRaids(label) {  ; the watchdog (ahk\watchdog.ahk) runs raids.ahk and starts it again if it dies; it ends when raids.ahk says "finished"
+    global proc, job, jobLabel, zipPath, raidsLogAt
+    if proc
+        return
+    Say("[launcher] " label "  (" FormatTime(, "HH:mm:ss") ")")
+    try
+        proc := ProcPipe(Format('"{1}" "{2}\watchdog.ahk" --live --cycles 0 --max-hours 8', A_AhkPath, A_ScriptDir), ROOT)
+    catch as e {
+        Say("[launcher] couldn't start it: " e.Message)
+        return
+    }
+    job := "raids"
+    jobLabel := label
+    zipPath := ""
+    raidsLogAt := 0
+    try raidsLogAt := FileGetSize(EnvGet("LOCALAPPDATA") "\ForgeMacro\raids.log")   ; (only what it writes from now on is shown)
+    SetState("running")
+    SetTimer(RobloxToFront, -1500)     ; (it waits at "Roblox isn't in front" otherwise)
+}
+
+RaidsWindow() {  ; raids.ahk's hidden main window, or 0
+    DetectHiddenWindows(true)
+    SetTitleMatchMode(2)
+    return WinExist("raids.ahk ahk_class AutoHotkey")
+}
+
+StopRaids() {  ; ask raids.ahk to quit itself (it lets go of every key and logs "finished": the watchdog then ends too). Never kill it: the watchdog would start it again and a kill leaves keys held down
+    global stopDeadline
+    hw := RaidsWindow()
+    if hw {
+        PostMessage(RAIDS_QUIT_MSG, 0, 0, , "ahk_id " hw)
+        Say("[launcher] asked the raids macro to stop: it lets go of the keys first")
+    } else {
+        Say("[launcher] the raids macro isn't running: ending the watchdog")
+        proc.Terminate()
+    }
+    stopDeadline := A_TickCount + RAIDS_GRACE_MS
+    SetState("stopping")
+}
+
+EndRaidsHard() {  ; only when it ignored the request for RAIDS_GRACE_MS: end both and let go of the keys ourselves
+    proc.Terminate()
+    if hw := RaidsWindow()
+        try ProcessClose(WinGetPID("ahk_id " hw))
+    for k in ["w", "a", "s", "d", "x", "z", "1", "2"]
+        Send("{" k " up}")
+    Click("up")
+    Click("right up")
+}
+
+RaidsLogLines() {  ; show the main lines of raids.log in the output box (shared read: the macro keeps writing)
+    global raidsLogAt
+    try {
+        f := FileOpen(EnvGet("LOCALAPPDATA") "\ForgeMacro\raids.log", "r", "UTF-8")
+        if f.Length < raidsLogAt
+            raidsLogAt := 0
+        f.Seek(raidsLogAt)
+        text := f.Read()
+        raidsLogAt := f.Pos
+        f.Close()
+        for line in StrSplit(text, "`n", "`r") {
+            if RegExMatch(line, "^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d)  (.*)$", &m) && RegExMatch(m[2], "i)raid \d|boss:|cycle|ERROR|STOPPED|sale says|rejoin|ALERT|totals|finished|calibration")
+                Say(m[1] "  " m[2])
+        }
+    }
+}
+
 Toggle() {
     if proc && job = "macro" && (state = "paused" || state = "running") {
         proc.Send("toggle")
@@ -140,6 +214,8 @@ Toggle() {
 
 Stop() {
     global stopDeadline
+    if proc && job = "raids" && state != "stopping"
+        return StopRaids()
     if proc && state != "stopping" {
         if job = "logs" || job = "update"  ; (not listening for "quit")
             return proc.Terminate()
@@ -154,6 +230,8 @@ Tick() {  ; read what the macro prints (always: a full pipe would freeze it mid-
     if !proc
         return
     proc.Poll()
+    if job = "raids"
+        RaidsLogLines()
     for line in proc.Lines() {
         Say(line)
         if job = "macro" {
@@ -168,8 +246,13 @@ Tick() {  ; read what the macro prints (always: a full pipe would freeze it mid-
             zipPath := Trim(line)
     }
     if state = "stopping" && A_TickCount > stopDeadline && proc.Alive() {
-        Say("[launcher] it didn't stop in " GRACE_MS // 1000 " s - ending it")
-        proc.Terminate()
+        if job = "raids" {
+            Say("[launcher] it didn't stop in " RAIDS_GRACE_MS // 1000 " s - ending it")
+            EndRaidsHard()
+        } else {
+            Say("[launcher] it didn't stop in " GRACE_MS // 1000 " s - ending it")
+            proc.Terminate()
+        }
     }
     if !proc.Alive() {
         proc.Poll()
@@ -198,11 +281,15 @@ SetState(s) {
     global state
     state := s
     titles := Map(
-        "stopped", "Not running. Pick a mode and press Start. It starts paused: then press Run / Pause (or " keyToggle " in Roblox). Roblox must stay in front while it runs.",
+        "stopped", "Not running. Pick what to run, read the line above, then press Start.",
         "paused", "Paused. Press Run / Pause (or " keyToggle " in Roblox) to go. Roblox is brought to the front for you.",
         "running", "Running. Keep Roblox in front. " keyToggle " pauses, " keyQuit " quits.",
         "stopping", "Stopping... letting go of the keys and saving the stats.",
         "tool", jobLabel ". Stop ends it.")
+    if job = "raids" {
+        titles["running"] := "Raids running: boss, 4 raids, sell, again. Keep Roblox in front and leave the mouse and keyboard alone. Stop (or F8) ends it."
+        titles["stopping"] := "Stopping... the raids macro is letting go of the keys."
+    }
     status.Text := titles[s]
     busy := s != "stopped"
     bStart.Enabled := !busy
@@ -242,6 +329,20 @@ Quit(*) {  ; however this script ends: ask the macro to stop, wait, and only the
     global proc
     if !proc
         return
+    if job = "raids" {
+        if proc.Alive() {
+            if hw := RaidsWindow()
+                PostMessage(RAIDS_QUIT_MSG, 0, 0, , "ahk_id " hw)
+            end := A_TickCount + RAIDS_GRACE_MS
+            while proc.Alive() && A_TickCount < end
+                Sleep 100
+            if proc.Alive()
+                EndRaidsHard()
+        }
+        proc.CloseHandles()
+        proc := ""
+        return
+    }
     if proc.Alive() && (job = "logs" || job = "update")
         proc.Terminate()  ; (these don't listen for "quit")
     if proc.Alive() {

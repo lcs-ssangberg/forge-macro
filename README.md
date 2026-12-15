@@ -92,6 +92,8 @@ Each `.bat` file just runs a command, so you can also type the command in PowerS
 | `Start ore hunt.bat` | Mines yellow rocks only to half health and finishes just the ones showing a rare (violet/purple) ore | `python forge_topdown.py --ore-hunt` |
 | `Start recording ores.bat` | Mines as usual and saves close-ups of every yellow rock | `python forge_topdown.py --record-ores` |
 | `Test what it sees.bat` | Shows what it detects, presses nothing | `python forge_topdown.py --test` |
+| `Start raids.bat` | The raids macro: boss, then 4 raids, then sells, over and over (see below) | `ahk\watchdog.ahk --live --cycles 0` with AutoHotkey v2 |
+| `Test what raids sees.bat` | Checks what the raids macro can read on your screen, presses nothing | `ahk\raids.ahk --check` with AutoHotkey v2 |
 | `Test selling.bat` | Does one selling trip, then stops | `python forge_topdown.py --test-sell` |
 | | One selling trip walking to Greedy Cey, even with the gamepass | `python forge_topdown.py --test-sell --walk` |
 | `Collect logs.bat` | The zip of logs to send when something's wrong | `python collect_logs.py` |
@@ -100,6 +102,26 @@ Each `.bat` file just runs a command, so you can also type the command in PowerS
 | `Update.bat` | Gets the newest version | `python update.py` |
 
 **Sell-anywhere gamepass:** choose *Stash gamepass* in the launcher's Settings, or set `"method": "stash"` in the `topdown_sell` part of `config.json`. It then sells from the inventory (T) wherever it stands, and walks to Greedy Cey only if that fails. Favourited items are never sold.
+
+## Raids macro (boss + 4 raids)
+
+This is separate from the mining macro: it kills the boss (Asura's Temple), plays 4 raids in the Tower of Hell, goes back to the island, sells, and starts again. Run only one macro at a time.
+
+**What you need, once:**
+1. **AutoHotkey v2** (free): download it from [autohotkey.com](https://www.autohotkey.com), choose v2, install with the default settings. (The mining macro doesn't need it.)
+2. **The Python part is already installed** if the mining macro works: the raids macro uses it for selling.
+3. **Windows text recognition (OCR) in English.** Windows has it if English is one of your Windows languages (*Settings > Time & language > Language & region*). The macro reads the game's menus by their text.
+
+**Every time:**
+1. Open Roblox, join The Forge and stand on the island. Make Roblox **fullscreen** (press **F11** in the game) and close any menus.
+2. Double-click **`Start raids.bat`**. Roblox must stay in front: don't click on other windows or use the mouse and keyboard while it runs.
+3. Press **F8** to stop it (it lets go of every key). It stops by itself after 8 hours.
+
+**Things to know:**
+- The boss opens every 10 minutes: the macro waits at the door for it. The 4 raids take about 14 minutes with the usual build; a damage buff in the game lasts 15 minutes.
+- **Screen sizes:** tested at 2880x1800 and 1920x1080 (fullscreen). On other sizes it may not find the boss door's **E** prompt. Run **`Test what raids sees.bat`** with the game open (it presses nothing and lists what it can read), and if it says "no" for things that are on your screen, double-click **`Collect logs.bat`** and send the zip.
+- The first time on a screen it also measures your mouse turning (about 10 seconds at the start, the camera spins a bit): your mouse and Roblox camera settings differ from other people's, and the boss door walk depends on turning exactly the right amount.
+- Something wrong? **`Collect logs.bat`** now includes the raids macro's logs and screenshots.
 
 ## Phone messages
 
