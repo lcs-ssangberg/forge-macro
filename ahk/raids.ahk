@@ -23,7 +23,8 @@
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
 KEY_MS := Map("w", 50, "a", 50, "s", 50, "d", 50)   ; how long each spin key is held ("spin faster": was 100; the A-long / D-short bias made the character drift LEFT: the drift corrections all went D, so equal now)
 SKILL_KEYS := ["x"]             ; the skills pressed. x only: the user wants z off in the raids (2026-12-14)
-SKILL_FROM_WAVE := 8            ; the skill is used from this wave on (waves 8, 9, 10 have the bosses)
+BOSS_WAVE_FROM := 8             ; waves 8, 9, 10 have the bosses (the HP watch and the hold variants start here)
+SKILL_FROM_WAVE := 10           ; the x skill is used from this wave on: wave 10 only (user, 2026-12-15; it was 8)
 SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
 SKILL_ANIM_MS := 1000          ; ... and stay off the attack this long after it (the skill's own animation)
 SKILL_RETRY_MS := 3000         ; no cooldown showing after a press = it didn't fire: try again this soon
@@ -733,7 +734,7 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
 
 DeathCheck(n, wave) {   ; true when it clicked a resurrection button (the caller lets go of its spin key)
     static next := 0, shots := 0, lastFrac := 1, lastAt := 0, tries := 0, lastRaid := 0
-    if !DEATH_WATCH || gMode != "live" || wave < SKILL_FROM_WAVE || A_TickCount < next
+    if !DEATH_WATCH || gMode != "live" || wave < BOSS_WAVE_FROM || A_TickCount < next
         return false
     next := A_TickCount + 2500
     if lastRaid != n
@@ -910,8 +911,8 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             fixKey := st.key, fixUntil := now + st.ms
             KeyDown(fixKey)
         }
-        holdStill := holdVar && wave >= SKILL_FROM_WAVE && wave <= HOLD_MAX_WAVE && bbSeen && bbPresent && now - bbHitAt < FACE_PATIENCE_MS   ; the swings land: stay facing the boss
-        if holdVar && wave >= SKILL_FROM_WAVE && wave <= HOLD_MAX_WAVE && holdStill != wasHold {
+        holdStill := holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && bbSeen && bbPresent && now - bbHitAt < FACE_PATIENCE_MS   ; the swings land: stay facing the boss
+        if holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && holdStill != wasHold {
             wasHold := holdStill
             Log("raid " n ", wave " wave ": " (holdStill ? "hitting the boss: standing still" : "no damage for " FACE_PATIENCE_MS // 1000 " s: spinning to find it"))
         }
@@ -928,7 +929,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 KeyDown(cur)
         }
         AttackDown()
-        canSkill := bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= SKILL_FROM_WAVE)   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
+        canSkill := wave >= SKILL_FROM_WAVE && (bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill {   ; (the cooldown runs from the last press)
             fired := UseSkill("raid " n ", wave " wave)
             nextSkill := A_TickCount + (fired ? SKILL_EVERY_MS : SKILL_RETRY_MS)

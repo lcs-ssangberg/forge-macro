@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: the x skill only on wave 10
+- User decision: the skill (up to ~500k damage, but it dashes the character off the boss) is used on wave 10 only; it was waves 8-10 (~5 casts a raid, one every ~20 s for an 18 s cooldown). `SKILL_FROM_WAVE` is 10 now; the new `BOSS_WAVE_FROM` = 8 keeps the HP watch and the hold variants where they were. The boss fight (boss.ahk) is unchanged.
+- First full cycle at 1080 (boss, then raids): boss dead in 25 s, raid 1 won in 216 s, raid 2 in 188 s, no errors; menus, squad arrow, FIND MATCH, wave counter, HP bar, arena drift and the result screens all read at 1080.
+
 ## 2026-12-15 - Raids at a real 1920x1080: the boss step works (door in 5.2 s, boss dead in 32 s)
 - Tested with the PC's display switched to 1920x1080@120 and Roblox in fullscreen (F11), not a resized window (a window lays the UI out differently). Switch with `ChangeDisplaySettingsEx` (temporary; a reboot restores 2880x1800).
 - **The door turn: "92" is a pixel count, not 92 degrees.** `TURN_DEG` 92 x `PX_PER_DEG` 6 = a 552 px right-drag. Measured with an arrow-key ruler (Roblox turns 120 degrees a second on Left/Right, so 767 ms is exactly 92 degrees; compare the compass change of that with the compass change of the drag, both from the same start): the 552 px drag turns **70.3 real degrees at 2880** (69.3 and 70.8) and **104 at 1080**. So the door needs ~70 degrees; the same 552 px over-turned by ~34 degrees at 1080 (shrine far to the left) and every angle sweep (88-96) missed.
