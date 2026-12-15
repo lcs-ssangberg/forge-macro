@@ -6,6 +6,19 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: screen sizes tested live (one PC, this panel)
+| size | Windows scaling | door | boss | raids / menus | sale |
+|---|---|---|---|---|---|
+| 2880x1800 | 150% | 5.1 s | dead 28 s | 4 of 4 won (14:47) | sold |
+| 2560x1600 | 100% | 5.2 s | not run | not run | not run |
+| 1920x1200 | 100% | 5.1 s | not run | not run | not run |
+| 1920x1080 | 100% | 5.1 s | dead 25-32 s | 7 of 8 won over 2 cycles (14:59, 15:06) | sold |
+| 1600x1000 | 100% | 5.2 s | dead 30 s | 1 raid won (revive used) | sold |
+| 1280x720 | 100% | 5.1 s (1 of 2 first tries walked into a world sign, the retry rule recovered) | dead 31 s | 1 raid won (revive used) | FAILED (the Python menu search measured the menus at 0.44x its pictures and missed the inventory's sell button) |
+- The 552 px drag turns 103-106 degrees at every 100% size and 70 at 2880 (150%): the gain follows the Windows scaling. `CalibrateTurn` measured it at every size (compass read at 1080/1280/1600/1920x1200/2560; unreadable ones fell back to 4.0 px/deg = 6 x dpi/144, a 368 px door turn).
+- At 1280x720 and 1600x1000 the skill cooldown label ("Unstoppable Force (17s)") is often not read (4 of 6 presses logged "NO cooldown showed" against 2 of 35 at 1080/2880): the macro then retries the press every 3 s. Not fixed. The earlier cast start (0.4 s before the cooldown ends) did not change the retry rate at normal sizes (2 of 35 before and after).
+- Not tested: a full 4 raid cycle at any size below 1080, 2560x1440, 3840x2160, 1366x768, 1600x900 (this panel does not offer them), a Windows scaling of 125% or 175%.
+
 ## 2026-12-15 - Raids at 1280x720 (and the first successful revive)
 - **Revive works:** at 1280x720 raid 1 died in wave 10 with the bosses at 20% and 4%; the death screenshot shows the popup: a Resurrection Stone icon, a **REVIVE** button under it and "Once per raid / 5 left". With `Revive` first in `REVIVE_WORDS` the macro clicked the button (640,592), the character was back at 28,084 / 28,347 HP and the raid was won (217 s).
 - **Gain by Windows scaling, not by width:** the 552 px drag turns 103-106 degrees at 1280x720 and at 1920x1080 (both 100% scaling) and 70 at 2880x1800 (150%). The unreadable-compass fallback now scales 6 px/deg by the Windows DPI (`6 x dpi/144`: 4.0 at 100%), not by the width, and the "tuned setup" that skips calibration is `TunedSetup()` = 2880 wide AND 144 DPI.
