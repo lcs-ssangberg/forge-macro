@@ -8,7 +8,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## 2026-12-15 - Watchdog: a fresh start is not "quiet"
 - The watchdog judged a just-started macro by the OLD log's age, so after one hang it restarted the macro every 15 s (each restart rejoins the game) until it gave up. Quiet time now counts from the macro's start at most.
-- Cause of that hang: a `tail -F` left reading raids.log kept the macro's log lines from being written (Log() drops a line after 8 tries), the log looked dead and the watchdog killed a healthy macro. Never follow raids.log with tail; read it with a shared-read open (poll.ps1) or `Get-Content -Tail`.
+- Cause of that hang: a `tail -F` left reading raids.log kept the macro's log lines from being written (tested: 150 of 150 appends failed with it, 150 of 150 worked without) (Log() drops a line after 8 tries), the log looked dead and the watchdog killed a healthy macro. Never follow raids.log with tail; read it with a shared-read open (poll.ps1) or `Get-Content -Tail`.
 
 ## 2026-12-15 - Raids: HP watch, resurrection stone at 0 HP
 - User: dying in wave 10 is not hitting the boss enough; if the character dies use the resurrection stone (a button low in the middle

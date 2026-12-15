@@ -90,7 +90,13 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   id / handle, never by the title "Forge macro".
 - Check AHK scripts with `AutoHotkey64.exe /ErrorStdOut /validate file.ahk` from PowerShell (Git Bash turns `/flags`
   into paths and actually runs the script). Validation misses runtime mistakes (e.g. a static method called through `this`).
-- Never follow `raids.log` with `tail -F` (or any open that denies writes): the macro's log lines are dropped, the watchdog sees a dead log and kills a healthy macro. Poll it with `Get-Content -Tail` or a shared-read open.
+- Never follow `raids.log` with `tail -F` (Git Bash tail, also what the Monitor tool runs): tested 2026-12-15 on a scratch file, 150 of 150 AHK
+  FileAppend calls failed while tail ran, 150 of 150 worked without it. The macro's log lines get dropped, the watchdog sees a dead log and kills a
+  healthy macro. Poll with `powershell -File tools\poll.ps1 -Wait 540` (shared-read open, keeps its own position mark) or `Get-Content -Tail`.
+- `tools/`: `poll.ps1` (the safe log poll above), `rb.py` (Roblox helper: `front` brings it to the front, `shot`, `key`, `click`, `move`, `scroll`; never use
+  it while a run is live), `game_settings_baseline.txt` (the game's original Graphics settings, to restore them).
+- Editing the live macro: copy `ahk/raids.ahk` to `ahk/raids_tmp.ahk`, edit the copy, validate it, `mv` it over `raids.ahk`, commit. The running process keeps
+  its old code; restart it at a cycle boundary (`Stop-Process` the raids.ahk pid, the watchdog restarts it in ~15 s; a restart rejoins the game).
 - Raids OCR: search text only in tight regions and as whole words (the OCR drops letters from small text, and a short word like
   "Skip" matched the capture tooltip). Never draw anything over the game while it runs (a tooltip is read as game text).
   `ahk/boss.ahk` can't be validated alone (it needs raids.ahk's helpers; the validator hangs): validate `ahk\raids.ahk`.

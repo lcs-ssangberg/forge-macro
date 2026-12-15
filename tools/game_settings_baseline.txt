@@ -1,0 +1,9 @@
+The Forge in-game Settings > Graphics, as found 2026-12-15 00:3x (Roblox Graphics Quality was 10/10, restored after my level-1 test):
+Graphics Preset: Medium | Render Distance: 550 | Other Players: Everyone | Effects: Reduced (middle of 3) | Other Players' Effects: Nearby
+Item Shadows: ON | Shadows: OFF | Other Players' Shadows: OFF | Bloom & Sun Rays: ON | Map Lights: No Shadows (middle of 3)
+Event Screen Effects: ON | Detailed Textures: ON | Cape/Wing Physics: ON | Wind Lines: ON | Name Effects: ON
+Brightness 0% | Contrast 0% | Saturation 0% | FPS Counter: ON
+Menu path: top-left hamburger (139,19 in a 1440-wide screenshot) > Settings > Graphics.
+
+Power (changed 2026-12-15 for the overnight run, AC only): display-off was 600 s, sleep was 18000 s (5 h); now both 0 (never). Restore: powercfg /change monitor-timeout-ac 10 ; powercfg /change standby-timeout-ac 300
+Toast notifications: ToastEnabled was unset (on); now 0 under HKCU\Software\Microsoft\Windows\CurrentVersion\PushNotifications. Restore: set to 1.
