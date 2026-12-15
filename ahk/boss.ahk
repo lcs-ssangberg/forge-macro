@@ -6,10 +6,11 @@
 ; the cutscene's Skip button is clicked whenever it shows. The boss lobby only opens every 10 minutes: E is tried again until it does.
 
 TURN_DEG := 92               ; how far the camera is turned right after the teleport. Live 2026-12-14: 35, 60 and 75 missed the door, 90 reached it in 6 s and was "almost perfect, maybe 2 more" (--turn N tries another)
-PX_PER_DEG := 6              ; (no longer used for turns: they hold the arrow keys now, see TurnDeg in raidlib.ahk)
+PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg): used at 2880 wide only, where it was tuned; other widths turn by the compass (TurnToHeading)
 DOOR_HEADING := -57          ; the compass reading (CompassHeading, raidlib.ahk) when the camera faces the door: the post-teleport view reads ~33 and the 2880 runs that reached the door ended at -56..-58. A fixed 92 degree turn ended at -60 here and walked into boulders: the start heading varies a little, so turn to this reading, not by an amount
 TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
 BOSS_STEP_MS := 1500          ; E opened the map instead of the lobby: walk this much further forward, then try E again
+MIN_WALK_MS := 3500          ; W held at least this long before an E prompt counts (the door is ~6 s from the teleport; the waypoint's E is much nearer)
 WALK_TIMEOUT_MS := 12000     ; W held this long without an E prompt = a missed door (a good walk takes ~6 s; was 20 s)
 LOBBY_WAIT_MS := 1500000     ; the lobby opens every 10 min but only for a short while: keep trying E for 25 (11 was too tight once a window was missed)
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
@@ -130,7 +131,9 @@ TurnCamera() {
     Log("boss: turning the camera " TURN_DEG " degrees right")
     if gMode != "live"
         NotLive("turn the camera " TURN_DEG " degrees to the right (hold the Right arrow " Round(TURN_DEG / CAM_KEY_DEG_PER_S * 1000) " ms)")
-    if !TurnToHeading(DOOR_HEADING) {   ; (compass unreadable: the fixed turn, held on the arrow keys)
+    if GameRect().w = 2880 {   ; the tuned setup: the original mouse turn, exactly as before (92 degrees x 6 px/deg was "perfect" here)
+        RightDrag(TURN_SIGN * TURN_DEG * PX_PER_DEG)
+    } else if !TurnToHeading(DOOR_HEADING) {   ; (compass unreadable: the fixed turn, held on the arrow keys)
         Log("boss: the compass can't be read: turning by the fixed " TURN_DEG " degrees")
         TurnDeg(TURN_SIGN * TURN_DEG)
     }
@@ -147,7 +150,7 @@ WalkToDoor() {
         Nap(80)
         if !gHeldKeys.Has("w")
             KeyDown("w")                        ; (after a pause)
-        if FindE()
+        if A_TickCount - start > MIN_WALK_MS && FindE()   ; (an E before this is the waypoint's, not the door's: never press E until we have really walked toward the door)
             break
         if A_TickCount - start > WALK_TIMEOUT_MS {
             ReleaseAll()
