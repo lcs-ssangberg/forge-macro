@@ -32,9 +32,8 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   leave-and-rejoin (29 s: Esc, L, Enter, then `roblox://placeId=76558904092080`). Rejoin happens before the first boss run, after 2 errors in a
   row, and if Reconnect fails; a load over 1 min rejoins again. Boss fight: z once after the first forward walk; after the Skip walk 6 s, then stand
   still and attack while the boss bar falls (boss_bars.py), x only while hitting, spin only when no damage for 3.5 s.
-  NOT yet watched live: that latest boss change end to end, the facing experiment (every 3rd raid), Reconnect on a real Disconnected, phone alerts
-  arriving, a full unattended cycle chain. Known problems: the walk to the boss door failed repeatedly during a world event (comet star) and after
-  the camera was left top-down (the raid half ends on the island, which resets it); a macro that "Disconnected" stopped it once (now clicks Reconnect).
+  Known problems: the walk to the boss door fails after a world event or a turned camera (now: rejoin once and retry); a macro that "Disconnected"
+  stopped it once (now clicks Reconnect). Still NOT watched live: Reconnect on a real Disconnected, phone alerts arriving.
   Logs: `%LOCALAPPDATA%\ForgeMacro\raids.log`, `watchdog.log`. Offline detector test: `tests/test_raid_detect.ahk` over `research/raids/` (untracked, 134 MB+,
   never commit). Details of every change: CHANGELOG.md (top entries).
 - **Overnight run 2026-12-15 (watched live):** `ahk\watchdog.ahk --live --cycles 0 --max-hours 7` ran the whole chain (boss -> 4 raids ->
@@ -49,6 +48,16 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   used it can make its virtual display the only screen (2556x1179): the macro then can't find its menus; it needs the 2880x1800 panel.
   PC settings changed for the night (restore if wanted): toasts off (`HKCU\...\PushNotifications\ToastEnabled` = 0), display-off/sleep timeouts 0 on AC
   (`powercfg /change monitor-timeout-ac 10`, `standby-timeout-ac 300`), game preset on Low (was Medium).
+- **Raids, state 2026-12-15 11:30:** `dev` has ~20 unpushed commits (latest `eb95558`); run is live (`ahk\watchdog.ahk --live --cycles 0 --max-hours 7`).
+  Overnight: 119/124 raids won (96%), ~206 s each, 0 lost in the last 30. Boss waves spin (no boss tracking exists: every locator failed, see CHANGELOG).
+  `DeathCheck` (raids.ahk) reads HP every 2.5 s from wave 8; at 0 HP it clicks a "Resurrection/Revive/Stone" button and re-equips the sword (1, 2).
+  It has NEVER fired: the real button text is unknown. After the first death read `raids.log` ("hp ... DEAD; low-middle text: ...") and the
+  `death_*.png` / `lowhp_*.png` in `%LOCALAPPDATA%\ForgeMacro`, then fix `REVIVE_WORDS`. HP misreads like "8/29,543" are OCR dropping leading digits.
+  **Next planned: other resolutions.** The raids code is tuned on 2880x1800: fixed spots in raiddetect.ahk (MAP_ICON, SQUAD_ARROW_DY, DIFF_ARROW_DX),
+  the YES click offsets, pixel distances (arena tolerance 90, x dash ~70, PX_PER_DEG 6), the E-prompt patch (raidlib.ahk), boss_bars.py / arena_shift.py.
+  Lessons from the Python macro's multi-screen work (CHANGELOG 2026-12 entries): scale by screen width/height, but the game's UI does NOT shrink
+  uniformly (on 1920x991 the Stash tab was 0.75x, SELL 0.81x, X 0.63x of the 2880 pictures), so search buttons over a wide size range, never one scale.
+  Test by resizing the Roblox window on this PC; never while a run is live.
 - Run only one raids.ahk at a time (`#SingleInstance Force` kills the other). Stop only the processes you started; killing the macro leaves keys/mouse held
   (run a release script). Validate AHK from PowerShell with `Start-Process ... /ErrorStdOut /validate ahk\raids.ahk -Wait -PassThru` (check ExitCode 0).
 - The ponytail plugin's prompt hook needed Node.js: installed 2026-12-14 (winget OpenJS.NodeJS.LTS); restart Claude Code to pick up the PATH.
