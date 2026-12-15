@@ -8,7 +8,9 @@
 ;   AutoHotkey64.exe tests\test_raid_detect.ahk | Out-String
 ; (The shots were OCR'd whole here; the live script OCRs the same words on the real screen - first live run: raids.ahk --check.)
 
-DIR := A_ScriptDir "\..\research\raids\"
+DIR := EnvGet("FORGE_SHOTS") ? EnvGet("FORGE_SHOTS") : A_ScriptDir "\..\research\raids\"   ; (FORGE_SHOTS / FORGE_SHOT_W / FORGE_SHOT_H: the same shots resized, to test another resolution)
+SHOT_W := EnvGet("FORGE_SHOT_W") ? Integer(EnvGet("FORGE_SHOT_W")) : 2880
+SHOT_H := EnvGet("FORGE_SHOT_H") ? Integer(EnvGet("FORGE_SHOT_H")) : 1800
 ; shot -> the detectors that must fire. Everything not listed must be silent.
 EXPECT := Map(
     "01_spawn.png", [], "02_map_open.png", ["MapOpen"],
@@ -51,7 +53,7 @@ for shot, want in EXPECT {
         report .= "skip (no file) " shot "`n"
         continue
     }
-    s := Scan.File(DIR shot)
+    s := Scan.File(DIR shot, SHOT_W, SHOT_H)
     checks += 1
     if RegExMatch(s.text, NO_TICKETS_RE) {   ; the "no tickets" pattern must never fire on a normal screen
         fails += 1

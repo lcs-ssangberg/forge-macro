@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Other resolutions: first look at 1920x1080 (work in progress)
+- Test setup: Roblox windowed with a 1920x1080 CLIENT area in physical pixels (this panel is 2880x1800 at 150% scaling, so PowerShell's 1920x1200 is not the real size). Real shots: `research/` is untracked, 1080 shots live in the session scratch folder.
+- `tests/test_raid_detect.ahk` can now run on resized copies of the shots: env `FORGE_SHOTS` (folder), `FORGE_SHOT_W`, `FORGE_SHOT_H`. Default is unchanged (2880x1800, 928 checks, 0 failed). The same shots shrunk to 1920x1200 give 12 fails, all small text (teleport question, boss name, wave counter). OCR upscaling through `Scan.File` made it worse (its coordinates are not mapped back), so that is not a valid probe.
+- Real 1080 findings so far: horizontal fractions match the 2880 shots to 0.001 (UI scales with width); vertically the centred panels follow `y = H/2 + (y2880 - 900) * W/2880`; edge-anchored HUD is still to be checked. `SQUAD_ARROW_DY` is better scaled by width (44/2880) than by height. `MAP_ICON` is right as it is. `FindMatch`, `SquadLabel`, `TowerCard` fire; `EventsMenu` ("Dungeons" at y 0.37) misses its region (0.40-0.52); the map title is read "Minimop" live, so `HitMapOpen` now accepts one-letter OCR slips (`FindRaw`, same region).
+- Open: the teleport question ("Do you want to teleport to...") is not read at all at 1080 on a full-screen scan (needs a tight region with OCR scale, untested live), YES offsets (0, -22, -40, -10 px) and map-icon nudges should scale by width, the E-prompt patch, `boss_bars.py` / `arena_shift.py` (arena_shift uses a fixed 720x450 resize, wrong for 16:9), ARENA_TOL_PX / dash distances.
+
 ## 2026-12-15 - Watchdog: a fresh start is not "quiet"
 - The watchdog judged a just-started macro by the OLD log's age, so after one hang it restarted the macro every 15 s (each restart rejoins the game) until it gave up. Quiet time now counts from the macro's start at most.
 - Cause of that hang: a `tail -F` left reading raids.log kept the macro's log lines from being written (tested: 150 of 150 appends failed with it, 150 of 150 worked without) (Log() drops a line after 8 tries), the log looked dead and the watchdog killed a healthy macro. Never follow raids.log with tail; read it with a shared-read open (poll.ps1) or `Get-Content -Tail`.

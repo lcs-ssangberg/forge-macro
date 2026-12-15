@@ -24,7 +24,7 @@ HitStashFull(s) => s.Find("filled all the available slots", [0, 0, 1, 1]) ; "You
 HitGoToIsland(s) => s.Find("Island", [0.60, 0.75, 0.85, 0.90])           ; "Go To Island": leaves the raid (the OCR sometimes drops "Go To")
 
 ; ---- the boss half
-HitMapOpen(s) => s.Find("Minimap", [0.25, 0.18, 0.40, 0.28])                      ; the M map's window title (not the small tab at the top right)
+HitMapOpen(s) => s.FindRaw("i)^m[il1]n[il1]m[aeo]p$", [0.25, 0.18, 0.40, 0.28])   ; the M map's window title (not the small tab at the top right); at 1920x1080 the OCR reads it "Minimop"
 HitTeleportAsk(s) => s.Find("Do you want to teleport", [0.30, 0.45, 0.48, 0.54])   ; the question after clicking a waypoint
 HitTeleportTarget(s) => s.Find("Asura's Temple", [0.30, 0.46, 0.50, 0.54])         ; ... naming where it would go
 HitYes(s) => s.Find("YES", [0.30, 0.52, 0.40, 0.57])
