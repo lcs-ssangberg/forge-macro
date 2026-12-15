@@ -38,7 +38,7 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   Logs: `%LOCALAPPDATA%\ForgeMacro\raids.log`, `watchdog.log`. Offline detector test: `tests/test_raid_detect.ahk` over `research/raids/` (untracked, 134 MB+,
   never commit). Details of every change: CHANGELOG.md (top entries).
 - **Overnight run 2026-12-15 (watched live):** `ahk\watchdog.ahk --live --cycles 0 --max-hours 7` ran the whole chain (boss -> 4 raids ->
-  Go To Island -> sell -> boss ...) for hours. Boss waves were A/B tested (`HOLD_MODE`): **spin 28/28 won (211 s), hold 24/27 won (217 s)**, so
+  Go To Island -> sell -> boss ...) for hours. Boss waves were A/B tested (`HOLD_MODE`): **spin 62/63 won (208 s), hold 25/28 won (217 s)** over 91 raids, so
   the default is "spin" (`--hold` / `--ab` bring the variants back). Waves 3-7 are timer-driven (15-17 s each, sd ~2 s), so a raid has a floor of
   ~200 s; the macro is within ~5% of it. Every raid appends `time,cycle,raid,variant,result,secs,wave8,wave9,wave10` to `%LOCALAPPDATA%\ForgeMacro\raid_stats.csv`.
   Fixes made on the way: boss "dead" check waits 8 scans; boss-only runs

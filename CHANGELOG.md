@@ -7,7 +7,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 
 ## 2026-12-15 - Raids: spin is the default again (A/B result)
-- Overnight A/B, 55 raids: **spin 28/28 won, mean 211 s (median 208); hold 24/27 won, mean 217 s (median 216)**. Hold (all waves, then
+- Overnight A/B, 91 raids (01:34-08:15): **spin 62/63 won, mean 208 s (median 204); hold 25/28 won, mean 217 s (median 216)**. (At the time of the switch it was 28/28 against 24/27; the 3 hold losses and the 1 spin loss were all in wave 10.) Hold (all waves, then
   waves 8-9 only) was faster in wave 9 but gave no total gain and lost 3 raids in wave 10 (also when wave 10 itself spun).
   `HOLD_MODE` now defaults to "spin"; `--hold` and `--ab` bring the variants back.
 
