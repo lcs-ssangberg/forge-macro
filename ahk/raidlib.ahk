@@ -233,7 +233,10 @@ FindE(region := [0.40, 0.30, 0.60, 0.55]) {   ; the E prompt in a part of the ga
     ; The UI does not shrink with the width (the prompt box is 75 px at 2880 and 66 px at 1920), so each size has its own patch:
     ; _1080 is cut from a real 1920x1080 fullscreen frame (matches 6 real prompts, nothing on 156 other frames). Another size needs another.
     g := GameRect()
-    for name in ["e_prompt_core.png", "e_prompt_core_1080.png"] {
+    names := ["e_prompt_core.png", "e_prompt_core_1080.png"]
+    if FileExist(A_ScriptDir "\..\templates\e_prompt_core_" g.w ".png")   ; a patch cut for exactly this game width (tools\cut_e_patch.py) goes first
+        names.InsertAt(1, "e_prompt_core_" g.w ".png")
+    for name in names {
         try {
             if ImageSearch(&x, &y, g.x + Round(region[1] * g.w), g.y + Round(region[2] * g.h), g.x + Round(region[3] * g.w), g.y + Round(region[4] * g.h), "*40 " A_ScriptDir "\..\templates\" name)
                 return {x: x, y: y}

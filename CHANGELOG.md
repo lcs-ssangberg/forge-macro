@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: first live death (1080): the stone is read, the click probably missed; per-width E patch lookup
+- Raid 2 of the 1080 long run (17:50): wave 10, HP read 3,202 / 28,347, then "RESURRECTION STONE ... REVIVE" in the low-middle text, `DeathCheck` clicked at 932,844 twice and re-equipped the sword; the raid still failed 12 s later. The click went to the first word that matched (`Resurrection`, the stone's title) while "REVIVE" is probably the button: `REVIVE_WORDS` now tries `Revive` first. No picture was saved: the 12 per-run low-HP shots (OCR misreads like "21/3002") were used up before the death; death shots now have their own count (8). Still to see on a real death: whether the REVIVE click revives (`death_*.png`).
+- `FindE` looks for `templates/e_prompt_core_<game width>.png` first (cut with `tools/cut_e_patch.py FRAME.png --check "frames/*.png" --write`, which finds the prompt in a real frame at any size and reports false matches), then the 2880 and 1080 patches. Tested on the 2880 door frame: it finds the prompt (the 1080 patch scaled x1.48) and the 30x41 patch matches only the two real prompts of the 32 frames.
+
 ## 2026-12-15 - Raids: the skill is started 0.4 s before its cooldown ends; a Stop message for the launcher
 - Wave-10 casts were 19-22 s apart for an 18 s cooldown: the count started when the animation ended and UseSkill first stops attacking for 0.6 s. Now `nextSkill` counts from the press and the cast starts `SKILL_LEAD_MS` (0.4 s) early, so the press lands ~0.2 s after the cooldown (target ~18.5 s apart, ~8% more casts in wave 10). Watch the "pressed but NO cooldown showed" count: an early press does not fire and costs a 3 s retry.
 - `raids.ahk` quits (same as F8) when it receives window message 0x5555: the launcher uses it for its Stop button (a keystroke sent from another script does not trigger another script's hotkey).
