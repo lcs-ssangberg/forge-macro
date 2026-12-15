@@ -21,7 +21,7 @@ def front():
     time.sleep(0.8)
 def area():
     import capture_shot; return capture_shot.roblox_area()
-VK={'t':0x54,'p':0x50,'f3':0x72,'m':0x4D,'esc':0x1B,'enter':0x0D,'tab':0x09,'l':0x4C,'r':0x52}
+VK={'f11':0x7A,'t':0x54,'p':0x50,'f3':0x72,'m':0x4D,'esc':0x1B,'enter':0x0D,'tab':0x09,'l':0x4C,'r':0x52}
 def key(n):
     vk=VK[n]; sc=u.MapVirtualKeyW(vk,0)
     u.keybd_event(vk,sc,0,0); time.sleep(0.08); u.keybd_event(vk,sc,2,0)

@@ -6,7 +6,8 @@
 ; the cutscene's Skip button is clicked whenever it shows. The boss lobby only opens every 10 minutes: E is tried again until it does.
 
 TURN_DEG := 92               ; how far the camera is turned right after the teleport. Live 2026-12-14: 35, 60 and 75 missed the door, 90 reached it in 6 s and was "almost perfect, maybe 2 more" (--turn N tries another)
-PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg)
+PX_PER_DEG := 6              ; (no longer used for turns: they hold the arrow keys now, see TurnDeg in raidlib.ahk)
+DOOR_HEADING := -57          ; the compass reading (CompassHeading, raidlib.ahk) when the camera faces the door: the post-teleport view reads ~33 and the 2880 runs that reached the door ended at -56..-58. A fixed 92 degree turn ended at -60 here and walked into boulders: the start heading varies a little, so turn to this reading, not by an amount
 TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
 BOSS_STEP_MS := 1500          ; E opened the map instead of the lobby: walk this much further forward, then try E again
 WALK_TIMEOUT_MS := 12000     ; W held this long without an E prompt = a missed door (a good walk takes ~6 s; was 20 s)
@@ -128,8 +129,11 @@ GoToBossDoor(retry := true) {
 TurnCamera() {
     Log("boss: turning the camera " TURN_DEG " degrees right")
     if gMode != "live"
-        NotLive("turn the camera " TURN_DEG " degrees to the right (right-drag " TURN_SIGN * TURN_DEG * PX_PER_DEG " px)")
-    RightDrag(TURN_SIGN * TURN_DEG * PX_PER_DEG)
+        NotLive("turn the camera " TURN_DEG " degrees to the right (hold the Right arrow " Round(TURN_DEG / CAM_KEY_DEG_PER_S * 1000) " ms)")
+    if !TurnToHeading(DOOR_HEADING) {   ; (compass unreadable: the fixed turn, held on the arrow keys)
+        Log("boss: the compass can't be read: turning by the fixed " TURN_DEG " degrees")
+        TurnDeg(TURN_SIGN * TURN_DEG)
+    }
     Nap(400)
 }
 
@@ -211,7 +215,7 @@ FightBoss(resume := false) {   ; resume: the fight is already on (a boss-only ru
         NotLive("turn the camera " BOSS_TURN_DEG " degrees left, hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
     if !resume {
         EquipWeapon()                           ; (just spawned into the arena: the weapon isn't out)
-        RightDrag(-TURN_SIGN * BOSS_TURN_DEG * PX_PER_DEG)   ; left
+        TurnDeg(-TURN_SIGN * BOSS_TURN_DEG)   ; left
         Nap(300)
     }
     start := A_TickCount

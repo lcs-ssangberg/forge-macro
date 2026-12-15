@@ -162,6 +162,67 @@ ReleaseAll() {  ; always safe to call (pause, quit, error, focus lost)
         KeyUp(k)
 }
 
+CAM_KEY_DEG_PER_S := 120   ; Roblox's own camera turn rate on the Left/Right arrow keys: measured on the compass 2026-12-15 (250 ms = 30 degrees, 500 ms = 61), the same for every mouse sensitivity, DPI and screen size
+
+TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise (negative: counter-clockwise) by holding the Right (Left) arrow
+    k := deg >= 0 ? "Right" : "Left"
+    DllCall("winmm\timeBeginPeriod", "uint", 1)   ; Sleep ticks of 1 ms instead of 15: a 15 ms error is 1.8 degrees
+    try {
+        Send("{" k " down}")
+        Sleep(Round(Abs(deg) / CAM_KEY_DEG_PER_S * 1000))
+    } finally {
+        Send("{" k " up}")
+        DllCall("winmm\timeEndPeriod", "uint", 1)
+    }
+}
+
+COMPASS_K := 2.97   ; compass strip px per degree at 1920 wide (the labels 45 degrees apart are 134 px apart); the strip does NOT scale with the width, so two labels in view re-measure it
+
+CompassHeading() {   ; the compass strip at the top: where the camera looks, in degrees (a number that FALLS when the camera turns right, rises when it turns left), or "" if no diagonal label (NE NW SE SW) is readable. The one-letter labels (N E S W) are not read by OCR, even enlarged
+    bearing := Map("ne", 45, "nw", -45, "sw", -135, "se", 135)
+    pts := []
+    for sc in [3, 2, 4, 2.5] {   ; (the OCR reads a label at one enlargement and misses it at another: take the first scale that finds one)
+        s := Scan.Screen([0.30, 0.012, 0.70, 0.075], sc)
+        for row in s.lines
+            for wd in row
+                if bearing.Has(wd.n)
+                    pts.Push({b: bearing[wd.n], x: wd.x + wd.w / 2})
+        if pts.Length
+            break
+    }
+    if !pts.Length
+        return ""
+    k := COMPASS_K * s.gw / 1920
+    if pts.Length >= 2 && Abs(pts[1].b - pts[2].b) = 90 && Abs(pts[1].x - pts[2].x) / 90 > 1.5 && Abs(pts[1].x - pts[2].x) / 90 < 8
+        k := Abs(pts[1].x - pts[2].x) / 90
+    best := pts[1]
+    for p in pts
+        if Abs(p.x - s.gw / 2) < Abs(best.x - s.gw / 2)
+            best := p
+    return best.b + (best.x - s.gw / 2) / k
+}
+
+TurnToHeading(target, tol := 1.5) {   ; turn the camera until the compass reads `target` degrees (a few tries, each reads, turns the missing angle by the arrow keys, reads again). false when the compass can't be read
+    misses := 0, turned := false
+    Loop 6 {
+        h := CompassHeading()
+        if h = "" {
+            if ++misses >= 2
+                return turned   ; (never read: false, the caller turns by a fixed amount. Read once and turned, then unreadable: trust the turn, a second fixed turn on top of it would double it)
+            Sleep(300)
+            continue
+        }
+        misses := 0
+        d := Mod(h - target + 540, 360) - 180   ; > 0: the camera is too far left: turn right by d
+        Log("camera heading " Round(h, 1) ", target " target ": " (Abs(d) <= tol ? "there" : "turning " Round(d, 1) " degrees right"))
+        if Abs(d) <= tol
+            return true
+        TurnDeg(d), turned := true
+        Sleep(400)
+    }
+    return true
+}
+
 RightDrag(dx) => RightDragXY(dx, 0)   ; sideways: turns the camera (dx > 0 = clockwise from above)
 
 RightDragXY(dx, dy) {   ; hold the right mouse button in the middle of the game and move the mouse dx, dy px (down = the camera tilts down)
@@ -190,10 +251,14 @@ FindE(region := [0.40, 0.30, 0.60, 0.55]) {   ; the E prompt in a part of the ga
     ; rounded corners show the scene behind it and the glyph's edges shift by sub-pixels (2% of the pixels differ by up to 117).
     ; So it looks for a 14x18 patch inside the E (white stem + dark box), templates/e_prompt_core.png: cut so that it matches the
     ; three real prompts we have within 40 and nothing on 27 other screenshots (2880x1800: another size needs a new patch).
+    ; The UI does not shrink with the width (the prompt box is 75 px at 2880 and 66 px at 1920), so each size has its own patch:
+    ; _1080 is cut from a real 1920x1080 fullscreen frame (matches 6 real prompts, nothing on 156 other frames). Another size needs another.
     g := GameRect()
-    try {
-        if ImageSearch(&x, &y, g.x + Round(region[1] * g.w), g.y + Round(region[2] * g.h), g.x + Round(region[3] * g.w), g.y + Round(region[4] * g.h), "*40 " A_ScriptDir "\..\templates\e_prompt_core.png")
-            return {x: x, y: y}
+    for name in ["e_prompt_core.png", "e_prompt_core_1080.png"] {
+        try {
+            if ImageSearch(&x, &y, g.x + Round(region[1] * g.w), g.y + Round(region[2] * g.h), g.x + Round(region[3] * g.w), g.y + Round(region[4] * g.h), "*40 " A_ScriptDir "\..\templates\" name)
+                return {x: x, y: y}
+        }
     }
     return ""
 }

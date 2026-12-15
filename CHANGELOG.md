@@ -6,6 +6,16 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids at a real 1920x1080 (fullscreen on a 1080 display): boss door walk (work in progress)
+- Tested with the PC's display switched to 1920x1080@120 and Roblox in fullscreen (F11), NOT a resized window: the UI lays out differently in a window (legend, hotbar, HUD sizes), so windowed numbers were misleading. Windows reported 96 DPI there.
+- Rejoin: the "game loaded" check looked for the Leaderboard tab down to y 0.12; at 1080 its text ends at 0.126, so every rejoin looked unloaded for 3 minutes. Crop now reaches 0.16.
+- Teleport "YES" is not read on a whole-screen scan at 1080; `FindYes` rescans just the question at OCR scale 3 (scale 1 and 2 read nothing) when the full scan misses it. 2880 never takes that path.
+- Camera turns no longer use the mouse (gain depends on each user's sensitivity / pointer settings): `TurnDeg` holds Left/Right, Roblox's own keyboard camera turn, which is 120 degrees a second (measured on the compass: 250 ms = 30 degrees, 500 ms = 61).
+- The door walk turns to a compass heading, not by an amount: `CompassHeading` reads the diagonal labels (NE NW SE SW) of the compass strip by OCR at scale 3/2/4/2.5 (one-letter labels are not read) and `TurnToHeading` turns the missing angle and reads again. `DOOR_HEADING` = -57 (post-teleport view reads ~33; a fixed 92 degree turn ended at -60 and walked into boulders). Unreadable compass: the fixed turn. Compass px per degree: 2.97 at 1920 wide (2880 differs: 5.07; two labels in view re-measure it).
+- E prompt: the 2880 patch cannot match at 1080 (the prompt box is 66 px there against 75 at 2880: the UI does not scale with width). `templates/e_prompt_core_1080.png` was cut from a real 1080 frame (matches 6 real prompts, nothing on 156 other frames); `FindE` tries both.
+- `tools/rb.py` knows F11. Display was switched with a script (`python disp.py set W H Hz`, ChangeDisplaySettingsEx, temporary); restore 2880x1800@120 afterwards.
+- Not yet verified: a clean full run to the boss lobby after these fixes (the lobby also "opens every 10 min": E at the door can say it is not open yet), the F3 menu detectors, boss fight, raids, HP/wave HUD regions at 1080.
+
 ## 2026-12-15 - Other resolutions: first look at 1920x1080 (work in progress)
 - Test setup: Roblox windowed with a 1920x1080 CLIENT area in physical pixels (this panel is 2880x1800 at 150% scaling, so PowerShell's 1920x1200 is not the real size). Real shots: `research/` is untracked, 1080 shots live in the session scratch folder.
 - `tests/test_raid_detect.ahk` can now run on resized copies of the shots: env `FORGE_SHOTS` (folder), `FORGE_SHOT_W`, `FORGE_SHOT_H`. Default is unchanged (2880x1800, 928 checks, 0 failed). The same shots shrunk to 1920x1200 give 12 fails, all small text (teleport question, boss name, wave counter). OCR upscaling through `Scan.File` made it worse (its coordinates are not mapped back), so that is not a valid probe.
