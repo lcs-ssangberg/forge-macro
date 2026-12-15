@@ -92,6 +92,7 @@ ARENA_CAL_RESP := 0.25         ; ... and the least sure a calibration reading ma
 TOPDOWN := true                ; at the start of a raid cycle (the first raid only: the camera stays) tilt the camera straight down and zoom out (--no-topdown: leave it)
 TOPDOWN_DRAG_PX := 5000        ; as config.json topdown_sell.tilt_drag_px: the tilt stops at its limit (straight down)
 TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like zoom_step_s)
+REC := false                    ; --record: in the first raid of a run, boss waves 8-10: one frame a second (research\raids\rec_*) and every boss bar reading (rec_bars.csv, same A_TickCount clock as the rec lines in the log), to work out where the bosses are when the bar isn't falling. Changes nothing else
 CAPTURE_WAVES := []            ; --capture-waves: take screenshot bursts by itself in these waves (for working out where the bosses come from)
 failStreak := 0               ; errors since the last finished cycle (2 in a row: leave and rejoin the game)
 PYTHON := "python"
@@ -137,6 +138,8 @@ while i <= A_Args.Length {
         FACING := true
     else if a = "--no-facing-test"
         FACING_TEST := false
+    else if a = "--record"
+        REC := true
     else if a = "--capture-waves"
         CAPTURE_WAVES := [8]                 ; (wave 8 is the one that matters: its boss walks slowly; the others reach you fast)
     else if a = "--raids" && i < A_Args.Length
@@ -628,6 +631,8 @@ CapAllowed(w) {   ; --capture-waves: a burst in this wave of this raid? (at most
 
 BarsNote(t, sum) {
     global bbReads
+    if REC
+        try FileAppend(t "," Round(sum, 4) "," bbWave "`n", LOGDIR "\rec_bars.csv")
     bbReads.Push({t: t, sum: sum})
     if bbReads.Length > 60
         bbReads.RemoveAt(1)
@@ -868,6 +873,13 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 SetBossWave(w)
                 waveAt[w] := A_TickCount
                 Log("raid " n ": wave " wave)
+                if REC && n = 1 && w >= 8 && gMode = "live" {
+                    rdir := ROOT "\research\raids\rec_" A_Now "_w" w
+                    DirCreate(rdir)
+                    try FileCopy(LOGDIR "\arena_ref.png", rdir "\arena_ref.png", 1)
+                    Run(Format('"python" "{1}\capture_shot.py" "{2}" 100 1000', ROOT, rdir), ROOT, "Hide")
+                    Log("rec: wave " w ": 100 frames, one a second, in " rdir "; started at tick " A_TickCount)
+                }
                 if n = 1 && CapAllowed(w) {
                     capQueue.Push({t: A_TickCount + 1500, tag: "w" w "a"}, {t: A_TickCount + 8000, tag: "w" w "b"}, {t: A_TickCount + 16000, tag: "w" w "c"})
                 }

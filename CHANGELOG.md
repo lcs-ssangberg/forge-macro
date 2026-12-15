@@ -6,6 +6,16 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-14 - Raids: `--record` (data for hitting the boss; changes no behaviour)
+- Bosses are different colours and the arena is full of red hazards and explosions, so a colour locator is out. Spinning on the
+  spot (50 ms a key) only hits when the boss walks up to the character; the Golem in wave 8 stands ~700 px away, and the old
+  `--facing` mode went round W/D/S/A for 4 minutes without the bar dropping. Plan: find the boss from what differs from this
+  raid's wave-1 reference picture (the arena code already aligns on the red patches; against another raid's picture it can't:
+  response 0.02-0.08), and/or pick the direction by the bar falling.
+- `--record`: in raid 1, waves 8-10: `capture_shot.py` takes 100 frames at 1 per second into `research\raids\rec_<time>_w<N>`
+  (with that raid's `arena_ref.png`), and every boss bar reading goes to `%LOCALAPPDATA%\ForgeMacro\rec_bars.csv`
+  (A_TickCount, bar sum, wave; the "rec:" log line has the tick the frames start at). Not run yet.
+
 ## 2026-12-14 - Raids: z stays off (x only)
 - Tried z with x on the boss waves and reverted it at the user's request. Next: the facing experiment (raid 3 of a cycle) is the
   untested lever for the boss waves; its "facing test" lines in raids.log have never been produced.
