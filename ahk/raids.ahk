@@ -73,6 +73,8 @@ CAPTURE_MAX := 8               ; --capture-waves takes bursts in at most this ma
 FACING := false                ; boss waves: stop spinning, hold one facing and turn 90 degrees whenever the boss bar stops falling (--facing turns it on: the first live try turned every 3 s and the waves took minutes)
 BARS := true                   ; read the boss bars (boss_bars.py) in every mode: the damage rate goes to the log, and the x skill is pressed only while the bars fall
 FACING_TEST := false            ; the facing experiment on 1 raid in 4 (--no-facing-test: off). Per boss wave: spin and measure how fast the bars fall, face each of W D S A for FACE_DWELL_MS and measure again, keep the best side only if it beats spinning by FACE_GAIN
+DEATH_WATCH := true             ; boss waves: read the HP numbers (bottom middle) every 2.5 s; at 0 click the resurrection button (found by its text) and put the sword out again (1, 2). Below 30 % HP and at death it saves a screenshot (lowhp_* / death_* in the log folder) and logs the low-middle text, to learn what the button says
+REVIVE_WORDS := ["Resurrection", "Resurrect", "Revive", "Stone"]
 HOLD_MAX_WAVE := 9              ; hold only in waves up to this one: the A/B overnight 2026-12-15 (16 spin / 12 hold raids, all won, both ~215 s) had hold faster in wave 9 (27.5 s against 35.6 s) and slower in wave 10 (55.2 s against 44.9 s)
 HOLD_MODE := "spin"               ; boss waves (8-10): "hold" = stand still while the boss bars fall, spin only after FACE_PATIENCE_MS without damage (the boss fight's rule); "spin" = spin all the time; "ab" = hold on odd cycles, spin on even ones (--hold / --spin / --ab force one). Default "spin": the overnight A/B 2026-12-15 had spin 28/28 won (211 s) and hold 24/27 won (217 s) The summary line and raid_stats.csv name the variant
 FACE_DWELL_MS := 2600          ; each side is held this long (two bar readings)
@@ -727,6 +729,46 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
     }
 }
 
+DeathCheck(n, wave) {   ; true when it clicked a resurrection button (the caller lets go of its spin key)
+    static next := 0, shots := 0, lastFrac := 1, lastAt := 0, tries := 0, lastRaid := 0
+    if !DEATH_WATCH || gMode != "live" || wave < SKILL_FROM_WAVE || A_TickCount < next
+        return false
+    next := A_TickCount + 2500
+    if lastRaid != n
+        lastRaid := n, tries := 0
+    s := Scan.Screen([0.28, 0.70, 0.72, 0.97])
+    cur := "", mx := 0, frac := ""
+    if RegExMatch(s.text, "(\d[\d,]*)\s*/\s*(\d[\d,]{3,})", &m) {
+        cur := Number(StrReplace(m[1], ",", "")), mx := Number(StrReplace(m[2], ",", ""))
+        if mx > 0
+            frac := cur / mx
+    }
+    hit := ""
+    for w in REVIVE_WORDS
+        if (hit := s.Find(w, [0, 0, 1, 1]))
+            break
+    dead := (frac != "" && cur <= 0) || (frac = "" && hit && lastFrac < 0.4 && A_TickCount - lastAt < 8000)   ; (the item's name may sit in the hotbar: a stone is only used at 0 HP)
+    if frac != ""
+        lastFrac := frac, lastAt := A_TickCount
+    if (frac != "" && frac < 0.3) || dead {
+        if shots < 12 {
+            shots += 1
+            try Run(Format('"python" "{1}\capture_shot.py" "{2}\{3}_{4}.png"', ROOT, LOGDIR, dead ? "death" : "lowhp", FormatTime(, "yyyyMMdd_HHmmss")), ROOT, "Hide")
+        }
+        Log("raid " n ", wave " wave ": hp " (frac = "" ? "?" : cur "/" mx) (dead ? " DEAD" : " low") "; low-middle text: " SubStr(StrReplace(s.text, "`n", " | "), 1, 160))
+    }
+    if dead && hit && tries < 3 {
+        tries += 1
+        Log("raid " n ": dead: clicking the resurrection button (try " tries ")")
+        ReleaseAll()
+        Act("click", hit, "resurrection stone", s)
+        Nap(2500)
+        EquipWeapon()                                ; (it takes the sword out of the hand: 1, then 2)
+        return true
+    }
+    return false
+}
+
 SkillCooldownText() {   ; what the bottom-right skill labels say half a second after a press: "Unstoppable Force (17s)" = it fired
     Sleep(500)
     t := Scan.Screen([0.62, 0.90, 1.0, 1.0]).text
@@ -893,6 +935,8 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             s := Scan.Screen([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar
             nextScan := A_TickCount + SCAN_EVERY_MS
             bossUp := HitBossHp(s) ? true : false
+            if DeathCheck(n, wave)
+                cur := "", keyUntil := 0
             ArenaTick(fixQueue)
             w := WaveNumber(s)                   ; (a frame that misses the banner reads 0; the wave only ever goes up)
             if w > wave && (wave = 0 || w <= wave + 2 || w = lastW) {   ; a bigger jump only when read twice in a row (reads get missed for a while)

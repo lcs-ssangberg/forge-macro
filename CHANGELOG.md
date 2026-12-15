@@ -6,6 +6,15 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: HP watch, resurrection stone at 0 HP
+- User: dying in wave 10 is not hitting the boss enough; if the character dies use the resurrection stone (a button low in the middle
+  of the screen) and take the sword out again. `DeathCheck` (every 2.5 s from wave 8): OCR of the bottom middle gives the HP numbers
+  (tested on saved frames: "17,722 / 28,347"). At 0 HP and a button whose text has Resurrection/Resurrect/Revive/Stone it clicks it,
+  waits 2.5 s and does 1, 2 (sword out). It never clicks while alive (the item's name also sits in the hotbar).
+- The button's real text is not known: below 30 % HP and at death it saves a screenshot (`lowhp_*.png`, `death_*.png`, max 12 a run,
+  in `%LOCALAPPDATA%\ForgeMacro`) and logs the low-middle text ("hp 0/28347 DEAD; low-middle text: ..."), to fix `REVIVE_WORDS` from the
+  first real death. No tracking of the boss: a death is still ~1 raid in 25 (wave 10).
+
 ## 2026-12-15 - Raids: spin is the default again (A/B result)
 - Overnight A/B, 91 raids (01:34-08:15): **spin 62/63 won, mean 208 s (median 204); hold 25/28 won, mean 217 s (median 216)**. (At the time of the switch it was 28/28 against 24/27; the 3 hold losses and the 1 spin loss were all in wave 10.) Hold (all waves, then
   waves 8-9 only) was faster in wave 9 but gave no total gain and lost 3 raids in wave 10 (also when wave 10 itself spun).
