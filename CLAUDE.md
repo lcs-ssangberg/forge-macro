@@ -37,6 +37,17 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   the camera was left top-down (the raid half ends on the island, which resets it); a macro that "Disconnected" stopped it once (now clicks Reconnect).
   Logs: `%LOCALAPPDATA%\ForgeMacro\raids.log`, `watchdog.log`. Offline detector test: `tests/test_raid_detect.ahk` over `research/raids/` (untracked, 134 MB+,
   never commit). Details of every change: CHANGELOG.md (top entries).
+- **Overnight run 2026-12-15 (watched live):** `ahk\watchdog.ahk --live --cycles 0 --max-hours 7` ran the whole chain (boss -> 4 raids ->
+  Go To Island -> sell -> boss ...) for hours. Boss waves run an A/B (`HOLD_MODE`, default "ab": hold on odd cycles, spin on even; `--hold` /
+  `--spin` force one); every raid appends `time,cycle,raid,variant,result,secs,wave8,wave9,wave10` to `%LOCALAPPDATA%\ForgeMacro\raid_stats.csv`.
+  The A/B parity restarts at every macro restart (cycle 0 = spin). Fixes made on the way: boss "dead" check waits 8 scans; boss-only runs
+  resume a fight already on; the first raid waits 15 s after the boss dies (FIND MATCH right after the kill failed: "Traveling..." then the menu);
+  FIND MATCH is clicked again after 40 s; the teleport YES retries higher (its OCR position drifts); a missed boss door rejoins once.
+  Facing test is off by default (it cost a raid; its wave-10 readings were invalid). Graphics: the game's own Settings > Graphics (top-left menu >
+  Settings) has the real options; Potato/Low did not change win times (~210-240 s, ~0 deaths in the last 20 raids). If StarDesk (remote desktop) is
+  used it can make its virtual display the only screen (2556x1179): the macro then can't find its menus; it needs the 2880x1800 panel.
+  PC settings changed for the night (restore if wanted): toasts off (`HKCU\...\PushNotifications\ToastEnabled` = 0), display-off/sleep timeouts 0 on AC
+  (`powercfg /change monitor-timeout-ac 10`, `standby-timeout-ac 300`), game preset on Low (was Medium).
 - Run only one raids.ahk at a time (`#SingleInstance Force` kills the other). Stop only the processes you started; killing the macro leaves keys/mouse held
   (run a release script). Validate AHK from PowerShell with `Start-Process ... /ErrorStdOut /validate ahk\raids.ahk -Wait -PassThru` (check ExitCode 0).
 - The ponytail plugin's prompt hook needed Node.js: installed 2026-12-14 (winget OpenJS.NodeJS.LTS); restart Claude Code to pick up the PATH.
