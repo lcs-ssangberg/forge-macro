@@ -8,6 +8,8 @@ It only looks at the screen and presses keys and the mouse, like you would. It d
 
 What's new: see the [update log](CHANGELOG.md).
 
+Discord for logs and updates: https://discord.gg/sQjpr2Apt8 
+
 ## Quick start
 
 **1. Download it.** On GitHub, click the green **Code** button, then **Download ZIP**. Right-click the ZIP and choose **Extract All**. Use the folder that has `Start.bat` in it (Windows sometimes puts a second folder of the same name inside the first).
@@ -50,7 +52,7 @@ The macro finds things by their colour and shape, so the game has to look the wa
 | Golems | **Hide All** |
 | Show My Race Look | **Off** |
 | Body Type | **Use My Avatar** |
-| Field of View | **Max** (slider all the way right) |
+| ~~Field of View~~ | ~~**Max** (slider all the way right)~~ |
 | Dungeon Guides | **Off** |
 
 <details>
