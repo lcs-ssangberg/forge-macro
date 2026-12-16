@@ -778,7 +778,7 @@ DeathCheck(n, wave) {   ; true when it clicked a resurrection button (the caller
 
 SkillCooldownText() {   ; what the bottom-right skill labels say half a second after a press: "Unstoppable Force (17s)" = it fired
     Sleep(500)
-    t := Scan.Screen([0.62, 0.90, 1.0, 1.0]).text
+    t := Scan.Screen([0.62, 0.90, 1.0, 1.0], GameRect().w < 1700 ? 3 : 1).text   ; (the small label is not read at 1280x720 / 1600x1000 unless enlarged: 4 of 6 presses logged "no cooldown" there against 2 of 35 at 1080 and 2880)
     return RegExMatch(t, "\(([\dIlOo]+)s\)", &m) ? "(on screen: a skill cooldown of " m[1] " s: it fired)" : "(NO cooldown showing: it may not have fired. Bottom right: " SubStr(StrReplace(t, "`n", " | "), 1, 90) ")"
 }
 
