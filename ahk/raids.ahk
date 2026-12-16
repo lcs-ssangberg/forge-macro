@@ -1009,7 +1009,7 @@ Collect(n, res) {   ; returns "ok", or "noTickets" when the panel shows No Ticke
     if HitNext(Scan.Screen())                ; (already revealed: picked up on the finished panel)
         r := WaitStable(HitNext, 8000, "Retry or No Ticket")
     else
-        r := WaitStable(HitRevealAll, 25000, "Reveal All")
+        r := WaitStable((s) => HitRevealAll(s) ? HitRevealAll(s) : HitNext(s), 25000, "Reveal All or Retry")   ; (after a death in the raid the panel reveals itself and there is no Reveal All to wait for: 2026-12-15 20:11, 50 s lost)
     Loop HitNext(r.s) ? 0 : 2 {
         Act("click", r.hit, "Reveal All", r.s)
         Nap(1500)
