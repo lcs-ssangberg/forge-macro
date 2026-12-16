@@ -755,7 +755,8 @@ DeathCheck(n, wave) {   ; true when it clicked a resurrection button (the caller
     for w in REVIVE_WORDS
         if (hit := s.Find(w, [0, 0, 1, 1]))
             break
-    dead := (frac != "" && cur <= 0) || (frac = "" && hit && lastFrac < 0.4 && A_TickCount - lastAt < 8000)   ; (the item's name may sit in the hotbar: a stone is only used at 0 HP)
+    reviveBtn := s.Find("Revive", [0, 0, 1, 1])   ; the REVIVE button exists only on the death popup (the stone's name also sits in the hotbar, this word does not)
+    dead := (frac != "" && cur <= 0) || reviveBtn || (frac = "" && hit && lastFrac < 0.4 && A_TickCount - lastAt < 8000)   ; (2026-12-15 20:54: the HP read "367" instead of 0 while the popup stood on screen for 8 s: the raid was lost without a click)   ; (the item's name may sit in the hotbar: a stone is only used at 0 HP)
     if frac != ""
         lastFrac := frac, lastAt := A_TickCount
     if (frac != "" && frac < 0.3) || dead {

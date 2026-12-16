@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Raids: why raids are lost, and the revive that was not clicked
+- All 10 lost raids of 192 (3 of them today) were lost in wave 10, with the two bosses at 20-115% health: the character dies to them. Of the three losses with the death watch running: 17:51 the macro clicked the stone's title instead of REVIVE (fixed earlier); 20:54 the REVIVE popup stood on screen for 8 s but the HP bar was misread as "367" (OCR of "0 / 28,347"), so `dead` stayed false and nothing was clicked; 16:49 no revive attempt either. `DeathCheck` now also counts the word **Revive** being on screen as dead (that word exists only on the death popup).
+
 ## 2026-12-15 - New: `Setup.bat` (one double-click installs what the macros need)
 - **`Setup.bat`** checks Python (3.12 / 3.13), the Python packages (installs them), **AutoHotkey v2** (installs it with winget, or says where to download it; only the Raids macro needs it) and Windows text recognition (OCR) for English (only Raids), and prints an `[OK]` / `[X]` list ending in "Everything is ready" or what to fix. `python setup_macro.py check` only looks.
 - **If you update and use the Raids macro for the first time, double-click `Setup.bat` once.** Mining-only users need nothing new.
