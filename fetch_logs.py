@@ -36,7 +36,20 @@ def summary(folder):
     info = os.path.join(folder, "info.txt")
     if os.path.isfile(info):
         with open(info, encoding="utf-8", errors="replace") as f:
-            print("  " + " | ".join(l.strip() for l in f if l.startswith(("screen", "display", "Roblox"))))
+            print("  " + " | ".join(l.strip() for l in f if l.startswith(("screen", "display", "Roblox", "AutoHotkey"))))
+    rlog = os.path.join(folder, "raids", "raids.log")   # the raids macro's log (collect_logs sends its last 5000 lines)
+    if os.path.isfile(rlog):
+        with open(rlog, encoding="utf-8", errors="replace") as f:
+            rl = [l.rstrip() for l in f if re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ", l)]
+        errs = [l for l in rl if "ERROR" in l or "STOPPED" in l]
+        print(f"  raids.log: {len(rl)} lines; raids won {sum(' summary: won' in l for l in rl)}, lost "
+              f"{sum(' summary: failed' in l for l in rl)}; door ok {sum('at the door after' in l for l in rl)}, "
+              f"missed {sum('missed the door' in l for l in rl)}; sales failed {sum('the sale says: failed' in l for l in rl)}; "
+              f"errors {len(errs)}")
+        for l in errs[-5:]:
+            print("    " + l[:120])
+        for l in [l for l in rl if "turn calibration:" in l][-1:]:
+            print("    " + l[20:150])
     logs = sorted(glob.glob(os.path.join(folder, "logs", "*.txt")))
     if not logs:
         return
