@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - New: `Setup.bat` (one double-click installs what the macros need)
+- **`Setup.bat`** checks Python (3.12 / 3.13), the Python packages (installs them), **AutoHotkey v2** (installs it with winget, or says where to download it; only the Raids macro needs it) and Windows text recognition (OCR) for English (only Raids), and prints an `[OK]` / `[X]` list ending in "Everything is ready" or what to fix. `python setup_macro.py check` only looks.
+- **If you update and use the Raids macro for the first time, double-click `Setup.bat` once.** Mining-only users need nothing new.
+- The README quick start is now: download, `Setup.bat`, game setup, go (mining through the launcher, raids through its "Raids" mode or `Start raids.bat`).
+
 ## 2026-12-15 - Python macro: a wide menu-size range broke the 1920x1080 sale (fixed), 1280x720 selling is a known limit
 - I widened `WIDE_MENU_SCALES` to 0.30-1.50 for every screen to help 1280x720: the 1080 sale then failed twice ("didn't see the inventory's tab button", then a false "Disconnected" stop) and sold again with the old 0.45-1.35 range (A/B on the same screen). Now the old range is used everywhere and `WIDE_MENU_SCALES_SMALL` (0.30-1.50) only on screens narrower than 1500 px. Lesson: test the 1080 and 2880 flows after touching shared matching ranges.
 - At 1280x720 the sale still fails: the inventory tab (0.54x) and the close button (0.44x) are found but the SELL button's best match is 0.77 at 0.62x, under the 0.82 minimum of the wide search (each button scales differently). Not changed (the threshold guards a click). Raids work at 1280x720; selling there needs a human or a lower threshold tested with care.
