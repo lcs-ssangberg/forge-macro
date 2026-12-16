@@ -205,6 +205,7 @@ ExitApp()
 ; ------------------------------------------------------------------------------------------------ flow
 Main() {
     Log("---- raids: mode " gMode ", boss " (DO_BOSS ? "yes" : "no") ", " (DO_RAIDS ? RAIDS : 0) " raid(s) per cycle, cycles " CYCLES ". F6 starts.")
+    try Log("game " GameRect().w "x" GameRect().h ", Windows scaling " Round(DllCall("user32\GetDpiForSystem", "uint") / 96 * 100) "%, AutoHotkey " A_AhkVersion ", raids.ahk of " FormatTime(FileGetTime(A_ScriptFullPath), "yyyy-MM-dd HH:mm"))   ; (a tester's log says what it ran on)
     SoundBeep(700, 120), SoundBeep(900, 120)
     if gMode != "live" {                     ; dry / move runs send nothing, so they need no F6: bring Roblox forward and go
         global paused
