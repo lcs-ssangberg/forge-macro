@@ -10,7 +10,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **What you will see:** after the teleport to the temple the macro now presses T, opens the Shop, opens the race menu and closes it again. That puts the camera back facing north. It then turns with the arrow key and walks to the door. Menus flashing there is normal: it never clicks Buy or Reroll.
 - **Why:** the old mouse-drag turn depended on your camera sensitivity and screen scaling, so on some PCs it missed the door. The arrow key turns the same on every PC (tested at sensitivity 0.2, 0.52 and 1.0), and it no longer matters which way the camera was left.
 - The boss fight's opening turn uses the arrow key too. The per-PC "turn calibration" at the start of a run is gone.
-- Tested live at 2880x1800 (a full boss kill) and at 1920x1080 (to the start of the fight). NOT tested: the raids after it, low frame rates, other screen sizes, and the check that skips the quest NPC's E prompt next to the door.
+- Tested live at 2880x1800 (a full boss kill) and at 1920x1080 (to the start of the fight). Then a 5 hour run at 2880: 19 of 19 door turns reached the door, 66 raids won, 0 lost. NOT tested: low frame rates, other screen sizes, and the check that skips the quest NPC's E prompt next to the door.
 - `boss.ahk`: `FaceNorth`, `TURN_DEG` 35 (degrees right of north), `BOSS_TURN_DEG` 34; `FindE` searches a taller area (the camera is level after the reset). If a menu button isn't found, the log now says what was on screen.
 
 ## 2026-12-16 - Raids: a stall that sells "sold" but never raids now stops the run; the sale waits for Roblox (NOT yet tested live)

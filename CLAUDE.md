@@ -2,7 +2,7 @@
 
 Screen-reading macro for the Roblox game "The Forge" (Eclipse Temple rock field). It only reads
 the screen and presses keys/mouse; it never touches the Roblox client. Personal project, kept on
-GitHub (private): `main` = working version, `dev` = being worked on.
+GitHub (public): `main` = working version, `dev` = being worked on.
 
 ## Direction (hybrid)
 - **Decided 2026-12-13: farming stays in Python.** Walking, mining and the ore hunt run in `forge_topdown.py` exactly
@@ -15,52 +15,53 @@ GitHub (private): `main` = working version, `dev` = being worked on.
   same way launcher.pyw does. Later candidates: menus, selling, OCR reads. Ask before porting a piece.
 - Python keeps the vision. Port one feature at a time; the Python macro keeps working until each part is replaced.
 
-## Status (2026-12-14: delete this section once done)
-- 16 commits on `dev` are not pushed; `config.json` has the user's own uncommitted edits (never commit or overwrite it).
-  Pushing `dev` is the user's call.
-- The macro is stopped. The character was left wedged against a cliff next to the boss arena: it must be moved back
-  onto the open rock field before the next run (F6 sets "home" where the character stands).
-- The AHK launcher has only run for minutes (longest 8). For an overnight run use `launcher.pyw` or `Start ore hunt.bat`
-  (a 9-hour Python run on 2026-12-13 had 8 problems, recovered from 2 stuck spells and sold once) until a long AHK-launcher
-  run has been watched.
-- Untested through the AHK launcher: Update, Send logs, Set up phone, Test selling, the desktop shortcut. Update is
-  unsafe on this checkout: it overwrites tracked files with GitHub's version of the branch (use git here).
-- **Raids (2026-12-14), history (the later bullets are current):** `ahk/raids.ahk` (+ `boss.ahk`, `raidlib.ahk`, `raiddetect.ahk`, `OCR.ahk`) does boss -> 4 raids -> Go To Island,
-  reading the screen with Windows OCR. Run: `ahk\watchdog.ahk --live --cycles 0 --max-hours 5` (restarts the macro if it dies); one boss kill:
+## State (2026-12-16 14:00)
+- **Nothing is running.** Never start the macro unless the user asks. `dev` = `main` = `41ec902` on GitHub (testers have it); later doc commits are on local `dev` only.
+- **Last run (2026-12-16 09:00-13:47, 2880x1800):** 19 of 19 north-reset door turns reached the door (compass -34 to -37, 5.1-5.6 s), 66 raids won, 0 lost,
+  0 errors, 19 sales. The user paused it (F6); I quit it. About half the cycles got only 3 raids ("OUT OF RAID TICKETS after 3", handled cleanly; why the game
+  gave 3 is not checked). Two slow raids at 12:19 and 12:24 (316 s, 293 s), not looked into.
+- **Never seen working live:** the quest-NPC check by the door (`HitQuestNpc`), stopping after 3 "no raid started" errors, the sale retry, F6/F8 pressed during a
+  rejoin, Reconnect on a real Disconnected, low frame rates. The new door turn at 1080 was watched only up to the fight start.
+- **Open:** (1) a paused macro is restarted by the watchdog after 3 h and then plays by itself (`watchdog.ahk` Check): quit with F8, don't leave it paused.
+  (2) Tester STaticzeyn (1920x1080) fails at the squad step ("lost the SQUAD label"), cause unknown; logging the screen text there is offered, not approved.
+  (3) E-prompt patch for 1920x1200 (gabueno; the new turn should fix their short turn). (4) Why a sale once said "sold" with the stash still full (2026-12-16 03:45).
+  (5) Selling at 1280x720 fails (Python macro). (6) Untested sizes: 2560x1440, 4K, 1366x768, 1600x900, Windows scaling 125/175%.
+- **This PC, still changed for overnight runs** (restore if the user wants): toasts off (`HKCU\...\PushNotifications\ToastEnabled` = 0), display-off and sleep
+  timeouts 0 on AC (were `powercfg /change monitor-timeout-ac 10`, `standby-timeout-ac 300`), the game's graphics preset on Low (was Medium).
+
+## Raids
+- `ahk/raids.ahk` (+ `boss.ahk`, `raidlib.ahk`, `raiddetect.ahk`, `OCR.ahk`): boss -> 4 raids -> Go To Island -> sell, reading the screen with Windows OCR.
+  Run: `ahk\watchdog.ahk --live --cycles 0 --max-hours 5` (restarts the macro if it dies); one boss kill:
   `ahk\raids.ahk --live --boss-only --cycles 1 --force-boss --autostart`; `--rejoin` tests leave-and-rejoin alone. Roblox must be in front for any live run.
-  Watched working: F3 menu -> Tower of Hell -> 4 raids chained with Retry, "No Ticket" detection, selling, drift correction, the boss kill (33-70 s),
-  leave-and-rejoin (29 s: Esc, L, Enter, then `roblox://placeId=76558904092080`). Rejoin happens before the first boss run, after 2 errors in a
-  row, and if Reconnect fails; a load over 1 min rejoins again. Boss fight: z once after the first forward walk; after the Skip walk 6 s, then stand
-  still and attack while the boss bar falls (boss_bars.py), x only while hitting, spin only when no damage for 3.5 s.
-  Known problems: the walk to the boss door fails after a world event or a turned camera (now: rejoin once and retry); a macro that "Disconnected"
-  stopped it once (now clicks Reconnect). Still NOT watched live: Reconnect on a real Disconnected, phone alerts arriving.
-  Logs: `%LOCALAPPDATA%\ForgeMacro\raids.log`, `watchdog.log`. Offline detector test: `tests/test_raid_detect.ahk` over `research/raids/` (untracked, 134 MB+,
-  never commit). Details of every change: CHANGELOG.md (top entries).
-- **Overnight run 2026-12-15, history:** `ahk\watchdog.ahk --live --cycles 0 --max-hours 7` ran the whole chain (boss -> 4 raids ->
-  Go To Island -> sell -> boss ...) for hours. Boss waves were A/B tested (`HOLD_MODE`): **spin 62/63 won (208 s), hold 25/28 won (217 s)** over 91 raids, so
-  the default is "spin" (`--hold` / `--ab` bring the variants back). Waves 3-7 are timer-driven (15-17 s each, sd ~2 s), so a raid has a floor of
-  ~200 s; the macro is within ~5% of it. Every raid appends `time,cycle,raid,variant,result,secs,wave8,wave9,wave10` to `%LOCALAPPDATA%\ForgeMacro\raid_stats.csv`.
-  Fixes made on the way: boss "dead" check waits 8 scans; boss-only runs
-  resume a fight already on; the first raid waits 15 s after the boss dies (FIND MATCH right after the kill failed: "Traveling..." then the menu);
-  FIND MATCH is clicked again after 40 s; the teleport YES retries higher (its OCR position drifts); a missed boss door rejoins once.
-  Facing test is off by default (it cost a raid; its wave-10 readings were invalid). Graphics: the game's own Settings > Graphics (top-left menu >
-  Settings) has the real options; Potato/Low did not change win times (~210-240 s, ~0 deaths in the last 20 raids). If StarDesk (remote desktop) is
-  used it can make its virtual display the only screen (2556x1179): the macro then can't find its menus; it needs the 2880x1800 panel.
-  PC settings changed for the night (restore if wanted): toasts off (`HKCU\...\PushNotifications\ToastEnabled` = 0), display-off/sleep timeouts 0 on AC
-  (`powercfg /change monitor-timeout-ac 10`, `standby-timeout-ac 300`), game preset on Low (was Medium).
-- **Raids, state 2026-12-15 (last update 22:00; the live run and the day-to-day status are in the assistant's memory notes, not here):** **Pushed 2026-12-15 ~19:55: `dev` and `main` on GitHub are both at the same commit** (fast-forward; testers' `Update.bat` / the launcher's Update read `main`). The repo is **public** (`update.py` downloads the branch zip without a login; `notify.json` is gitignored and untracked). Keep `main` = what testers get: push `dev` first, then fast-forward `main` (`git push origin dev:main`), only when the user says so. Maker-side log retrieval: `python fetch_logs.py N` (needs `%LOCALAPPDATA%\ForgeMacro\discord_bot_token.txt`, never commit or print it; testers' zips come from `Send logs - raids.bat` / `Send logs - mining.bat`). The shared Python macro matching ranges (`WIDE_MENU_SCALES`) must be re-tested at 1080 AND 2880 after any change (a wider range broke the 1080 sale once).
-  **Resolutions:** the full chain (boss, 4 raids, sell) works live at 2880x1800 and at a REAL fullscreen 1920x1080 (switch the display with `ChangeDisplaySettingsEx`, temporary; a resized window lays the UI out differently and is not a valid test; Windows was at 100% there).
-  **Door turn (since 2026-12-16):** `FaceNorth` (boss.ahk) presses T, clicks Shop, "Go to Race Menu" and Close, which puts the camera north and level; then `TurnDeg` (arrow key, 120 degrees a second) turns 35 right of north to the door, and 34 left at the start of the fight. No mouse drag: a drag turns by the camera sensitivity and the Windows scaling. Click nothing else in those menus (Robux buttons, Reroll). Never tune a new setup before measuring what the known-good one really does.
-  The E prompt needs a patch per screen size (`templates/e_prompt_core.png` 2880, `e_prompt_core_1080.png`): cut one from a real frame at a new size (a scaled patch needs a tolerance of ~110+ and was not trusted). Next: 1280x720, 1600x1000, 1920x1200, 2560x1600 on this panel (it also offers 1680x1050, 1280x800 and 4:3 ones); 2560x1440, 4K, 1366x768, 1600x900 need tester data.
-  **Skill:** once in wave 8 and once in wave 9 (only while the boss bar is above 50%), every cooldown in wave 10 (started 0.4 s before the cooldown ends). Buff: +4%/s up to 140%, resets on cast; x dashes the character off the boss. 4 raids take ~14:30-14:50 (a 15 minute damage buff covers them). One raid lost in wave 10 at 1080 (a short wave 9 made its cast delay wave 10's).
-  `DeathCheck` (raids.ahk) reads HP every 2.5 s from wave 8 and clicks the **REVIVE** button of the death popup (a Resurrection Stone icon with a REVIVE button under it, "Once per raid"). It works (revived live at 1280x720, 1600x1000 and 2880). The HP bar OCR drops digits ("367" for 0), so the word **Revive** on screen counts as dead, whatever the HP number says; `REVIVE_WORDS` tries Revive first (clicking the stone's title does nothing). Wave 10 (two bosses, the logged "boss bar %" is the SUM of both bars) is where every lost raid happened (10 of 192); after a death the win panel reveals itself, so the Reveal All wait also accepts Retry.
-  **For testers:** `ahk/main.ahk` has a "Raids" mode (it starts the watchdog; Stop posts window message 0x5555 to raids.ahk, which quits like F8: never kill raids.ahk, the watchdog restarts it and a kill leaves keys held). `Start raids.bat`, `Test what raids sees.bat` (`raids.ahk --check`), a README section, and `collect_logs.py` sends the raids logs. They need AutoHotkey v2 and the Windows OCR language (English).
-  Lessons from the Python macro's multi-screen work (CHANGELOG 2026-12 entries): the game's UI does NOT shrink uniformly with the width (the E prompt box, the compass strip, the F3 list), so search buttons over a wide size range, never one scale.
-- **Raids, state 2026-12-16 09:00 (newest):** nothing is running; `dev` and `main` are at the same commit. The north-reset door turn was watched live: 2880 boss killed; 1920x1080 door, lobby and fight start (stopped on purpose there). Not tested: the raids after it, the quest-NPC check (`HitQuestNpc`, never saw its label offline), low frame rates. The squad-label screen logging for testers is not approved yet.
-- **Raids, state 2026-12-16 07:35 (history):** nothing is running. `dev` is 2 commits ahead of `main` (`69bc915`): `ce7b587` (3 "no raid started" errors in a row stop the run with an alert; `SellStash` retries 3x and waits for Roblox; "stash is full" text counts) and `469bb0f` (`RejoinGame` no longer pulls Roblox forward and answers F6/F8). Only `--rejoin` was tested live; the rest is validated only. Overnight 02:06-03:44 won 15 raids, then a 3.5 h stall: the stash was full, the sale said "sold" yet it stayed full (cause unknown). Empty the stash by hand before a run; never start the macro unasked. To stop everything: kill the watchdog first, then raids.ahk (the graceful `tools\quit_raids.ahk` can be missed mid-rejoin). Open: arrow-key door turn for gabueno (`088d0cb` in history), E-prompt patch for 1920x1200. Details: the assistant's memory handoff, CHANGELOG.md top entries.
+  Stop: F8, or `tools\quit_raids.ahk`. To stop everything by force, kill the watchdog FIRST, then raids.ahk.
+- It rejoins the game (Esc, L, Enter, `roblox://placeId=76558904092080`, ~25 s) before the first boss run, after 2 errors in a row, and if Reconnect fails.
+- Door turn: `FaceNorth` (boss.ahk) presses T, clicks Shop, "Go to Race Menu" and Close, which puts the camera north and level; then `TurnDeg` (arrow key,
+  120 degrees a second) turns 35 right of north to the door, and 34 left at the start of the fight. No mouse drag: a drag turns by the camera sensitivity and the
+  Windows scaling. Click nothing else in those menus (Robux buttons, Reroll). Never tune a new setup before measuring what the known-good one really does.
+- Boss fight: z once after the first forward walk; after the Skip walk 6 s, then stand still and attack while the boss bar falls (boss_bars.py), x only while
+  hitting, spin only when no damage for 3.5 s. Timing fixes not to undo: the first raid waits 15 s after the boss dies, FIND MATCH is clicked again after 40 s.
+- Raids: waves 3-7 are timer-driven, so a raid has a floor of ~200 s. Boss waves spin (`HOLD_MODE`; spin beat hold over 91 raids). Skill: once in wave 8 and 9
+  (boss bar above 50%), every cooldown in wave 10. 4 raids take ~14:30-15:20 (the user's damage buff lasts 15 minutes).
+  Losses happen in wave 10 (two bosses; the logged "boss bar %" is the SUM of both). `DeathCheck` clicks the popup's **REVIVE** button; the word Revive on screen
+  counts as dead, whatever the misread HP says.
+- Screen sizes: the full chain works at 2880x1800 and a REAL fullscreen 1920x1080 (switch the display to test; a resized window lays the UI out differently).
+  The E prompt needs a patch per width (`templates/e_prompt_core*.png`, `tools/cut_e_patch.py`): cut one from a real frame (a scaled patch was not trusted).
+  Do not use StarDesk while it runs (its virtual display breaks the menus).
+- Logs: `%LOCALAPPDATA%\ForgeMacro\raids.log`, `watchdog.log`, `raid_stats.csv` (`time,cycle,raid,variant,result,secs,wave8,wave9,wave10`).
+  Offline detector test: `tests/test_raid_detect.ahk` over `research/raids/` (untracked, 134 MB+, never commit).
+- **Testers:** `main` is what they get and the repo is **public** (`update.py` downloads the branch zip; `notify.json` is gitignored). Push `dev` first, then
+  `git push origin dev:main`, only when the user says so. `ahk/main.ahk` has a "Raids" mode (Stop posts window message 0x5555 to raids.ahk: never kill raids.ahk,
+  the watchdog restarts it and a kill leaves keys held); `Start raids.bat`, `Test what raids sees.bat` (`raids.ahk --check`). They need AutoHotkey v2 and English
+  Windows OCR. Their logs: `Send logs - *.bat`, fetched with `python fetch_logs.py N` (needs `%LOCALAPPDATA%\ForgeMacro\discord_bot_token.txt`, never commit or print it).
+- The game's UI does NOT shrink uniformly with the width: search buttons over a wide size range, never one scale. Re-test the Python macro's `WIDE_MENU_SCALES`
+  at 1080 AND 2880 after any change.
+
+## Mining
+- The AHK launcher has only been watched for minutes with mining: for an overnight mining run use `launcher.pyw` or `Start ore hunt.bat`.
+- The launcher's Update is unsafe on this checkout: it overwrites tracked files with GitHub's version of the branch (use git here).
+- `config.json` has the user's own uncommitted edits (never commit or overwrite it).
 - Run only one raids.ahk at a time (`#SingleInstance Force` kills the other). Stop only the processes you started; killing the macro leaves keys/mouse held
   (run a release script). Validate AHK from PowerShell with `Start-Process ... /ErrorStdOut /validate ahk\raids.ahk -Wait -PassThru` (check ExitCode 0).
-- The ponytail plugin's prompt hook needed Node.js: installed 2026-12-14 (winget OpenJS.NodeJS.LTS); restart Claude Code to pick up the PATH.
 
 ## Commands
 - Run: `python forge_topdown.py` (modes: `--moon-only`, `--ore-hunt`, `--record-ores`, `--test`, `--test-sell`)
