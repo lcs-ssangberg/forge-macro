@@ -8,7 +8,7 @@ The zip goes on your Desktop (or in this folder if there's no Desktop) and holds
 - the newest logs, the newest problem screenshots and the newest debug frames;
 - from the newest rock-map records, only the position fixes (where the macro thought you were
   and each correction of it);
-- the raids macro's files (raids.log's last 5000 lines, watchdog.log, raid_stats.csv, raid_sell.log and its newest low-HP / death screenshots);
+- the raids macro's files (raids.log cut down to the important lines (one per raid, cycle, door, sale, rejoin, death, error) with a stats header, watchdog.log, raid_stats.csv, raid_sell.log and its newest low-HP / death screenshots);
 - config.json, sell_spots.json and runs.csv from this folder;
 - info.txt: your screen size, Windows display scaling, the Roblox window's size and
   which version of the macro files you have.
@@ -16,6 +16,7 @@ Not included: notify.json (your private phone-message topic) or anything else of
 import ctypes
 import glob
 import hashlib
+import re
 import os
 import sys
 import json
@@ -27,9 +28,38 @@ import zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ForgeMacro")
 NEWEST = {"logs": 2, "problems": 3, "td_frames": 6, "rock_map": 2}  # how many of the newest to take
-RAID_FILES = ("raids.log", "watchdog.log", "raid_stats.csv", "raid_sell.log")  # the raids macro (ahk\raids.ahk) writes these into the same data folder
+RAID_FILES = ("watchdog.log", "raid_stats.csv")  # the raids macro (ahk\raids.ahk) writes these into the same data folder (raids.log and raid_sell.log are cut down, see below)
+RAID_SELL_LINES = 40
+# raids.log is ~1 MB a day of mostly per-second noise: the zip carries only the important lines (one per raid, cycle, door, sale,
+# rejoin, death and error), the 12 lines before each of the last 8 problems, and a stats header.
+RAID_KEEP = re.compile(r"raid \d+ summary|---- raids|turn calibration|boss: (to Asura|at the door|missed|dead|fighting|E opened|resetting|the teleport)|"
+                       r"cycle \d+ (done|: starting)|totals:|ERROR|STOPPED|ALERT|rejoin|dead:|DEAD|resurrection|sale says|selling|"
+                       r"OUT OF RAID TICKETS|raid \d+: (FAILED|won after)|recover|Disconnected|restart|finished|--force-boss|game \d")
+RAID_PROBLEM = re.compile(r"ERROR|STOPPED|raid \d+: FAILED|DEAD|sale says:  ?failed|missed the door|Disconnected")
+RAID_NOISE = re.compile(r"boss bar \d|arena: |\s+press |equipping the weapon|saved the frame|low-middle text(?!.*DEAD)|rewards: more than|"
+                        r"rewards list scrolled|raid: camera|hitting the boss|no damage for|still waiting|skill (pressed and fired|used)")
+
+
+def condense_raids_log(lines, context=12, max_problems=8, max_lines=1500):
+    """The important lines of raids.log (see RAID_KEEP), the lines before the last problems, and a stats header."""
+    L = [l.rstrip() for l in lines if re.match(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ", l)]
+    count = lambda pat: sum(1 for l in L if re.search(pat, l))
+    stats = [f"stats over {len(L)} log lines ({L[0][:19] if L else '?'} to {L[-1][:19] if L else '?'}):",
+             f"  raids won {count(' summary: won')}, lost {count(' summary: failed')}; deaths seen {count('hp \\? DEAD')}; "
+             f"cycles done {count('cycle \\d+ done')}",
+             f"  boss door ok {count('at the door after')}, missed {count('missed the door')}; "
+             f"sales sold {count('the sale says: sold')}, failed {count('the sale says: failed')}",
+             f"  skill casts fired {count('skill pressed and fired')}, 'no cooldown showed' {count('NO cooldown')}; "
+             f"errors {count('ERROR')}, stops {count('STOPPED')}, rejoins {count('rejoin: leaving')}", ""]
+    keep = {i for i, l in enumerate(L) if RAID_KEEP.search(l) and not (RAID_NOISE.search(l) and not RAID_PROBLEM.search(l))}
+    ctx = set()
+    for i in [i for i, l in enumerate(L) if RAID_PROBLEM.search(l)][-max_problems:]:
+        ctx |= {j for j in range(max(0, i - context), i) if not RAID_NOISE.search(L[j])}
+    out = [("  | " if i in ctx and i not in keep else "") + L[i] for i in sorted(keep | ctx)]
+    return "\n".join(stats + out[-max_lines:]) + "\n"
+
 RAID_PICS = ("lowhp_*.png", "death_*.png", "wait_last.png")                      # its HP-watch and "still waiting" screenshots (newest few of each)
-RAID_LOG_LINES = 5000  # raids.log gets very long: only its end is sent
+RAID_LOG_LINES = 800   # watchdog.log / raid_stats.csv: only their ends
 SHRINK_W = 1000  # pictures are made this wide (small enough to send in a chat)
 PICS_PER_PROBLEM = 3
 MAP_KINDS = {"kind", "fix", "bigfix", "mapfix"}  # rock-map lines kept: the header and the position fixes
@@ -147,6 +177,16 @@ def make_zip(out, newest_n=None):
                 with open(p, encoding="utf-8", errors="replace") as f:
                     z.writestr(os.path.join("raids", name), "".join(f.readlines()[-RAID_LOG_LINES:]))
                 n += 1
+        p = os.path.join(DATA, "raids.log")
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8", errors="replace") as f:
+                z.writestr(os.path.join("raids", "raids.log"), condense_raids_log(f.readlines()))
+            n += 1
+        p = os.path.join(DATA, "raid_sell.log")
+        if os.path.isfile(p):
+            with open(p, encoding="utf-8", errors="replace") as f:
+                z.writestr(os.path.join("raids", "raid_sell.log"), "".join(f.readlines()[-RAID_SELL_LINES:]))
+            n += 1
         for pattern in RAID_PICS:
             for f in sorted(glob.glob(os.path.join(DATA, pattern)), key=os.path.getmtime)[-3:]:
                 add(z, f, os.path.join("raids", os.path.basename(f)))
