@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import winreg
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CHECK = "check" in sys.argv[1:]
@@ -63,19 +64,34 @@ def python_part():
         good("Python packages (opencv, numpy, mss, pydirectinput, keyboard, soundcard)")
 
 
+def find_ahk():
+    """AutoHotkey v2's exe, or None. It is under Program Files, or (installed without admin rights) under the user's
+    AppData; a folder the user chose is in the registry. The same places as in Start raids.bat."""
+    folders = [os.path.join(os.environ[v], *sub) for v, sub in (("ProgramW6432", ["AutoHotkey"]), ("ProgramFiles", ["AutoHotkey"]),
+               ("LOCALAPPDATA", ["Programs", "AutoHotkey"])) if os.environ.get(v)]
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, r"SOFTWARE\AutoHotkey", 0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+                folders.append(winreg.QueryValueEx(key, "InstallDir")[0])
+        except OSError:
+            pass
+    exes = (os.path.join(f, "v2", "AutoHotkey64.exe") for f in folders)
+    return next((e for e in exes if os.path.isfile(e)), None)
+
+
 def autohotkey_part():
-    exe = os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "AutoHotkey", "v2", "AutoHotkey64.exe")
-    if os.path.isfile(exe):
+    if find_ahk():
         good("AutoHotkey v2 (the raids macro)")
         return
     if not CHECK and shutil.which("winget"):
         print("Installing AutoHotkey v2 with winget (Windows may ask you to allow it)...")
         subprocess.run(["winget", "install", "-e", "--id", "AutoHotkey.AutoHotkey", "--accept-package-agreements", "--accept-source-agreements"])
-        if os.path.isfile(exe):
+        if find_ahk():
             good("AutoHotkey v2 installed")
             return
     bad("AutoHotkey v2 is not installed (only the RAIDS macro needs it; mining works without)",
-        "Download AutoHotkey v2 from https://www.autohotkey.com and install it with the default settings,\nthen run Setup.bat again.")
+        "Download AutoHotkey v2 (version 1 does not work) from https://www.autohotkey.com and install it with the\n"
+        "default settings, then run Setup.bat again.")
 
 
 def ocr_part():

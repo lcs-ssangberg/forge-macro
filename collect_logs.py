@@ -26,6 +26,8 @@ import urllib.request
 import uuid
 import zipfile
 
+from setup_macro import find_ahk
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(os.environ.get("LOCALAPPDATA", ""), "ForgeMacro")
 NEWEST = {"logs": 2, "problems": 3, "td_frames": 6, "rock_map": 2}  # how many of the newest to take
@@ -164,8 +166,8 @@ def make_zip(out, newest_n=None, kind="all"):
         info.append(f"{name}: {git_blob(os.path.join(HERE, name))}")
     for name in ("ahk/raids.ahk", "ahk/boss.ahk", "ahk/raidlib.ahk", "ahk/raiddetect.ahk"):
         info.append(f"{name}: {git_blob(os.path.join(HERE, *name.split(chr(47))))}")
-    ahk = os.path.join(os.environ.get("ProgramFiles", ""), "AutoHotkey", "v2", "AutoHotkey64.exe")
-    info.append("AutoHotkey v2 (needed for the raids macro): " + ("installed" if os.path.isfile(ahk) else "NOT FOUND at " + ahk))
+    info.append("AutoHotkey v2 (needed for the raids macro): " +
+                ("installed" if find_ahk() else r"NOT FOUND in Program Files, %LOCALAPPDATA%\Programs or the registry"))
     n = 0
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("info.txt", "\n".join(info) + "\n")
