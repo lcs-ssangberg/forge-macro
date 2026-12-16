@@ -93,6 +93,7 @@ GitHub (private): `main` = working version, `dev` = being worked on.
 - Never follow `raids.log` with `tail -F` (Git Bash tail, also what the Monitor tool runs): tested 2026-12-15 on a scratch file, 150 of 150 AHK
   FileAppend calls failed while tail ran, 150 of 150 worked without it. The macro's log lines get dropped, the watchdog sees a dead log and kills a
   healthy macro. Poll with `powershell -File tools\poll.ps1 -Wait 540` (shared-read open, keeps its own position mark) or `Get-Content -Tail`.
+- `tools/disp.py` (show / set the display mode: `python tools/disp.py set 1920 1080 120`, restore `set 2880 1800 120`; announce it to the user first), `tools/quit_raids.ahk` (graceful stop of a running raids.ahk, same as F8), `tools/cut_e_patch.py` (cut an E-prompt patch for a new screen width), `tools/watchlog.ps1` (a log watcher with its own position; keep watchers few and quiet: every event wakes the assistant and costs its usage limit).
 - `tools/`: `poll.ps1` (the safe log poll above), `rb.py` (Roblox helper: `front` brings it to the front, `shot`, `key`, `click`, `move`, `scroll`; never use
   it while a run is live), `game_settings_baseline.txt` (the game's original Graphics settings, to restore them).
 - Editing the live macro: copy `ahk/raids.ahk` to `ahk/raids_tmp.ahk`, edit the copy, validate it, `mv` it over `raids.ahk`, commit. The running process keeps
