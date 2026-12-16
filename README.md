@@ -14,19 +14,20 @@ Discord for logs and updates: https://discord.gg/sQjpr2Apt8
 
 **1. Download it.** On GitHub, click the green **Code** button, then **Download ZIP**. Right-click the ZIP and choose **Extract All**. Use the folder that has `Start.bat` in it (Windows sometimes puts a second folder of the same name inside the first).
 
-**2. Install Python 3.12 or 3.13** from [python.org](https://www.python.org/downloads/windows/). On the installer's first screen, tick **"Add python.exe to PATH USE PATH PLEASE USE PATH"**. (Trouble? See [Python problems](#python-problems).)
+**2. Double-click `Setup.bat`.** It checks everything the macros need, installs what it can, and prints a list of `[OK]` and `[X]` lines:
 
-**3. Install what the macro needs.** In the macro folder, Shift + right-click, choose *Open in Terminal*, and run:
+| It checks | Needed for | If it is missing |
+|---|---|---|
+| Python 3.12 or 3.13 | both macros | Setup.bat opens python.org: install it, tick **"Add python.exe to PATH"** on the first screen, then run Setup.bat again ([Python problems](#python-problems)) |
+| The Python packages (opencv, numpy, ...) | both macros | Setup.bat installs them |
+| AutoHotkey v2 (free) | the Raids macro only | Setup.bat installs it with winget, or tells you to download it from autohotkey.com |
+| Windows text recognition (OCR) for English | the Raids macro only | Setup.bat tells you how to add it (Settings > Time & language > Language & region) |
 
-```powershell
-python -m pip install -r requirements.txt
-```
+Fix every `[X]` and run **Setup.bat** again until it says **"Everything is ready"**. (`python setup_macro.py check` only looks and installs nothing.)
 
-It should end with `Successfully installed ...`.
+**3. Set up the game** as in [Game setup](#game-setup) below. Takes a couple of minutes, and you only do it once.
 
-**4. Set up the game** as in [Game setup](#game-setup) below. Takes a couple of minutes, and you only do it once.
-
-**5. Go.** Double-click **`launcher.pyw`** (or `Forge Macro launcher.bat`). In the window, pick a mode, press **Start**, then **Run / Pause**: Roblox comes to the front and the macro starts 2 s later. Or, without the window: double-click **`Start.bat`**, click into Roblox, and press **F6**.
+**4. Go.** Mining: double-click **`launcher.pyw`** (or `Forge Macro launcher.bat`). In the window, pick a mode, press **Start**, then **Run / Pause**: Roblox comes to the front and the macro starts 2 s later. Or, without the window: double-click **`Start.bat`**, click into Roblox, and press **F6**. **Raids:** pick "Raids: boss + 4 raids + sell" in the same window and press **Start**, or double-click **`Start raids.bat`** (details in [Raids macro](#raids-macro-boss--4-raids)).
 
 The launcher window also has:
 - **Tools:** Test selling (one trip, with the gamepass if you use it), Test selling at Greedy Cey (walks there even with the gamepass), Test what it sees, Teach the break sound, Set up phone messages.
@@ -94,6 +95,7 @@ Each `.bat` file just runs a command, so you can also type the command in PowerS
 | `Start ore hunt.bat` | Mines yellow rocks only to half health and finishes just the ones showing a rare (violet/purple) ore | `python forge_topdown.py --ore-hunt` |
 | `Start recording ores.bat` | Mines as usual and saves close-ups of every yellow rock | `python forge_topdown.py --record-ores` |
 | `Test what it sees.bat` | Shows what it detects, presses nothing | `python forge_topdown.py --test` |
+| `Setup.bat` | Checks and installs everything the macros need (Python packages, AutoHotkey v2, OCR): run it first, and again after an update if something is missing | `python setup_macro.py` |
 | `Start raids.bat` | The raids macro: boss, then 4 raids, then sells, over and over (see below) | `ahk\watchdog.ahk --live --cycles 0` with AutoHotkey v2 |
 | `Test what raids sees.bat` | Checks what the raids macro can read on your screen, presses nothing | `ahk\raids.ahk --check` with AutoHotkey v2 |
 | `Test selling.bat` | Does one selling trip, then stops | `python forge_topdown.py --test-sell` |
@@ -137,6 +139,8 @@ With the free **ntfy** app you get a message when something goes wrong (a failed
 ## Updating
 
 Quit the macro (F8), then double-click **`Update.bat`**. Your own settings and files are kept, and anything it replaces that you had changed is copied to `backups/` first.
+
+The launcher has the same thing under **Tools > Update**. If the top of the [update log](CHANGELOG.md) mentions something new that is needed (a program, a setting), double-click **`Setup.bat`** after updating: it checks everything again.
 
 `Update dev.bat` gets the version that's still being worked on. Once you're on dev, keep using `Update dev.bat`; `Update.bat` takes you back to the shared version.
 
