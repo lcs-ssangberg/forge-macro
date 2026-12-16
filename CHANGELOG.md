@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-16 - Raids: a run that never got to its sale sells at the start of the next cycle (NOT yet tested live)
+- 2026-12-15 22:44 a raid ended in an error before the 4-raid run's sale; 3 hours later the stash was full, FIND MATCH did nothing and the macro looped (boss kill, FIND MATCH, 10 min timeout, rejoin) without a single raid. The "full stash" check in `StartFromMenu` did not see the game's refusal.
+- `gUnsold` (raids.ahk): true at start and whenever a run begins its raids, cleared by a successful sale. At the start of a cycle that begins at the menu, if it is still true, `SellStash` runs first. So an errored run, or a restart, always sells before the next boss. The normal sale after the 4 raids is unchanged.
+- Validated only (`/validate` exit 0). The macro that was running keeps its old code until it restarts.
+
 ## 2026-12-15 - Raids: why raids are lost, and the revive that was not clicked
 - All 10 lost raids of 192 (3 of them today) were lost in wave 10, with the two bosses at 20-115% health: the character dies to them. Of the three losses with the death watch running: 17:51 the macro clicked the stone's title instead of REVIVE (fixed earlier); 20:54 the REVIVE popup stood on screen for 8 s but the HP bar was misread as "367" (OCR of "0 / 28,347"), so `dead` stayed false and nothing was clicked; 16:49 no revive attempt either. `DeathCheck` now also counts the word **Revive** being on screen as dead (that word exists only on the death popup).
 

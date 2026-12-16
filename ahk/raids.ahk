@@ -70,6 +70,7 @@ checkOnly := false
 autoStart := false
 forceBoss := false            ; --force-boss: the first cycle starts with the boss step whatever the screen shows (e.g. after killing a macro in the middle of the boss fight)
 doSell := false
+gUnsold := true                 ; the stash may be full: set at the start and whenever a run begins its raids, cleared by a successful sale. A run that ends in an error (or a restart) never reaches its sale, and a full stash makes FIND MATCH do nothing: the next cycle sells first
 SELL_EACH_CYCLE := true         ; after each cycle's raids, on the island: sell through the inventory (the stash then starts every cycle empty; a full stash mid-chain is still sold off)
 MAX_HOURS := 0                 ; --max-hours N: stop after the cycle that ends past N hours (0: no limit)
 ERRORS_MAX := 10               ; this many errors within 30 minutes stop the run for good (one error: wait, work out where the game is, go on; each wait is longer than the last: 20 s, 40 s ... up to 2 min, so a blocked path (a world event) can pass)
@@ -204,6 +205,7 @@ ExitApp()
 
 ; ------------------------------------------------------------------------------------------------ flow
 Main() {
+    global gUnsold
     Log("---- raids: mode " gMode ", boss " (DO_BOSS ? "yes" : "no") ", " (DO_RAIDS ? RAIDS : 0) " raid(s) per cycle, cycles " CYCLES ". F6 starts.")
     try Log("game " GameRect().w "x" GameRect().h ", Windows scaling " Round(DllCall("user32\GetDpiForSystem", "uint") / 96 * 100) "%, AutoHotkey " A_AhkVersion ", raids.ahk of " FormatTime(FileGetTime(A_ScriptFullPath), "yyyy-MM-dd HH:mm"))   ; (a tester's log says what it ran on)
     SoundBeep(700, 120), SoundBeep(900, 120)
@@ -230,6 +232,16 @@ Main() {
             Log("--force-boss: starting with the boss step")
         }
         Log("cycle " cycle ": starting at " stage)
+        if SELL_EACH_CYCLE && gMode = "live" && gUnsold && stage = "menu" {
+            try {
+                SellStash()
+                gUnsold := false
+            } catch as e {
+                if e.Message = "quit"
+                    throw e
+                Log("the sale at the start of the cycle failed (going on): " e.Message)
+            }
+        }
         if stage = "menu" && DO_BOSS
             BossHalf()
         else if stage = "fight" && DO_BOSS && !DO_RAIDS {   ; a boss-only run that finds a boss bar already up: carry on with that fight
@@ -394,6 +406,8 @@ Rejoin() {   ; click Reconnect on Roblox's Disconnected message (up to 3 tries, 
 }
 
 RaidHalf(stage) {
+    global gUnsold
+    gUnsold := true
     res := stage = "win" ? "won" : (stage = "failed" ? "failed" : "")
     Loop RAIDS {
         n := A_Index
@@ -419,8 +433,10 @@ RaidHalf(stage) {
     Nap(4000)
     Log(RAIDS " raid(s) done, back on the island")
     if SELL_EACH_CYCLE && gMode = "live" {
-        try SellStash()
-        catch as e {
+        try {
+            SellStash()
+            gUnsold := false
+        } catch as e {
             if e.Message = "quit"
                 throw e
             Log("the cycle's sale failed (going on): " e.Message)
