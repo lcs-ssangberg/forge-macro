@@ -6,12 +6,6 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
-## 2026-12-15 - Raids: the door turn and the boss-fight turn use the arrow keys (NOT yet tested live)
-- A tester (1920x1200, 100% scaling) could not reach the boss door: his calibration showed the arrow-key turn of 92 reading 90-92 compass degrees (correct) but the 552 px mouse drag only 10-15 (about 104 on the 1080 PC at the same scaling). The drag gain differs per PC (probably Roblox camera sensitivity or Windows pointer settings), and `CalibrateTurn` threw those readings away (`d > 30`) and used a wrong fallback.
-- The door turn now holds the Right arrow for 70.3 real degrees (about 586 ms; 120 degrees a second on every PC) and the boss-fight turn the Left arrow for 45 x 70.3/92 = 34.4 degrees (what the 270 px drag turned at 2880). `RealDeg()` turns the old pixel counts (`TURN_DEG`, `--turn N`) into real degrees.
-- Removed `CalibrateTurn`, `TunedSetup`, `PX_PER_DEG` and `gTurnCalibrated`: nothing else used them. The camera tilt drag (`TOPDOWN_DRAG_PX` 5000) stays: it stops at its limit, so a low gain still ends straight down.
-- Not tested live: needs `--live --boss-only --cycles 1 --force-boss --autostart` a few times at 2880 (the drag reached the door on 5 of 6 first tries there; the arrows must match that) and then on a real 1920x1080.
-
 ## 2026-12-15 - Raids: why raids are lost, and the revive that was not clicked
 - All 10 lost raids of 192 (3 of them today) were lost in wave 10, with the two bosses at 20-115% health: the character dies to them. Of the three losses with the death watch running: 17:51 the macro clicked the stone's title instead of REVIVE (fixed earlier); 20:54 the REVIVE popup stood on screen for 8 s but the HP bar was misread as "367" (OCR of "0 / 28,347"), so `dead` stayed false and nothing was clicked; 16:49 no revive attempt either. `DeathCheck` now also counts the word **Revive** being on screen as dead (that word exists only on the death popup).
 

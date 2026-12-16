@@ -164,9 +164,10 @@ ReleaseAll() {  ; always safe to call (pause, quit, error, focus lost)
         KeyUp(k)
 }
 
-CAM_KEY_DEG_PER_S := 120   ; Roblox's own camera turn rate on the Left/Right arrow keys: measured on the compass 2026-12-15 (250 ms = 30 degrees, 500 ms = 61): the same for every screen, DPI and mouse setting
+CAM_KEY_DEG_PER_S := 120   ; Roblox's own camera turn rate on the Left/Right arrow keys: measured on the compass 2026-12-15 (250 ms = 30 degrees, 500 ms = 61): the same for every screen, DPI and mouse setting, so it is the ruler for CalibrateTurn
+gTurnCalibrated := false
 
-TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise by holding the Right (Left) arrow (the door turn and the boss-fight turn)
+TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise by holding the Right (Left) arrow (used only to calibrate the mouse turn)
     k := deg >= 0 ? "Right" : "Left"
     DllCall("winmm\timeBeginPeriod", "uint", 1)   ; Sleep ticks of 1 ms instead of 15 (15 ms = 1.8 degrees)
     try {
