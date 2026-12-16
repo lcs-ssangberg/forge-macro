@@ -6,6 +6,13 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-16 - Raids: a new, more reliable way to turn to the boss door
+- **What you will see:** after the teleport to the temple the macro now presses T, opens the Shop, opens the race menu and closes it again. That puts the camera back facing north. It then turns with the arrow key and walks to the door. Menus flashing there is normal: it never clicks Buy or Reroll.
+- **Why:** the old mouse-drag turn depended on your camera sensitivity and screen scaling, so on some PCs it missed the door. The arrow key turns the same on every PC (tested at sensitivity 0.2, 0.52 and 1.0), and it no longer matters which way the camera was left.
+- The boss fight's opening turn uses the arrow key too. The per-PC "turn calibration" at the start of a run is gone.
+- Tested live at 2880x1800 (a full boss kill) and at 1920x1080 (to the start of the fight). NOT tested: the raids after it, low frame rates, other screen sizes, and the check that skips the quest NPC's E prompt next to the door.
+- `boss.ahk`: `FaceNorth`, `TURN_DEG` 35 (degrees right of north), `BOSS_TURN_DEG` 34; `FindE` searches a taller area (the camera is level after the reset). If a menu button isn't found, the log now says what was on screen.
+
 ## 2026-12-16 - Raids: a stall that sells "sold" but never raids now stops the run; the sale waits for Roblox (NOT yet tested live)
 - 2026-12-16 03:45 to 07:14: after raid 1 the screen said "stash is full", the sale reported "sold" every cycle, yet no raid started for 3.5 hours (a timeout + rejoin every ~10 min, never enough errors for ERRORS_MAX 10).
 - `gNoStart` (raids.ahk): 3 "timed out waiting for the raid to start" errors with no raid fought in between stop the run with an urgent alert (log says `finished`, the watchdog ends too).

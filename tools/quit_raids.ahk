@@ -3,9 +3,9 @@
 #Requires AutoHotkey v2.0
 DetectHiddenWindows(true)
 SetTitleMatchMode(2)
-hw := WinExist("raids.ahk ahk_class AutoHotkey")
+hw := WinExist("\raids.ahk ahk_class AutoHotkey")   ; (with the backslash: "quit_raids.ahk" itself contains "raids.ahk")
 if hw {
     PostMessage(0x5555, 0, 0, , "ahk_id " hw)
-    FileAppend("sent quit`n", "*")
+    try FileAppend("sent quit`n", "*")   ; (started without a console there is no "*": the error box kept this script alive)
 } else
-    FileAppend("raids.ahk not running`n", "*")
+    try FileAppend("raids.ahk not running`n", "*")
