@@ -363,23 +363,21 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
         if A_Index > 1
             Log("rejoin: not loaded after 1 min: leaving and joining again (try " A_Index ")")
         if WinExist(ROBLOX) {
-            try WinActivate(ROBLOX)
-            Sleep(500)
-            TapKey("Escape"), Sleep(700)
-            TapKey("l"), Sleep(700)
+            Nap(500)                            ; (Nap = Gate: F6 / F8 work, and a Roblox that isn't in front pauses the macro: it no longer pulls Roblox forward by itself)
+            TapKey("Escape"), Nap(700)
+            TapKey("l"), Nap(700)
             TapKey("Enter")
             t := A_TickCount
             while A_TickCount - t < 15000 && WinExist(ROBLOX) && HudUp()   ; (the game's HUD goes: we have left)
-                Sleep(500)
+                Nap(500)
         }
         Run("roblox://placeId=" PLACE_ID)
         t := A_TickCount
         while A_TickCount - t < REJOIN_LOAD_MS {   ; the game's HUD again = loaded in
-            Sleep(1500)
+            Nap(1500)
             if WinExist(ROBLOX) && A_TickCount - t > 5000 {
-                try WinActivate(ROBLOX)
                 if HudUp() {
-                    Sleep(2500)                 ; (the character gets control)
+                    Nap(2500)                   ; (the character gets control)
                     Log("rejoin: back in the game after " Round((A_TickCount - t0) / 1000) " s")
                     return true
                 }

@@ -11,6 +11,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - `gNoStart` (raids.ahk): 3 "timed out waiting for the raid to start" errors with no raid fought in between stop the run with an urgent alert (log says `finished`, the watchdog ends too).
 - `SellStash` tries up to 3 times; each try first waits in `Gate()` for Roblox to be in front (the Python sale aborts with no result when Roblox leaves the front, which used to count as a failed sale); a pause in Gate no longer eats the 150 s limit.
 - `HitStashFull` (raiddetect.ahk) also matches "stash is full" (the game's own message was "... filled all the available slots", the 03:45 screen said "<name>'s stash is full").
+- `RejoinGame` no longer calls `WinActivate` (it pulled Roblox forward every 1.5 s) and waits with `Nap` instead of `Sleep`: F6 pauses / F8 quits during a rejoin (they did nothing before), and a Roblox that is not in front pauses the macro until you bring it back. Startup still brings it forward once.
 - Not known: why the sale says "sold" while the stash stays full. Validated only (`/validate` exit 0).
 
 ## 2026-12-16 - Raids: a run that never got to its sale sells at the start of the next cycle (NOT yet tested live)
