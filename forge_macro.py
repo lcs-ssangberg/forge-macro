@@ -260,7 +260,7 @@ MENU = {"sizes": _menu_sizes(*_screen_size()), "ref": _is_ref_screen(*_screen_si
 # was just outside every size tried, and selling never got past it.
 # (it needs a surer match: on their mining frames, with no menu open, the Sell button's picture
 # scored 0.78 at 0.42x; the real buttons scored 0.87-0.96)
-WIDE_MENU_SCALES = [round(0.45 * 1.03 ** i, 3) for i in range(38)]  # 0.45 - 1.35, 3% apart
+WIDE_MENU_SCALES = [round(0.30 * 1.03 ** i, 3) for i in range(56)]  # 0.30 - 1.50, 3% apart (was 0.45 - 1.35: at 1280x720 the inventory tab is 0.44x and the sell button is smaller still, 2026-12-15)
 WIDE_MENU_MIN_SCORE = 0.82
 # The stash-full check looks on EVERY look, and usually finds nothing: then the wide search ran
 # every time - 1 s of a tester's 2.2 s look (1920x1080, 2026-12-09). So it does that at most every
