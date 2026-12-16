@@ -164,10 +164,9 @@ ReleaseAll() {  ; always safe to call (pause, quit, error, focus lost)
         KeyUp(k)
 }
 
-CAM_KEY_DEG_PER_S := 120   ; Roblox's own camera turn rate on the Left/Right arrow keys: measured on the compass 2026-12-15 (250 ms = 30 degrees, 500 ms = 61): the same for every screen, DPI and mouse setting, so it is the ruler for CalibrateTurn
-gTurnCalibrated := false
+CAM_KEY_DEG_PER_S := 120   ; Roblox's own camera turn rate on the Left/Right arrow keys: measured on the compass (250 ms = 30 degrees, 500 ms = 61); the camera sensitivity does not change it (tested 2026-12-16 at 0.2, 0.52 and 1.0)
 
-TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise by holding the Right (Left) arrow (used only to calibrate the mouse turn)
+TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise by holding the Right (Left) arrow
     k := deg >= 0 ? "Right" : "Left"
     DllCall("winmm\timeBeginPeriod", "uint", 1)   ; Sleep ticks of 1 ms instead of 15 (15 ms = 1.8 degrees)
     try {
@@ -179,7 +178,7 @@ TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise by holding the Right 
     }
 }
 
-CompassHeading() {   ; the compass strip at the top: where the camera looks, in compass degrees (falls when the camera turns right), "" if no diagonal label (NE NW SE SW) is readable (the one-letter labels are not read by OCR; the read is flaky: several enlargements are tried). Only DIFFERENCES of these are used, so the strip's px per degree (2.97 at 1920 wide) only needs to be about right; two labels in view measure it
+CompassHeading() {   ; the compass strip at the top: where the camera looks, in compass degrees (falls when the camera turns right), "" if no diagonal label (NE NW SE SW) is readable (the one-letter labels are not read by OCR; the read is flaky: several enlargements are tried). Only logged (boss.ahk TurnCamera): the strip's px per degree (2.97 at 1920 wide) only needs to be about right; two labels in view measure it
     bearing := Map("ne", 45, "nw", -45, "sw", -135, "se", 135)
     pts := []
     for sc in [3, 2, 4, 2.5] {
@@ -203,8 +202,6 @@ CompassHeading() {   ; the compass strip at the top: where the camera looks, in 
     return best.b + (best.x - s.gw / 2) / k
 }
 
-RightDrag(dx) => RightDragXY(dx, 0)   ; sideways: turns the camera (dx > 0 = clockwise from above)
-
 RightDragXY(dx, dy) {   ; hold the right mouse button in the middle of the game and move the mouse dx, dy px (down = the camera tilts down)
     dx := Round(dx), dy := Round(dy)   ; (a calibrated px per degree makes these floats, and // below wants integers)
     g := GameRect()
@@ -227,7 +224,7 @@ RightDragXY(dx, dy) {   ; hold the right mouse button in the middle of the game 
     }
 }
 
-FindE(region := [0.40, 0.30, 0.60, 0.55]) {   ; the E prompt in a part of the game (the middle, over the character)
+FindE(region := [0.40, 0.30, 0.60, 0.65]) {   ; the E prompt in a part of the game (the middle, over the character)
     ; AHK's ImageSearch wants EVERY pixel within the tolerance, and the whole prompt (templates/e_prompt.png) never does: its
     ; rounded corners show the scene behind it and the glyph's edges shift by sub-pixels (2% of the pixels differ by up to 117).
     ; So it looks for a 14x18 patch inside the E (white stem + dark box), templates/e_prompt_core.png: cut so that it matches the

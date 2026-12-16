@@ -48,7 +48,7 @@ def summary(folder):
               f"errors {len(errs)}")
         for l in errs[-5:]:
             print("    " + l[:120])
-        for l in [l for l in rl if "turn calibration:" in l][-1:]:
+        for l in [l for l in rl if "turn calibration:" in l or "boss: turning the camera" in l][-1:]:
             print("    " + l[20:150])
     logs = sorted(glob.glob(os.path.join(folder, "logs", "*.txt")))
     if not logs:

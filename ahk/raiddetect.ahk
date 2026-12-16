@@ -23,6 +23,14 @@ HitStashFull(s) => s.Find("filled all the available slots", [0, 0, 1, 1]) || s.F
 
 HitGoToIsland(s) => s.Find("Island", [0.60, 0.75, 0.85, 0.90])           ; "Go To Island": leaves the raid (the OCR sometimes drops "Go To")
 
+; ---- the camera's way to north (boss.ahk FaceNorth): T, the Shop tab, "Go to Race Menu", then Close. The shop has Robux buttons and the race menu has Reroll: only these
+HitShopTab(s) => s.Find("Shop", [0.58, 0.69, 0.72, 0.77])                 ; the inventory's bottom tab bar (not the panel's title)
+HitRaceMenuBtn(s) => s.Find("Race Menu", [0.20, 0.50, 0.40, 0.57])        ; "Go to Race Menu" in the shop
+HitRaceOpen(s) => s.Find("Current Race", [0.38, 0.07, 0.62, 0.15])
+HitRaceClose(s) => s.Find("Close", [0.84, 0.05, 0.99, 0.14])
+; the quest NPC by the temple door has an E prompt too: his "Daily Quest / Kage" label is above it (the door's has a countdown). ex, ey: the E, as fractions
+HitQuestNpc(s, ex, ey) => s.Find("Quest", [ex - 0.08, ey - 0.22, ex + 0.08, ey - 0.02]) ? true : (s.Find("Kage", [ex - 0.08, ey - 0.22, ex + 0.08, ey - 0.02]) ? true : false)
+
 ; ---- the boss half
 HitMapOpen(s) => s.FindRaw("i)^m[il1]n[il1]m[aeo]p$", [0.25, 0.18, 0.40, 0.28]) ? s.FindRaw("i)^m[il1]n[il1]m[aeo]p$", [0.25, 0.18, 0.40, 0.28]) : s.Find("waypoints to teleport", [0.55, 0.22, 0.82, 0.34])   ; the map window: its title (the world chat can run into it and merge with the word), else its "Click waypoints to teleport!" line (found at 1920x1080, 1280x720)
 HitTeleportAsk(s) => s.Find("Do you want to teleport", [0.30, 0.45, 0.48, 0.54])   ; the question after clicking a waypoint
@@ -77,6 +85,7 @@ DETECTORS := [
     ["Victory", HitVictory], ["Failed", HitFailed], ["Disconnected", HitDisconnected], ["BossHp", HitBossHp], ["RevealAll", HitRevealAll], ["Retry", HitRetry], ["NoTicket", HitNoTicket], ["StashFull", HitStashFull],
     ["GoToIsland", HitGoToIsland], ["MapOpen", HitMapOpen], ["TeleportAsk", HitTeleportAsk],
     ["TeleportTarget", HitTeleportTarget], ["Yes", HitYes], ["BossLobby", HitBossLobby],
+    ["ShopTab", HitShopTab], ["RaceMenuBtn", HitRaceMenuBtn], ["RaceOpen", HitRaceOpen], ["RaceClose", HitRaceClose],
     ["DiffNormal", HitDiffNormal], ["DiffMythic", HitDiffMythic], ["FightMythic", HitFightMythic],
     ["Skip", HitSkip], ["BossTicket", HitBossTicket], ["TicketCap", HitTicketCap], ["BossBar", HitBossBar],
 ]

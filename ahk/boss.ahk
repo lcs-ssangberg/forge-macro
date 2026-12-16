@@ -1,21 +1,18 @@
 #Requires AutoHotkey v2.0
 ; The BOSS half of a raid cycle (Asura's Incarnate, mythic: 4 tickets = 4 raids). Included by raids.ahk, which has the helpers
 ; (Act, Nap, WaitFor, Log, NotLive...). Steps: M map -> click the Asura's Temple icon -> check the question names the Temple
-; -> YES -> turn the camera ~35 degrees right -> hold W until the E prompt shows over the character -> E -> boss lobby ->
+; -> YES -> face north (race menu), turn 35 degrees right with the arrow key -> hold W until the E prompt shows over the character -> E -> boss lobby ->
 ; difficulty to MYTHIC -> FIGHT - MYTHIC -> fight (W forward + camera spin + attack) until the "Raid Ticket" loot shows;
 ; the cutscene's Skip button is clicked whenever it shows. The boss lobby only opens every 10 minutes: E is tried again until it does.
 
-TURN_DEG := 92               ; how far the camera is turned right after the teleport. Live 2026-12-14: 35, 60 and 75 missed the door, 90 reached it in 6 s and was "almost perfect, maybe 2 more" (--turn N tries another)
-DOOR_REAL_DEG := 70.3        ; what the door turn really is: at 2880 the 552 px drag (TURN_DEG 92 x 6 px) turns the camera 70.3 real degrees (measured 2026-12-15 with an arrow-key ruler: 69.3 and 70.8). "92" is only a pixel count. CalibrateTurn makes other screens turn this same real angle
-PX_PER_DEG := 6              ; mouse px per degree of camera turn (config.json topdown_sell.yaw_px_per_deg)
-TURN_SIGN := 1               ; +1: dragging right turns the camera clockwise (to the right). -1 if it goes the wrong way
+TURN_DEG := 35               ; the door, in degrees right of NORTH, turned with the arrow key after FaceNorth. Live 2026-12-16 at 2880: 31 ended left of the door, 38 right of it, 35 dead centre (--turn N tries another)
 BOSS_STEP_MS := 1500          ; E opened the map instead of the lobby: walk this much further forward, then try E again
 MIN_WALK_MS := 3500          ; W held at least this long before an E prompt counts (the door is ~6 s from the teleport; the waypoint's E is much nearer)
 WALK_TIMEOUT_MS := 12000     ; W held this long without an E prompt = a missed door (a good walk takes ~6 s; was 20 s)
 LOBBY_WAIT_MS := 1500000     ; the lobby opens every 10 min but only for a short while: keep trying E for 25 (11 was too tight once a window was missed)
 BOSS_TIMEOUT_MS := 420000    ; the mythic fight: give up after 7 min
 BOSS_LOAD_MS := 1000         ; after clicking FIGHT: wait this long for the fight to load ...
-BOSS_TURN_DEG := 45          ; ... then the fight starts by turning the camera this far LEFT (opposite to the door turn; same px per degree) ...
+BOSS_TURN_DEG := 34          ; ... then the fight starts by turning the camera this far LEFT with the arrow key (what the old 270 px drag turned at 2880) ...
 BOSS_FORWARD_MS := 5000      ; ... then walking forward (W) this long, to get to the boss (6000 was too far: the boss's air attack lands behind you, you walk under it and past it; 4000 too short)
 BOSS_SKIP_FORWARD_MS := 5000 ; after each Skip (and equipping the weapon): walk forward this long (the cutscene puts you back at the phase-1 start spot, so as far as at the start), then hit
 BOSS_Z_PHASE1 := false       ; phase 1: z (a powerful overhead slash) once, right after the forward walk, before any spinning. Off: the skill is for phase 2 only
@@ -47,10 +44,10 @@ BossHalf() {
         EnterLobby(true)
     } else {
         try GoToBossDoor()
-        catch as e {   ; the turn is relative to the camera: a camera left turned by an earlier run misses the door, and recovering from "wherever" repeats the miss (7 times in a row on 2026-12-14). A rejoin resets it
+        catch as e {   ; a missed door (frame rate, something in the way, a stuck character): a fresh game, then once more. Recovering from "wherever" repeated a miss 7 times on 2026-12-14
             if gMode != "live" || !InStr(e.Message, "without the E prompt")
                 throw e
-            Log("boss: missed the door: rejoining for a fresh camera, then once more")
+            Log("boss: missed the door: rejoining, then once more")
             RejoinGame()
             GoToBossDoor()
         }
@@ -135,50 +132,41 @@ GoToBossDoor(retry := true) {
     WalkToDoor()
 }
 
-TunedSetup() => GameRect().w = 2880 && DllCall("user32\GetDpiForSystem", "uint") = 144   ; the screen the 6 px per degree was tuned on: 2880 wide at 150% Windows scaling
-
-CalibrateTurn() {   ; once per run, where 6 px per degree was never measured (not 2880): how many REAL degrees does a 552 px mouse drag turn the camera here? Ruler: an arrow-key turn of 92 degrees (exact: 120 degrees a second); the compass change of the drag over the compass change of the arrow turn is the drag's size in real degrees. Then PX_PER_DEG is set so that the door turn (TURN_DEG x PX_PER_DEG px) is DOOR_REAL_DEG real degrees, the same turn as at 2880. Unreadable compass: it stays as it was
-    global PX_PER_DEG, gTurnCalibrated
-    gTurnCalibrated := true
-    refPx := 552, ruler := 92
-    ratios := []
-    Loop 2 {
-        h0 := CompassHeading()
-        TurnDeg(ruler), Sleep(600)
-        h1 := CompassHeading()
-        TurnDeg(-ruler), Sleep(600)      ; (back to where we started: both turns are then measured over the same stretch of the compass, which is not linear)
-        RightDrag(refPx), Sleep(600)
-        h2 := CompassHeading()
-        RightDrag(-refPx), Sleep(600)        ; (and back again: the camera is left where it was, not turned 100+ degrees)
-        if h0 = "" || h1 = "" || h2 = ""
-            continue
-        a := Mod(h0 - h1 + 540, 360) - 180
-        d := Mod(h0 - h2 + 540, 360) - 180
-        Log("turn calibration: the arrow turn read " Round(a, 1) " compass degrees, the " refPx " px drag " Round(d, 1))
-        if a > 30 && d > 30
-            ratios.Push(d / a)
-    }
-    if !ratios.Length {
-        ; shortcut: the drag gain follows the Windows display scaling, not the width: 552 px = 70 degrees at 150% (2880 wide), 104 at 100% (1920 and 1280 wide: same gain for both widths), ratio 1.49 for scaling ratio 1.5; three data points on one PC, upgrade: check a PC with another scaling (125%, 175%)
-        PX_PER_DEG := PX_PER_DEG * DllCall("user32\GetDpiForSystem", "uint") / 144
-        Log("turn calibration: compass unreadable: scaling the px per degree by the Windows display scaling: " Round(PX_PER_DEG, 2) " (the door turn is " Round(TURN_DEG * PX_PER_DEG) " px)")
-        return
-    }
-    r := 0
-    for v in ratios
-        r += v
-    r /= ratios.Length
-    realDeg := ruler * r                              ; real degrees that refPx turns here
-    PX_PER_DEG := DOOR_REAL_DEG * (refPx / realDeg) / TURN_DEG
-    Log("turn calibration: " refPx " px turn " Round(realDeg, 1) " real degrees here (70 at 2880): the door turn is now " Round(TURN_DEG * PX_PER_DEG) " px = " DOOR_REAL_DEG " degrees")
+FaceNorth() {   ; T -> the Shop tab -> Go to Race Menu -> Close: the game puts the camera back facing north (and level), whatever it was. No Esc or Enter and no other button: the shop sells for Robux, the race menu has Reroll
+    Log("boss: north: opening the race menu and closing it")
+    if !HitShopTab(Scan.Screen())               ; (T toggles)
+        Act("key", "t", "open the inventory")
+    r := NorthStep(HitShopTab, "the Shop tab")
+    Act("click", r.hit, "Shop", r.s)
+    r := NorthStep(HitRaceMenuBtn, "Go to Race Menu")
+    Act("click", r.hit, "Go to Race Menu", r.s)
+    r := NorthStep((s) => HitRaceOpen(s) ? HitRaceClose(s) : "", "the race menu")
+    Act("click", r.hit, "Close (race menu)", r.s)
+    NorthStep((s) => !HitRaceOpen(s) && !HitShopTab(s), "the race menu to close")
 }
 
-TurnCamera() {
-    Log("boss: turning the camera " TURN_DEG " degrees right")
+NorthStep(fn, what) {   ; WaitFor, and on a miss log what is on screen and keep the frame (a tester's log must show why)
+    try
+        return WaitFor(fn, STEP_TIMEOUT_MS, what)
+    catch as e {
+        if e.Message = "quit"
+            throw e
+        Log("boss: north: never saw " what ". On screen: " SubStr(StrReplace(Scan.Screen().text, "`n", " | "), 1, 220))
+        try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\wait_last.png"', A_ScriptDir, LOGDIR), , "Hide")
+        throw e
+    }
+}
+
+TurnCamera() {   ; north, then the arrow key: the same turn on every PC (a mouse drag turned by the camera sensitivity and the screen scaling)
     if gMode != "live"
-        NotLive("turn the camera " TURN_DEG " degrees to the right (right-drag " TURN_SIGN * TURN_DEG * PX_PER_DEG " px)")
-    RightDrag(TURN_SIGN * TURN_DEG * PX_PER_DEG)
+        NotLive("face north (T, Shop, race menu, Close) and turn " TURN_DEG " degrees right with the arrow key")
+    FaceNorth()
+    h0 := CompassHeading()                      ; (both readings are only for the log: north should read about 0)
+    Gate()
+    TurnDeg(TURN_DEG)
     Nap(400)
+    h1 := CompassHeading()
+    Log("boss: turning the camera " TURN_DEG " degrees right of north (compass " (h0 = "" ? "unreadable" : Round(h0)) " -> " (h1 = "" ? "unreadable" : Round(h1)) ")")
 }
 
 WalkToDoor() {
@@ -186,13 +174,20 @@ WalkToDoor() {
     if gMode != "live"
         NotLive("hold W until the E prompt shows over the character")
     start := A_TickCount
+    toldNpc := false
     KeyDown("w")
     Loop {
         Nap(80)
         if !gHeldKeys.Has("w")
             KeyDown("w")                        ; (after a pause)
-        if A_TickCount - start > MIN_WALK_MS && FindE()   ; (an E before this is the waypoint's, not the door's: never press E until we have really walked toward the door)
-            break
+        if A_TickCount - start > MIN_WALK_MS && (e := FindE()) {   ; (an E before this is the waypoint's, not the door's: never press E until we have really walked toward the door)
+            g := GameRect()
+            ex := (e.x - g.x) / g.w, ey := (e.y - g.y) / g.h
+            if !HitQuestNpc(Scan.Screen([ex - 0.08, ey - 0.22, ex + 0.08, ey - 0.02], 2), ex, ey)
+                break
+            if !toldNpc
+                Log("boss: that E is the quest NPC's: walking on"), toldNpc := true
+        }
         if A_TickCount - start > WALK_TIMEOUT_MS {
             ReleaseAll()
             throw Error("walked for " WALK_TIMEOUT_MS // 1000 " s without the E prompt showing at the door")
@@ -259,7 +254,7 @@ FightBoss(resume := false) {   ; resume: the fight is already on (a boss-only ru
         NotLive("turn the camera " BOSS_TURN_DEG " degrees left, hold the attack, walk forward (W) " BOSS_FORWARD_MS " ms, then spin with W A S D, click Skip in cutscenes, until the Raid Ticket loot shows")
     if !resume {
         EquipWeapon()                           ; (just spawned into the arena: the weapon isn't out)
-        RightDrag(-TURN_SIGN * BOSS_TURN_DEG * PX_PER_DEG)   ; left
+        TurnDeg(-BOSS_TURN_DEG)                 ; left
         Nap(300)
     }
     start := A_TickCount
