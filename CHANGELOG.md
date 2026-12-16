@@ -8,6 +8,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## 2026-12-16 - "AutoHotkey is not installed" when it is
 - AutoHotkey v2 installed without admin rights (into your own AppData folder) or into a folder you chose is now found by `Start raids.bat`, `Test what raids sees.bat`, `Setup.bat` and the log collector. Before, they only looked in Program Files.
+- Fixed right after: that change broke `Start raids.bat` for everyone (it only said "2. Install it with the default settings"). Run `Update.bat` again.
 
 ## 2026-12-16 - Raids: a new, more reliable way to turn to the boss door
 - **What you will see:** after the teleport to the temple the macro now presses T, opens the Shop, opens the race menu and closes it again. That puts the camera back facing north. It then turns with the arrow key and walks to the door. Menus flashing there is normal: it never clicks Buy or Reroll.
