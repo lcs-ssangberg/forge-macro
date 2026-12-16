@@ -260,7 +260,10 @@ MENU = {"sizes": _menu_sizes(*_screen_size()), "ref": _is_ref_screen(*_screen_si
 # was just outside every size tried, and selling never got past it.
 # (it needs a surer match: on their mining frames, with no menu open, the Sell button's picture
 # scored 0.78 at 0.42x; the real buttons scored 0.87-0.96)
-WIDE_MENU_SCALES = [round(0.30 * 1.03 ** i, 3) for i in range(56)]  # 0.30 - 1.50, 3% apart (was 0.45 - 1.35: at 1280x720 the inventory tab is 0.44x and the sell button is smaller still, 2026-12-15)
+WIDE_MENU_SCALES = [round(0.45 * 1.03 ** i, 3) for i in range(38)]  # 0.45 - 1.35, 3% apart
+# Screens narrower than 1500 px (1280x720: the inventory tab is 0.44x, the sell button smaller) need sizes below 0.45 too. NOT used on bigger screens:
+# the same range widened for every screen broke the 1920x1080 sale on 2026-12-15 (the sale failed twice with the wide range, sold with the old one).
+WIDE_MENU_SCALES_SMALL = [round(0.30 * 1.03 ** i, 3) for i in range(56)]  # 0.30 - 1.50
 WIDE_MENU_MIN_SCORE = 0.82
 # The stash-full check looks on EVERY look, and usually finds nothing: then the wide search ran
 # every time - 1 s of a tester's 2.2 s look (1920x1080, 2026-12-09). So it does that at most every
@@ -347,7 +350,8 @@ def match(gray, templates, region, threshold, scales, report=None, ds=None, brig
             if time.time() - w["t"] < CFG.get("watch_wide_every_s", 15.0):
                 return None
             w["t"] = time.time()
-        c = match(gray, templates, region, max(threshold, WIDE_MENU_MIN_SCORE), WIDE_MENU_SCALES, report, ds, bright,
+        c = match(gray, templates, region, max(threshold, WIDE_MENU_MIN_SCORE),
+                  WIDE_MENU_SCALES_SMALL if _screen_size()[0] < 1500 else WIDE_MENU_SCALES, report, ds, bright,
                   accept, peaks, return_all, menu=False)
         if c and w:
             w["scale"] = c["w"] / c["tpl_w"]  # tried first from now on
