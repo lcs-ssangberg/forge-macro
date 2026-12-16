@@ -98,6 +98,9 @@ Each `.bat` file just runs a command, so you can also type the command in PowerS
 | `Test what raids sees.bat` | Checks what the raids macro can read on your screen, presses nothing | `ahk\raids.ahk --check` with AutoHotkey v2 |
 | `Test selling.bat` | Does one selling trip, then stops | `python forge_topdown.py --test-sell` |
 | | One selling trip walking to Greedy Cey, even with the gamepass | `python forge_topdown.py --test-sell --walk` |
+| `Send logs - raids.bat` | Something wrong with the **raids** macro: sends only its logs and screenshots (short, the important lines) to the macro maker's Discord | `python collect_logs.py --kind raids --send "name, what went wrong"` |
+| `Send logs - mining.bat` | Something wrong with the **mining (Eclipse)** macro: sends only its logs and problem screenshots | `python collect_logs.py --kind mining --send "name, what went wrong"` |
+| `Collect logs - raids.bat` / `Collect logs - mining.bat` | The same zips, saved on your Desktop to send by hand | `python collect_logs.py --kind raids` (or `mining`) |
 | `Collect logs.bat` | The zip of logs to send when something's wrong | `python collect_logs.py` |
 | `Send logs.bat` | The same zip, sent to the macro maker's Discord | `python collect_logs.py --send "name, what went wrong"` |
 | `Set up phone messages.bat` | Phone messages, see below | `python forge_topdown.py --setup-phone` |
@@ -121,9 +124,9 @@ This is separate from the mining macro: it kills the boss (Asura's Temple), play
 
 **Things to know:**
 - The boss opens every 10 minutes: the macro waits at the door for it. The 4 raids take about 14 minutes with the usual build; a damage buff in the game lasts 15 minutes.
-- **Screen sizes:** tested at 2880x1800 and 1920x1080 (fullscreen). On other sizes it may not find the boss door's **E** prompt. Run **`Test what raids sees.bat`** with the game open (it presses nothing and lists what it can read), and if it says "no" for things that are on your screen, double-click **`Collect logs.bat`** and send the zip.
+- **Screen sizes:** tested at 2880x1800 and 1920x1080 (fullscreen). On other sizes it may not find the boss door's **E** prompt. Run **`Test what raids sees.bat`** with the game open (it presses nothing and lists what it can read), and if it says "no" for things that are on your screen, double-click **`Send logs - raids.bat`** (or **`Collect logs - raids.bat`** and send the zip by hand).
 - The first time on a screen it also measures your mouse turning (about 10 seconds at the start, the camera spins a bit): your mouse and Roblox camera settings differ from other people's, and the boss door walk depends on turning exactly the right amount.
-- Something wrong? **`Collect logs.bat`** now includes the raids macro's logs and screenshots.
+- Something wrong? Double-click **`Send logs - raids.bat`** (it sends only the raids macro's logs and screenshots, cut down to the important lines).
 
 ## Phone messages
 

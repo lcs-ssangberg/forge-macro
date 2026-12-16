@@ -376,8 +376,10 @@ ShowTools() {
         toolsGui.AddText("x+12 w520", t[3])
     }
     toolsGui.AddText("xm w770 h8 0x10")  ; a line
-    AddRow(toolsGui, "Export logs", ExportLogs, "Puts the newest logs and problem screenshots in one zip on your Desktop, to send to whoever is helping you.", true)
-    AddRow(toolsGui, "Send logs", SendLogs, "The same zip, sent straight to the macro maker's Discord channel (asks for your name and what went wrong first).", true)
+    AddRow(toolsGui, "Send logs: raids", (*) => SendLogs("raids"), "The raids macro's logs and screenshots (only the important lines), sent straight to the macro maker's Discord channel. Asks for your name and what went wrong first.", true)
+    AddRow(toolsGui, "Send logs: mining", (*) => SendLogs("mining"), "The same for the mining (Eclipse) macro: its logs and problem screenshots, sent to the macro maker's Discord channel.", true)
+    AddRow(toolsGui, "Export logs: raids", (*) => ExportLogs("raids"), "Puts the raids logs in one zip on your Desktop, to send by hand.", true)
+    AddRow(toolsGui, "Export logs: mining", (*) => ExportLogs("mining"), "Puts the mining (Eclipse) logs and problem screenshots in one zip on your Desktop, to send by hand.", true)
     AddRow(toolsGui, "Open logs folder", (*) => OpenFolder("logs"), "Every run's text log.", false)
     AddRow(toolsGui, "Open problem screenshots", (*) => OpenFolder("problems"), "Screenshots from around each problem the macro had.", false)
     AddRow(toolsGui, "Update", (*) => Update("main"), "Downloads the newest version (main). Your settings and files are kept.", true)
@@ -405,15 +407,15 @@ RunTool(t, *) {
         SetTimer(RobloxToFront, -600)
 }
 
-ExportLogs(*) {
-    Launch("logs", "collect_logs.py", false, "tool", "Export logs")
+ExportLogs(kind) {   ; kind: "raids" or "mining" (the raids macro's files, or the mining / Eclipse macro's)
+    Launch("logs", "collect_logs.py --kind " kind, false, "tool", "Export logs: " kind)
 }
 
-SendLogs(*) {
-    r := InputBox("Sends the newest logs and problem screenshots to the macro maker's Discord.`nYour name (Discord) and what went wrong:", "Send logs", "w520 h160")
+SendLogs(kind) {
+    r := InputBox("Sends the " kind " logs and screenshots to the macro maker's Discord.`nYour name (Discord) and what went wrong:", "Send logs: " kind, "w520 h160")
     if r.Result != "OK"
         return
-    Launch("logs", 'collect_logs.py --send "' StrReplace(Trim(r.Value), '"', "'") '"', false, "tool", "Send logs")
+    Launch("logs", "collect_logs.py --kind " kind ' --send "' StrReplace(Trim(r.Value), '"', "'") '"', false, "tool", "Send logs: " kind)
 }
 
 Update(branch) {

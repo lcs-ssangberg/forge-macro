@@ -1,6 +1,7 @@
 """Put everything needed to look into a problem in one zip, to send to whoever is helping you.
 
-    python collect_logs.py      (or double-click "Collect logs.bat")
+    python collect_logs.py [--kind mining|raids]     (or double-click "Collect logs - mining.bat" / "Collect logs - raids.bat";
+        "Collect logs.bat" puts both in one zip)
     python collect_logs.py --send "your name, what went wrong"   (or "Send logs.bat"): also
         uploads the zip to the macro maker's Discord channel
 
@@ -152,8 +153,10 @@ def desktop():
     return HERE
 
 
-def make_zip(out, newest_n=None):
-    """Write the zip; returns (number of files, info lines)."""
+def make_zip(out, newest_n=None, kind="all"):
+    """Write the zip; returns (number of files, info lines). kind: "mining" = the Eclipse (Python) macro's files only,
+    "raids" = the raids macro's files only, "all" = both (the old behaviour)."""
+    mining, raids = kind in ("mining", "all"), kind in ("raids", "all")
     newest_n = newest_n or NEWEST
     info = [f"made: {time.strftime('%Y-%m-%d %H:%M:%S')}", f"python: {sys.version.split()[0]}"]
     info += screen_info()
@@ -166,32 +169,32 @@ def make_zip(out, newest_n=None):
     n = 0
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("info.txt", "\n".join(info) + "\n")
-        for name in ("config.json", "sell_spots.json", "runs.csv"):
+        for name in (("config.json", "sell_spots.json", "runs.csv") if mining else ()):
             p = os.path.join(HERE, name)
             if os.path.isfile(p):
                 z.write(p, name)
                 n += 1
-        for name in RAID_FILES:
+        for name in (RAID_FILES if raids else ()):
             p = os.path.join(DATA, name)
             if os.path.isfile(p):
                 with open(p, encoding="utf-8", errors="replace") as f:
                     z.writestr(os.path.join("raids", name), "".join(f.readlines()[-RAID_LOG_LINES:]))
                 n += 1
         p = os.path.join(DATA, "raids.log")
-        if os.path.isfile(p):
+        if raids and os.path.isfile(p):
             with open(p, encoding="utf-8", errors="replace") as f:
                 z.writestr(os.path.join("raids", "raids.log"), condense_raids_log(f.readlines()))
             n += 1
         p = os.path.join(DATA, "raid_sell.log")
-        if os.path.isfile(p):
+        if raids and os.path.isfile(p):
             with open(p, encoding="utf-8", errors="replace") as f:
                 z.writestr(os.path.join("raids", "raid_sell.log"), "".join(f.readlines()[-RAID_SELL_LINES:]))
             n += 1
-        for pattern in RAID_PICS:
+        for pattern in (RAID_PICS if raids else ()):
             for f in sorted(glob.glob(os.path.join(DATA, pattern)), key=os.path.getmtime)[-3:]:
                 add(z, f, os.path.join("raids", os.path.basename(f)))
                 n += 1
-        for folder, count in newest_n.items():
+        for folder, count in (newest_n.items() if mining else ()):
             for item in newest(os.path.join(DATA, folder), count):
                 files = [item] if os.path.isfile(item) else sorted(glob.glob(os.path.join(item, "**", "*"),
                                                                                recursive=True))
@@ -235,9 +238,15 @@ def upload(url, path, note):
 def main():
     args = sys.argv[1:]
     send = "--send" in args
+    kind = "all"
+    if "--kind" in args:
+        i = args.index("--kind")
+        kind = args[i + 1] if i + 1 < len(args) and args[i + 1] in ("mining", "raids", "all") else "all"
+        del args[i:i + 2]
     note = " ".join(a for a in args if a != "--send").strip()
-    out = os.path.join(desktop(), f"forge_logs_{time.strftime('%Y-%m-%d_%H-%M')}.zip")
-    n, info = make_zip(out)
+    tag = "" if kind == "all" else f"_{kind}"
+    out = os.path.join(desktop(), f"forge_logs{tag}_{time.strftime('%Y-%m-%d_%H-%M')}.zip")
+    n, info = make_zip(out, kind=kind)
     print("\n".join(info))
     print(f"\nSaved {n} files in:\n  {out}")
     if not send:
@@ -248,13 +257,13 @@ def main():
         print("\nSending isn't set up in this version - send that zip file by hand.")
         return
     if os.path.getsize(out) > SEND_MAX:  # too big for Discord: fewer pictures
-        n, _ = make_zip(out, {"logs": 1, "problems": 2, "td_frames": 0, "rock_map": 1})
+        n, _ = make_zip(out, {"logs": 1, "problems": 2, "td_frames": 0, "rock_map": 1}, kind)
         print(f"(too big to send - made it smaller: {n} files)")
     if os.path.getsize(out) > SEND_MAX:
         print("\nStill too big for Discord (10 MB) - send that zip file by hand.")
         return
     shown = [l for l in info if l.startswith(("screen", "Roblox window", "forge_topdown"))]
-    msg = f"**Logs** from {note or 'someone (no name given)'}\n" + " | ".join(shown)
+    msg = f"**Logs [{kind}]** from {note or 'someone (no name given)'}\n" + " | ".join(shown)
     try:
         upload(url, out, msg)
     except Exception as ex:
