@@ -103,6 +103,7 @@ TOPDOWN_DRAG_PX := 5000        ; as config.json topdown_sell.tilt_drag_px: the t
 TOPDOWN_ZOOM_STEPS := 15       ; steps of the zoom-out key o (0.12 s each, like zoom_step_s)
 REC := false                    ; --record: in the first raid of a run, boss waves 8-10: one frame a second (research\raids\rec_*) and every boss bar reading (rec_bars.csv, same A_TickCount clock as the rec lines in the log), to work out where the bosses are when the bar isn't falling. Changes nothing else
 CAPTURE_WAVES := []            ; --capture-waves: take screenshot bursts by itself in these waves (for working out where the bosses come from)
+gNoStart := 0                 ; "timed out waiting for the raid to start" errors since a raid last started (3: stop the run and alert)
 failStreak := 0               ; errors since the last finished cycle (2 in a row: leave and rejoin the game)
 PYTHON := "python"
 REJOIN_BEFORE_BOSS := true     ; leave and rejoin the game before the first boss run after the start (--no-rejoin turns it off); later cycles come from a raid cycle: Go To Island moves servers and that resets the camera; errors rejoin in RunForever
@@ -263,7 +264,7 @@ Main() {
 }
 
 RunForever() {   ; Main(), and when something goes wrong: wait, then start a cycle again from wherever the game is (Main works that out)
-    global failStreak
+    global failStreak, gNoStart
     errs := []
     Alert("Raid macro started", "mode " gMode ", " (CYCLES = 0 ? "until stopped" : CYCLES " cycle(s)") ", " (MAX_HOURS ? MAX_HOURS " h limit" : "no time limit"), "low")
     Loop {
@@ -275,6 +276,13 @@ RunForever() {   ; Main(), and when something goes wrong: wait, then start a cyc
                 throw e
             Log("ERROR (recovering): " e.Message "  (" e.What ", line " e.Line ")")
             ReleaseAll()
+            if InStr(e.Message, "raid to start") {   ; no raid ever starts (a full stash that selling doesn't clear, no tickets...): looping on it for hours helps nobody
+                gNoStart += 1
+                if gNoStart >= 3 {
+                    Alert("Raid macro STOPPED", "no raid started 3 times in a row (stash full?). The last: " e.Message, "urgent")
+                    throw e
+                }
+            }
             now := A_TickCount
             errs.Push(now)
             while errs.Length && now - errs[1] > 1800000
@@ -813,31 +821,41 @@ SellStash() {   ; sell everything through the inventory (sell-anywhere gamepass)
     if gMode != "live"
         NotLive("sell through the inventory")
     out := LOGDIR "\raid_sell.log"
-    try FileDelete(out)
     EnvSet("PYTHONIOENCODING", "utf-8")
     cmd := Format('"{1}" /c ""{2}" -u forge_topdown.py --test-sell --stash-only > "{3}" 2>&1"', A_ComSpec, PYTHON, out)
-    Run(cmd, ROOT, "Hide", &pid)
-    end := A_TickCount + 150000
-    while ProcessExist(pid) {
-        if A_TickCount > end {
-            ProcessClose(pid)
-            throw Error("the sale took over 150 s")
+    Loop 3 {                                         ; Roblox moved out of the front aborts the sale (no result line): wait for it (Gate), then sell again
+        Gate()
+        try FileDelete(out)
+        Run(cmd, ROOT, "Hide", &pid)
+        end := A_TickCount + 150000
+        while ProcessExist(pid) {
+            if A_TickCount > end {
+                ProcessClose(pid)
+                throw Error("the sale took over 150 s")
+            }
+            before := A_TickCount
+            try Nap(250)
+            catch as e {                             ; quit: end the sale too
+                ProcessClose(pid)
+                throw e
+            }
+            end += Max(0, A_TickCount - before - 400)   ; (a pause in Gate doesn't count against the 150 s)
         }
-        try Nap(250)
-        catch as e {                                 ; quit: end the sale too
-            ProcessClose(pid)
-            throw e
+        code := ""
+        try code := RegExMatch(FileRead(out), "\[sell\] result: (\w+)", &m) ? m[1] : ""
+        Log("the sale says: " (code != "" ? code : "nothing") "  (details: " out ")" (A_Index > 1 ? " [try " A_Index "]" : ""))
+        if code = "sold" {
+            Nap(800)
+            return
         }
+        Nap(2000)
     }
-    code := ""
-    try code := RegExMatch(FileRead(out), "\[sell\] result: (\w+)", &m) ? m[1] : ""
-    Log("the sale says: " (code != "" ? code : "nothing") "  (details: " out ")")
-    if code != "sold"
-        throw Error("selling didn't work - not going on with a full stash")
-    Nap(800)
+    throw Error("selling didn't work after 3 tries - not going on with a full stash")
 }
 
 Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started (the weapon is away), not picked up half way through
+    global gNoStart
+    gNoStart := 0
     Log("raid " n ": fighting")
     if gMode != "live"
         NotLive("press 2 (weapon), hold the attack, spin with W A S D, press the skills, until RAID VICTORY or RAID FAILED shows")

@@ -6,6 +6,13 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-16 - Raids: a stall that sells "sold" but never raids now stops the run; the sale waits for Roblox (NOT yet tested live)
+- 2026-12-16 03:45 to 07:14: after raid 1 the screen said "stash is full", the sale reported "sold" every cycle, yet no raid started for 3.5 hours (a timeout + rejoin every ~10 min, never enough errors for ERRORS_MAX 10).
+- `gNoStart` (raids.ahk): 3 "timed out waiting for the raid to start" errors with no raid fought in between stop the run with an urgent alert (log says `finished`, the watchdog ends too).
+- `SellStash` tries up to 3 times; each try first waits in `Gate()` for Roblox to be in front (the Python sale aborts with no result when Roblox leaves the front, which used to count as a failed sale); a pause in Gate no longer eats the 150 s limit.
+- `HitStashFull` (raiddetect.ahk) also matches "stash is full" (the game's own message was "... filled all the available slots", the 03:45 screen said "<name>'s stash is full").
+- Not known: why the sale says "sold" while the stash stays full. Validated only (`/validate` exit 0).
+
 ## 2026-12-16 - Raids: a run that never got to its sale sells at the start of the next cycle (NOT yet tested live)
 - 2026-12-15 22:44 a raid ended in an error before the 4-raid run's sale; 3 hours later the stash was full, FIND MATCH did nothing and the macro looped (boss kill, FIND MATCH, 10 min timeout, rejoin) without a single raid. The "full stash" check in `StartFromMenu` did not see the game's refusal.
 - `gUnsold` (raids.ahk): true at start and whenever a run begins its raids, cleared by a successful sale. At the start of a cycle that begins at the menu, if it is still true, `SellStash` runs first. So an errored run, or a restart, always sells before the next boss. The normal sale after the 4 raids is unchanged.
