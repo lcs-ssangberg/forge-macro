@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-15 - Python macro: a wide menu-size range broke the 1920x1080 sale (fixed), 1280x720 selling is a known limit
+- I widened `WIDE_MENU_SCALES` to 0.30-1.50 for every screen to help 1280x720: the 1080 sale then failed twice ("didn't see the inventory's tab button", then a false "Disconnected" stop) and sold again with the old 0.45-1.35 range (A/B on the same screen). Now the old range is used everywhere and `WIDE_MENU_SCALES_SMALL` (0.30-1.50) only on screens narrower than 1500 px. Lesson: test the 1080 and 2880 flows after touching shared matching ranges.
+- At 1280x720 the sale still fails: the inventory tab (0.54x) and the close button (0.44x) are found but the SELL button's best match is 0.77 at 0.62x, under the 0.82 minimum of the wide search (each button scales differently). Not changed (the threshold guards a click). Raids work at 1280x720; selling there needs a human or a lower threshold tested with care.
+
 ## 2026-12-15 - Raids: screen sizes tested live (one PC, this panel)
 | size | Windows scaling | door | boss | raids / menus | sale |
 |---|---|---|---|---|---|
