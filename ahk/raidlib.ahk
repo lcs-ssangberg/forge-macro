@@ -27,6 +27,19 @@ GameRect() {  ; the inside of the Roblox window (no title bar), in screen pixels
 
 Norm(s) => StrLower(RegExReplace(s, "[^A-Za-z0-9]", ""))   ; "Retry (0/1)" -> words "retry", "01"
 
+OcrLang() {   ; an English recognizer when one is installed: the default is the Windows user's own language, and the game's text is English
+    static lang := ""
+    if lang = "" {
+        lang := "FirstFromAvailableLanguages"
+        for t in StrSplit(OCR.GetAvailableLanguages(), "`n")
+            if InStr(t, "en") = 1 {
+                lang := t
+                break
+            }
+    }
+    return lang
+}
+
 class Scan {
     lines := []   ; per OCR line: an Array of {n (normalised text), x, y, w, h} in game pixels
     ox := 0
@@ -43,10 +56,10 @@ class Scan {
         y := g.y + Round(box[2] * g.h)
         w := Round((box[3] - box[1]) * g.w)
         h := Round((box[4] - box[2]) * g.h)
-        return Scan(OCR.FromRect(x, y, w, h, {scale: scale}), g.x, g.y, g.w, g.h)
+        return Scan(OCR.FromRect(x, y, w, h, {scale: scale, lang: OcrLang()}), g.x, g.y, g.w, g.h)
     }
 
-    static File(path, gw := 2880, gh := 1800, scale := 1) => Scan(OCR.FromFile(path, {scale: scale}), 0, 0, gw, gh)
+    static File(path, gw := 2880, gh := 1800, scale := 1) => Scan(OCR.FromFile(path, {scale: scale, lang: OcrLang()}), 0, 0, gw, gh)
 
     __New(res, ox, oy, gw, gh) {
         this.ox := ox, this.oy := oy, this.gw := gw, this.gh := gh

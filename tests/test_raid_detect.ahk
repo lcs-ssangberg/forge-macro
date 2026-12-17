@@ -68,6 +68,13 @@ for shot, want in EXPECT {
         fails += 1
         report .= "FAIL " shot ": WaveNumber read " wn "`n"
     }
+    if (q := HitTeleportAsk(s)) && (y := HitYes(s)) {   ; the fallback click (YES not read) must land on the button
+        p := YesByQuestion(q), checks += 1
+        if Abs(p.cx - y.cx) > 0.015 * SHOT_W || Abs(p.cy - y.cy) > 0.006 * SHOT_W {
+            fails += 1
+            report .= Format("FAIL {1}: YesByQuestion ({2},{3}) is not on YES ({4},{5})`n", shot, p.cx, p.cy, y.cx, y.cy)
+        }
+    }
     for d in DETECTORS {
         name := d[1], hit := d[2](s)
         shouldFire := false

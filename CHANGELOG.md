@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-16 - Raids: teleport when YES can't be read
+- If the macro reads "Do you want to teleport" but not the YES button, it now clicks where YES sits under the question, instead of stopping with "no YES button".
+- Text is read with the English recognizer when one is installed (before: your Windows language). The log's first lines say which one is used.
+
 ## 2026-12-16 - "AutoHotkey is not installed" when it is
 - AutoHotkey v2 installed without admin rights (into your own AppData folder) or into a folder you chose is now found by `Start raids.bat`, `Test what raids sees.bat`, `Setup.bat` and the log collector. Before, they only looked in Program Files.
 - Fixed right after: that change broke `Start raids.bat` for everyone (it only said "2. Install it with the default settings"). Run `Update.bat` again.

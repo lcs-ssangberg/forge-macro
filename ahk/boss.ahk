@@ -69,7 +69,12 @@ ResetCharacter() {   ; Esc, R, Enter: the character respawns at the island spawn
 FindYes(s) {   ; the button's small "YES" is not read on a whole-screen scan at 1920x1080: then OCR just the question, enlarged 3x (scale 1 and 2 read nothing there; 2880 never needs this)
     if y := HitYes(s)
         return y
-    return HitYes(Scan.Screen([0.27, 0.49, 0.45, 0.60], 3))
+    if y := HitYes(Scan.Screen([0.27, 0.49, 0.45, 0.60], 3))
+        return y
+    if !(q := HitTeleportAsk(s))
+        return ""
+    Log("boss: YES not read: clicking where it sits under the question")   ; (a tester's PC never read it, 2026-12-16)
+    return YesByQuestion(q)
 }
 
 AskScan() {   ; the teleport question as a Scan: the whole-screen scan when that reads it, else just its area enlarged 3x (at 1280x720 the question's text is too small on the whole-screen scan; the area keeps game coordinates, so every detector still works on it)

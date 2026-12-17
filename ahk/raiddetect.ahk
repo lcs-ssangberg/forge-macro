@@ -36,6 +36,8 @@ HitMapOpen(s) => s.FindRaw("i)^m[il1]n[il1]m[aeo]p$", [0.25, 0.18, 0.40, 0.28]) 
 HitTeleportAsk(s) => s.Find("Do you want to teleport", [0.30, 0.45, 0.48, 0.54])   ; the question after clicking a waypoint
 HitTeleportTarget(s) => s.Find("Asura's Temple", [0.30, 0.46, 0.50, 0.54])         ; ... naming where it would go
 HitYes(s) => s.Find("YES", [0.30, 0.52, 0.40, 0.57])
+; Where YES is when its letters aren't read: at a fixed place under the question, in units of the question's width (the same at 1920x1080 and 2880x1800)
+YesByQuestion(q) => {cx: q.cx - Round(0.38 * q.w), cy: q.cy + Round(0.355 * q.w)}
 HitBossLobby(s) => s.Find("Lobby", [0.28, 0.21, 0.40, 0.31])                       ; the "Boss Lobby" window after E at the door ("Boss" alone is sometimes split off)
 DIFF_REGION := [0.28, 0.49, 0.36, 0.55]                                            ; the big difficulty name (not the tiny tier labels)
 HitDiffNormal(s) => s.Find("NORMAL", DIFF_REGION)
