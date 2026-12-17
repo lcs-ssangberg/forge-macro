@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-17 - Raids: two reading fixes
+- A raid that starts is also recognised when the screen text reads "NE-MIES LEFT" (before: the macro waited 90 s without attacking, then restarted the cycle).
+- On Roblox's "Same account launched experience from different device" message the macro clicks the real Reconnect button (before: it clicked the word in the sentence above it and never reconnected).
+
 ## 2026-12-16 - Raids: a picture when the boss door is missed
 - When the macro walks to the boss door and never sees the E prompt, it saves the screen (`door_missed.png`), and `Send logs - raids.bat` includes it at full size.
 

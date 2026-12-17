@@ -389,7 +389,11 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
 Rejoin() {   ; click Reconnect on Roblox's Disconnected message (up to 3 tries, 2 min each for the game to load back); true once the message is gone
     Loop 3 {
         s := Scan.Screen([0.2, 0.12, 0.8, 0.8])
-        hit := s.Find("Reconnect", [0.2, 0.3, 0.8, 0.8])
+        hit := ""
+        for ws in s.lines   ; the lowest "Reconnect": error 273's sentence ("Reconnect if you prefer...") has the word too, above the button (2026-12-17: 8 clicks on the sentence)
+            for wd in ws
+                if wd.n = "reconnect" && (hit = "" || wd.y > hit.y)
+                    hit := {y: wd.y, cx: wd.x + wd.w // 2, cy: wd.y + wd.h // 2}
         if hit {
             p := s.Pt(hit)
             Log("rejoin " A_Index ": click Reconnect at " p.x "," p.y)
