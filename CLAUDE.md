@@ -15,17 +15,22 @@ GitHub (public): `main` = working version, `dev` = being worked on.
   same way launcher.pyw does. Later candidates: menus, selling, OCR reads. Ask before porting a piece.
 - Python keeps the vision. Port one feature at a time; the Python macro keeps working until each part is replaced.
 
-## State (2026-12-16 14:00)
-- **Nothing is running.** Never start the macro unless the user asks. `dev` = `main` = `41ec902` on GitHub (testers have it); later doc commits are on local `dev` only.
-- **Last run (2026-12-16 09:00-13:47, 2880x1800):** 19 of 19 north-reset door turns reached the door (compass -34 to -37, 5.1-5.6 s), 66 raids won, 0 lost,
-  0 errors, 19 sales. The user paused it (F6); I quit it. About half the cycles got only 3 raids ("OUT OF RAID TICKETS after 3", handled cleanly; why the game
-  gave 3 is not checked). Two slow raids at 12:19 and 12:24 (316 s, 293 s), not looked into.
-- **Never seen working live:** the quest-NPC check by the door (`HitQuestNpc`), stopping after 3 "no raid started" errors, the sale retry, F6/F8 pressed during a
-  rejoin, Reconnect on a real Disconnected, low frame rates. The new door turn at 1080 was watched only up to the fight start.
+## State (2026-12-16 20:10)
+- **A run is up (check the processes before assuming):** started by the user's request at 15:41 (`watchdog.ahk --live --cycles 0 --max-hours 5`, watchdog pid 18788, raids.ahk 47936).
+  The user paused it (F6) at 17:35 in a boss fight; told that the watchdog restarts it ~20:35 and it then plays unattended (~5 more hours, on today's code). Quit: F8 or `tools\quit_raids.ahk`.
+- `dev` = `main` = `6869edb` on GitHub, each change announced to testers: `d4a3a9e` finds AutoHotkey installed per user; `00b1aae` fixes Start raids.bat (d4a3a9e broke it);
+  `cf059ad` clicks YES by its place under the teleport question + English OCR; `6869edb` saves `door_missed.png` on a missed boss door. Local `dev` is ahead by this notes commit only.
+- **Tester Lucario** (1920x1080, **125%**, Spanish Windows, `OCR en-US of en-US es-ES es-MX`): the YES fallback works live (4 of 4). Now **misses the boss door** (3 of 3) though the compass
+  reads -35 to -38 like ours; guess (unconfirmed): the E prompt is another size at 125%. Waiting for their logs (`door_missed.png`) or a screenshot at the door. Has the sell gamepass (2 sales sold);
+  later sales end with no "sell these items?" question (cause not checked). One "never saw the race menu", recovered. Their earlier screenshots: `Downloads\image.png`, `image2.png`.
+- **When the user says "logs":** `python fetch_logs.py`, open `raids/door_missed.png` (full size). A patch cut with `tools/cut_e_patch.py` is `templates/e_prompt_core_1920.png`, which `FindE` tries first on EVERY
+  1920-wide PC (100% too): check it matches nothing on other frames before shipping.
+- **Last full run (09:00-13:47, 2880x1800):** 19 of 19 door turns reached the door, 66 raids won, 0 lost, 19 sales. About half the cycles got only 3 raids (no tickets; why is not checked).
+- **Never seen working live:** `HitQuestNpc`, stopping after 3 "no raid started" errors, the sale retry, F6/F8 pressed during a rejoin, Reconnect on a real Disconnected, low frame rates, `door_missed.png`.
 - **Open:** (1) a paused macro is restarted by the watchdog after 3 h and then plays by itself (`watchdog.ahk` Check): quit with F8, don't leave it paused.
   (2) Tester STaticzeyn (1920x1080) fails at the squad step ("lost the SQUAD label"), cause unknown; logging the screen text there is offered, not approved.
   (3) E-prompt patch for 1920x1200 (gabueno; the new turn should fix their short turn). (4) Why a sale once said "sold" with the stash still full (2026-12-16 03:45).
-  (5) Selling at 1280x720 fails (Python macro). (6) Untested sizes: 2560x1440, 4K, 1366x768, 1600x900, Windows scaling 125/175%.
+  (5) Selling at 1280x720 fails (Python macro). (6) Untested sizes: 2560x1440, 4K, 1366x768, 1600x900, Windows scaling 175% (125%: see Lucario).
 - **This PC, still changed for overnight runs** (restore if the user wants): toasts off (`HKCU\...\PushNotifications\ToastEnabled` = 0), display-off and sleep
   timeouts 0 on AC (were `powercfg /change monitor-timeout-ac 10`, `standby-timeout-ac 300`), the game's graphics preset on Low (was Medium).
 
@@ -50,7 +55,8 @@ GitHub (public): `main` = working version, `dev` = being worked on.
 - Logs: `%LOCALAPPDATA%\ForgeMacro\raids.log`, `watchdog.log`, `raid_stats.csv` (`time,cycle,raid,variant,result,secs,wave8,wave9,wave10`).
   Offline detector test: `tests/test_raid_detect.ahk` over `research/raids/` (untracked, 134 MB+, never commit).
 - **Testers:** `main` is what they get and the repo is **public** (`update.py` downloads the branch zip; `notify.json` is gitignored). Push `dev` first, then
-  `git push origin dev:main`, only when the user says so. `ahk/main.ahk` has a "Raids" mode (Stop posts window message 0x5555 to raids.ahk: never kill raids.ahk,
+  `git push origin dev:main`, only when the user says so. **After every push to `main`, announce it in Discord `#updates` with @everyone**
+  (the user, 2026-12-16; how: memory `discord-update-log`). `ahk/main.ahk` has a "Raids" mode (Stop posts window message 0x5555 to raids.ahk: never kill raids.ahk,
   the watchdog restarts it and a kill leaves keys held); `Start raids.bat`, `Test what raids sees.bat` (`raids.ahk --check`). They need AutoHotkey v2 and English
   Windows OCR. Their logs: `Send logs - *.bat`, fetched with `python fetch_logs.py N` (needs `%LOCALAPPDATA%\ForgeMacro\discord_bot_token.txt`, never commit or print it).
 - The game's UI does NOT shrink uniformly with the width: search buttons over a wide size range, never one scale. Re-test the Python macro's `WIDE_MENU_SCALES`
@@ -68,6 +74,7 @@ GitHub (public): `main` = working version, `dev` = being worked on.
 - Run the AHK launcher: `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\main.ahk` (F6 / F8 are the Python macro's own keys; the launcher binds none)
 - Tests (no game needed): `python tests/test_detect.py`, `python tests/test_walk.py`, `python tests/test_helper.py` and `python tests/test_launcher_cli.py`
 - Launcher window: `pythonw launcher.pyw`
+- After editing `Start raids.bat` or `find_ahk()`: `python tests/test_ahk_path.py` (runs the whole bat with the launch swapped for an echo)
 - Raids (stop the Python macro first; it also binds F6/F8): `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\raids.ahk --check | --move | --live [--boss-only|--raids-only] [--cycles N]`
 - Raid detector test (files only): `AutoHotkey64.exe tests\test_raid_detect.ahk | Out-String` (pipe it, or PowerShell shows nothing)
 
@@ -78,6 +85,7 @@ GitHub (public): `main` = working version, `dev` = being worked on.
 - Don't read or print notify.json (private ntfy topic / Discord webhook).
 
 ## Gotchas
+- In a `.bat`, a `)` inside an `echo` within an `if (...)` block ends the block: that broke Start raids.bat for every tester on 2026-12-16.
 - AHK v2 traps found 2026-12-15: a script that includes only `raidlib.ahk` and uses variables defined in `boss.ahk` gets an "unassigned variable" warning dialog at load, hidden behind fullscreen Roblox, so it looks like a hang (keep functions next to their variables); `ln` is a built-in function (do not use it as a variable); `//` wants integers (`Round` a calibrated distance).
 - Following the log: `tools/poll.ps1` keeps one position mark shared by every caller (two monitors steal each other's lines and replay old history): use ONE poller, or `tools/watchlog.ps1 -Since "yyyy-MM-dd HH:mm:ss"` which keeps its own position. Filter log reads with `$_ -match '^\d{4}-\d\d-\d\d '` (a multi-line error leaves an unstamped continuation line that sorts after every date).
 - forge_topdown.py is ~5,400 lines. Search it with grep for the function you need; don't read it whole.
