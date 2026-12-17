@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-16 - Raids: a picture when the boss door is missed
+- When the macro walks to the boss door and never sees the E prompt, it saves the screen (`door_missed.png`), and `Send logs - raids.bat` includes it at full size.
+
 ## 2026-12-16 - Raids: teleport when YES can't be read
 - If the macro reads "Do you want to teleport" but not the YES button, it now clicks where YES sits under the question, instead of stopping with "no YES button".
 - Text is read with the English recognizer when one is installed (before: your Windows language). The log's first lines say which one is used.

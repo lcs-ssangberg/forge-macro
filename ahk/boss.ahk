@@ -195,6 +195,8 @@ WalkToDoor() {
         }
         if A_TickCount - start > WALK_TIMEOUT_MS {
             ReleaseAll()
+            try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\door_missed.png"', A_ScriptDir, LOGDIR), , "Hide")   ; (where the walk ended, for a tester's "Send logs")
+            Log("boss: no E prompt: saved the screen to " LOGDIR "\door_missed.png")
             throw Error("walked for " WALK_TIMEOUT_MS // 1000 " s without the E prompt showing at the door")
         }
     }

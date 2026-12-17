@@ -61,7 +61,7 @@ def condense_raids_log(lines, context=12, max_problems=8, max_lines=1500):
     out = [("  | " if i in ctx and i not in keep else "") + L[i] for i in sorted(keep | ctx)]
     return "\n".join(stats + out[-max_lines:]) + "\n"
 
-RAID_PICS = ("lowhp_*.png", "death_*.png", "wait_last.png")                      # its HP-watch and "still waiting" screenshots (newest few of each)
+RAID_PICS = ("lowhp_*.png", "death_*.png", "wait_last.png", "door_missed.png")                      # its HP-watch and "still waiting" screenshots (newest few of each)
 RAID_LOG_LINES = 800   # watchdog.log / raid_stats.csv: only their ends
 SHRINK_W = 1000  # pictures are made this wide (small enough to send in a chat)
 PICS_PER_PROBLEM = 3
@@ -79,7 +79,8 @@ def add(z, path, arc):
         with open(path, encoding="utf-8", errors="replace") as f:
             z.writestr(arc, "".join(l for l in f if l.split(",", 2)[1:2] and l.split(",", 2)[1] in MAP_KINDS))
         return
-    if path.lower().endswith((".jpg", ".png")):
+    # (the missed door's picture stays whole and lossless: a new E-prompt picture is cut from its pixels)
+    if path.lower().endswith((".jpg", ".png")) and os.path.basename(path) != "door_missed.png":
         try:
             import cv2
             im = cv2.imread(path)
