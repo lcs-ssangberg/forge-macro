@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-18 - Raids: the rejoin no longer waits forever for Roblox
+- Leaving the game closes Roblox's window. The rejoin waited for Roblox to be in front before it launched the game again, so a closed or hidden window left the macro paused for good (overnight 2026-12-18: no raids at all). Now the rejoin brings the Roblox window forward itself, and still stops on F6 / F8.
+
 ## 2026-12-17 - Raids: two reading fixes
 - A raid that starts is also recognised when the screen text reads "NE-MIES LEFT" (before: the macro waited 90 s without attacking, then restarted the cycle).
 - On Roblox's "Same account launched experience from different device" message the macro clicks the real Reconnect button (before: it clicked the word in the sentence above it and never reconnected).

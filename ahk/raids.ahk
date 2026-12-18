@@ -361,21 +361,21 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
         if A_Index > 1
             Log("rejoin: not loaded after 1 min: leaving and joining again (try " A_Index ")")
         if WinExist(ROBLOX) {
-            Nap(500)                            ; (Nap = Gate: F6 / F8 work, and a Roblox that isn't in front pauses the macro: it no longer pulls Roblox forward by itself)
-            TapKey("Escape"), Nap(700)
-            TapKey("l"), Nap(700)
+            RejoinNap(500)                            ; (RejoinNap, not Nap: leaving the game closes Roblox, and Nap would wait for it to be in front forever)
+            TapKey("Escape"), RejoinNap(700)
+            TapKey("l"), RejoinNap(700)
             TapKey("Enter")
             t := A_TickCount
             while A_TickCount - t < 15000 && WinExist(ROBLOX) && HudUp()   ; (the game's HUD goes: we have left)
-                Nap(500)
+                RejoinNap(500)
         }
         Run("roblox://placeId=" PLACE_ID)
         t := A_TickCount
         while A_TickCount - t < REJOIN_LOAD_MS {   ; the game's HUD again = loaded in
-            Nap(1500)
+            RejoinNap(1500)
             if WinExist(ROBLOX) && A_TickCount - t > 5000 {
                 if HudUp() {
-                    Nap(2500)                   ; (the character gets control)
+                    RejoinNap(2500)                   ; (the character gets control)
                     Log("rejoin: back in the game after " Round((A_TickCount - t0) / 1000) " s")
                     return true
                 }
@@ -1198,6 +1198,26 @@ Nap(ms) {
     end := A_TickCount + ms
     while A_TickCount < end {
         Gate()
+        Sleep(Max(1, Min(50, end - A_TickCount)))
+    }
+}
+
+RejoinNap(ms) {   ; Nap for a rejoin: a closed Roblox or one behind another window does not stop it (Gate would wait forever: the rejoin itself closes and reopens Roblox); it pulls the window forward once a second. F6 / F8 still work
+    static lastTry := 0
+    end := A_TickCount + ms
+    while A_TickCount < end {
+        if quitting
+            throw Error("quit")
+        if paused {
+            ReleaseAll()
+            while paused && !quitting
+                Sleep(100)
+            continue
+        }
+        if A_TickCount - lastTry > 1000 && WinExist(ROBLOX) && !WinActive(ROBLOX) {
+            lastTry := A_TickCount
+            try WinActivate(ROBLOX)
+        }
         Sleep(Max(1, Min(50, end - A_TickCount)))
     }
 }
