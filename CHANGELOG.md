@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-19 - Raids: the skill on waves 8 and 9 needs repeated hits
+- The once-per-wave skill (waves 8 and 9) now waits for 3 damaging boss bar readings in a row (`SKILL_MIN_HITS`), not a single reading: a lone drop of the bar can be the reflection of our own damage. Wave 10 (a cast on every cooldown) is unchanged.
+
 ## 2026-12-19 - Raids: slower spin on the boss waves, and hold waits for real damage
 - Waves 8-10: each spin key is held 200 ms (was 70), one turn takes about as long as one boss bar reading, so the character stops nearer the side that hits. Standing still now also waits for damage actually seen on the bar (before, the bar appearing was enough, and it stood still facing a random way for 3 s).
 

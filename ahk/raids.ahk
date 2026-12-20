@@ -26,6 +26,7 @@ KEY_MS_BOSS := 200                  ; spin key hold on the boss waves (8-10): on
 SKILL_KEYS := ["x"]             ; the skills pressed. x only: the user wants z off in the raids (2026-12-14)
 BOSS_WAVE_FROM := 8             ; waves 8, 9, 10 have the bosses (the HP watch and the hold variants start here)
 SKILL_FROM_WAVE := 8            ; the x skill is used from this wave on...
+SKILL_MIN_HITS := 3               ; waves 8 and 9: the skill needs this many damaging bar readings in a row (user 2026-12-19: not one random shot, it can be the reflection of our own damage; one hit shows in about two readings)
 SKILL_MIN_BOSS_HP := 0.5          ; waves 8 and 9: the skill only while the boss bar reads above this (a boss already low is finished by the swings; user, 2026-12-15). Wave 10 casts on every cooldown
 SKILL_SPAM_WAVE := 10           ; ... once in each of waves 8 and 9, and on every cooldown in wave 10 (user, 2026-12-15: the skill-damage buff grows 4% a second to a cap of 140% and resets on every cast, wave 10 bosses have far more health and hit back; the dash also moves you off the boss)
 SKILL_PRE_MS := 600               ; stop attacking this long before the key (the swing in progress has to end, or the skill doesn't start)
@@ -58,6 +59,7 @@ bbNext := 0
 bbSum := -1                    ; the bars' fill added up (-1: no bar)
 bbPresent := false
 bbHitAt := 0                   ; when the swings last landed
+bbDmgRun := 0                  ; damaging bar readings in a row (a lone hit, or the reflection of our own damage, is one or two: the skill on waves 8 and 9 waits for SKILL_MIN_HITS)
 bbDmgAt := 0                   ; when damage was last really seen on the boss bar (no benefit of the doubt, unlike bbHitAt): the skills wait for it
 bbRate := 0                    ; how fast the bars are falling (fraction per second, smoothed)
 bbBest := 0                    ; the best rate seen
@@ -715,12 +717,12 @@ SetBossWave(w) {
 }
 
 BossBarsReset() {
-    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbRate, bbBest, bbLastAt, bbLogAt
-    bbPid := 0, bbNext := 0, bbSum := -1, bbPresent := false, bbHitAt := 0, bbDmgAt := 0, bbRate := 0, bbBest := 0, bbLastAt := 0, bbLogAt := 0
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbDmgRun, bbRate, bbBest, bbLastAt, bbLogAt
+    bbPid := 0, bbNext := 0, bbSum := -1, bbPresent := false, bbHitAt := 0, bbDmgAt := 0, bbDmgRun := 0, bbRate := 0, bbBest := 0, bbLastAt := 0, bbLogAt := 0
 }
 
 BossBarsTick() {   ; boss_bars.py in the background every second: how full the boss bars are. A fall of the bars = the swings landed
-    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbSeen, bbRate, bbBest, bbLastAt, bbLogAt, bbWave
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbDmgRun, bbSeen, bbRate, bbBest, bbLastAt, bbLogAt, bbWave
     if !BARS || gMode != "live"
         return
     out := LOGDIR "\bossbars_out.txt"
@@ -737,14 +739,16 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
             sum := present ? p1 + Max(p2, 0) : -1
             now := A_TickCount
             if present && !bbPresent {
-                bbHitAt := now, bbDmgAt := 0         ; a bar just came up: the benefit of the doubt (for standing still; the skills wait for real damage)
+                bbHitAt := now, bbDmgAt := 0, bbDmgRun := 0   ; a bar just came up: the benefit of the doubt (for standing still; the skills wait for real damage)
                 bbRate := 0, bbBest := 0
             } else if present && bbSum >= 0 && bbLastAt > 0 && now - bbLastAt > 200 {
                 inst := Max(0, (bbSum - sum) / ((now - bbLastAt) / 1000))   ; bar fall per second since the last reading
                 bbRate := 0.5 * bbRate + 0.5 * inst
                 bbBest := Max(bbBest * 0.99, bbRate)
                 if bbRate >= Max(FACE_MIN_RATE, FACE_RATE_SHARE * bbBest)
-                    bbHitAt := now, bbDmgAt := now     ; falling fast enough: the swings land (not just reflection damage)
+                    bbHitAt := now, bbDmgAt := now, bbDmgRun += 1   ; falling fast enough: the swings land (not just reflection damage)
+                else
+                    bbDmgRun := 0
                 if now - bbLogAt > 6000 {
                     bbLogAt := now
                     Log("  boss bar " Round(sum * 100) "%, falling " Round(bbRate * 100, 2) " %/s  (about " Round(bbRate * (BOSS_HP.Has(bbWave) ? BOSS_HP[bbWave] : 0) / 1000, 1) "k damage/s)")
@@ -985,7 +989,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 KeyDown(cur)
         }
         AttackDown()
-        canSkill := wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || bbSum > SKILL_MIN_BOSS_HP))) && (bbSeen ? (bbPresent && now - bbDmgAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
+        canSkill := wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || (bbSum > SKILL_MIN_BOSS_HP && bbDmgRun >= SKILL_MIN_HITS)))) && (bbSeen ? (bbPresent && now - bbDmgAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill - SKILL_LEAD_MS {   ; (the cooldown runs from the last press)
             castAt := A_TickCount
             fired := UseSkill("raid " n ", wave " wave)
