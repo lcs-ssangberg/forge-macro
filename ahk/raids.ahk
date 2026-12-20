@@ -89,6 +89,7 @@ HOLD_MAX_WAVE := 10              ; hold only in waves up to this one: the A/B ov
 HOLD_MODE := "hold"               ; boss waves (8-10): "hold" = stand still while the boss bars fall, spin only after FACE_PATIENCE_MS without damage (the boss fight's rule); "spin" = spin all the time; "ab" = hold on odd cycles, spin on even ones (--hold / --spin / --ab force one). Default "spin": the overnight A/B 2026-12-15 had spin 28/28 won (211 s) and hold 24/27 won (217 s) The summary line and raid_stats.csv name the variant
 FACE_DWELL_MS := 2600          ; each side is held this long (two bar readings)
 FACE_GAIN := 1.25              ; a side must kill this much faster than spinning to be kept
+SKILL_HIT_RATE := 0.04          ; waves 8 and 9: a reading counts towards SKILL_MIN_HITS only when the bar fell faster than this per second
 HIT_RATE := 0.02                ; one boss bar reading shows real damage when the bar fell faster than this per second (2 %/s: well above reflection damage and the first-second noise)
 SWEEP_LAUNCHES := 2            ; hold mode, waves 8-10: each side is faced for this many bar readings (about 1.4 s each) before the next one is tried
 FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swings miss: face the next direction
@@ -751,9 +752,11 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
                 bbInst := inst
                 if bbRate >= Max(FACE_MIN_RATE, FACE_RATE_SHARE * bbBest)
                     bbHitAt := now                   ; falling fast enough: the swings land (not just reflection damage)
-                if inst >= HIT_RATE {                ; this reading's own fall, not the smoothed rate (one big hit would pass the smoothed one for a second reading)
-                    bbDmgAt := now, bbDmgRun += 1
-                } else
+                if inst >= HIT_RATE                  ; this reading's own fall, not the smoothed rate (one big hit would pass the smoothed one for a second reading)
+                    bbDmgAt := now
+                if inst >= SKILL_HIT_RATE            ; the skill wants clearly more than a stray hit: 4 %/s (standing still and hitting the boss gives 7-10 %/s; the 22:53 raid cast at 3 %/s of noise)
+                    bbDmgRun += 1
+                else
                     bbDmgRun := 0
                 if now - bbLogAt > 6000 {
                     bbLogAt := now

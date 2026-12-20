@@ -8,7 +8,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## 2026-12-19 - Raids: hold mode finds the boss by facing one side at a time
 - Waves 8-10 no longer spin to look for the boss. The character faces W, D, S, A in turn, each for 2 boss bar readings (about 2.8 s), and when a reading shows the bar falling (2 %/s or more) it turns back to the side held during that reading and stands still. A bar reading arrives about 1.3 s after the hit it shows, so a spin always stopped on the wrong side. If the damage stops it tries the next side once, then looks again from the start. The log says which side it is on.
-- The skill and the stand-still decision now use each reading's own fall (`HIT_RATE`, 2 %/s) instead of the smoothed rate, so one big hit no longer counts as two readings.
+- The skill and the stand-still decision now use each reading's own fall (`HIT_RATE`, 2 %/s) instead of the smoothed rate, so one big hit no longer counts as two readings. The skill (waves 8 and 9) needs 3 readings in a row at 4 %/s or more (`SKILL_HIT_RATE`): a raid had cast it after the bar fell only 4 %.
 
 ## 2026-12-19 - Raids: the skill on waves 8 and 9 needs repeated hits
 - The once-per-wave skill (waves 8 and 9) now waits for 3 damaging boss bar readings in a row (`SKILL_MIN_HITS`), not a single reading: a lone drop of the bar can be the reflection of our own damage. Wave 10 (a cast on every cooldown) is unchanged.
