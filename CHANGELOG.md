@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-20 - Selling works again after the game's inventory update
+- The game gave the inventory a new look: the Sell tab next to "Personal Stash" is now a sans-serif "Sell" with corner brackets, and the macro no longer recognised it ("didn't see the inventory's sell button"), so no sale worked, in mining and in the raids. The macro now knows the new button too (and still the old one). Tested live: a whole sale, tab to YES, ends with "sold from the inventory!".
+
 ## 2026-12-19 - Raids: hold mode finds the boss by facing one side at a time
 - Waves 8-10 no longer spin to look for the boss. The character faces W, D, S, A in turn, each for 2 boss bar readings (about 2.8 s), and when a reading shows the bar falling (2 %/s or more) it turns back to the side held during that reading and stands still. A bar reading arrives about 1.3 s after the hit it shows, so a spin always stopped on the wrong side. If the damage stops it tries the next side once, then looks again from the start. The log says which side it is on.
 - The skill and the stand-still decision now use each reading's own fall (`HIT_RATE`, 2 %/s) instead of the smoothed rate, so one big hit no longer counts as two readings. The skill (waves 8 and 9) needs 3 readings in a row at 4 %/s or more (`SKILL_HIT_RATE`): a raid had cast it after the bar fell only 4 %.
