@@ -57,6 +57,7 @@ bbNext := 0
 bbSum := -1                    ; the bars' fill added up (-1: no bar)
 bbPresent := false
 bbHitAt := 0                   ; when the swings last landed
+bbDmgAt := 0                   ; when damage was last really seen on the boss bar (no benefit of the doubt, unlike bbHitAt): the skills wait for it
 bbRate := 0                    ; how fast the bars are falling (fraction per second, smoothed)
 bbBest := 0                    ; the best rate seen
 bbLastAt := 0                  ; when the last reading came back
@@ -711,12 +712,12 @@ SetBossWave(w) {
 }
 
 BossBarsReset() {
-    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbRate, bbBest, bbLastAt, bbLogAt
-    bbPid := 0, bbNext := 0, bbSum := -1, bbPresent := false, bbHitAt := 0, bbRate := 0, bbBest := 0, bbLastAt := 0, bbLogAt := 0
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbRate, bbBest, bbLastAt, bbLogAt
+    bbPid := 0, bbNext := 0, bbSum := -1, bbPresent := false, bbHitAt := 0, bbDmgAt := 0, bbRate := 0, bbBest := 0, bbLastAt := 0, bbLogAt := 0
 }
 
 BossBarsTick() {   ; boss_bars.py in the background every second: how full the boss bars are. A fall of the bars = the swings landed
-    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbSeen, bbRate, bbBest, bbLastAt, bbLogAt, bbWave
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbSeen, bbRate, bbBest, bbLastAt, bbLogAt, bbWave
     if !BARS || gMode != "live"
         return
     out := LOGDIR "\bossbars_out.txt"
@@ -733,14 +734,14 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
             sum := present ? p1 + Max(p2, 0) : -1
             now := A_TickCount
             if present && !bbPresent {
-                bbHitAt := now                       ; a bar just came up: the benefit of the doubt
+                bbHitAt := now, bbDmgAt := 0         ; a bar just came up: the benefit of the doubt (for standing still; the skills wait for real damage)
                 bbRate := 0, bbBest := 0
             } else if present && bbSum >= 0 && bbLastAt > 0 && now - bbLastAt > 200 {
                 inst := Max(0, (bbSum - sum) / ((now - bbLastAt) / 1000))   ; bar fall per second since the last reading
                 bbRate := 0.5 * bbRate + 0.5 * inst
                 bbBest := Max(bbBest * 0.99, bbRate)
                 if bbRate >= Max(FACE_MIN_RATE, FACE_RATE_SHARE * bbBest)
-                    bbHitAt := now                   ; falling fast enough: the swings land (not just reflection damage)
+                    bbHitAt := now, bbDmgAt := now     ; falling fast enough: the swings land (not just reflection damage)
                 if now - bbLogAt > 6000 {
                     bbLogAt := now
                     Log("  boss bar " Round(sum * 100) "%, falling " Round(bbRate * 100, 2) " %/s  (about " Round(bbRate * (BOSS_HP.Has(bbWave) ? BOSS_HP[bbWave] : 0) / 1000, 1) "k damage/s)")
@@ -798,6 +799,16 @@ DeathCheck(n, wave) {   ; true when it clicked a resurrection button (the caller
         Act("click", hit, "resurrection stone", s)
         Nap(2500)
         EquipWeapon()                                ; (it takes the sword out of the hand: 1, then 2)
+        if TOPDOWN {                                 ; the revive puts the camera back to the side view (user, 2026-12-19): tilt it straight down again, or the arena readings are garbage for the rest of the raid
+            TopDownCamera()
+            if ARENA && IsObject(arenaU) {
+                r := ArenaRun('"' LOGDIR '\arena_ref.png"')   ; (the old reference still fits when only the tilt changed; if not, take a new one here)
+                if !IsObject(r) || r.resp < ARENA_MIN_RESP {
+                    Log("arena: the old reference doesn't fit after the revive: taking a new one")
+                    ArenaRun('--grab "' LOGDIR '\arena_ref.png"')
+                }
+            }
+        }
         return true
     }
     return false
@@ -971,7 +982,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 KeyDown(cur)
         }
         AttackDown()
-        canSkill := wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || bbSum > SKILL_MIN_BOSS_HP))) && (bbSeen ? (bbPresent && now - bbHitAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
+        canSkill := wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || bbSum > SKILL_MIN_BOSS_HP))) && (bbSeen ? (bbPresent && now - bbDmgAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill - SKILL_LEAD_MS {   ; (the cooldown runs from the last press)
             castAt := A_TickCount
             fired := UseSkill("raid " n ", wave " wave)
