@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-20 - Raids: a slow rejoin gets 150 s to load, not 60 s
+- A tester's game takes about 62 s to load after a rejoin. The macro gave up on each try at 60 s, left again and started the load over, so three tries in a row failed and one rejoin took 188 s. It now waits 150 s per try. Not tried on a slow PC; here the game loads in about 24 s.
+
 ## 2026-12-20 - Raids: the E prompt is looked for over a wider part of the screen
 - A tester at 1920x1080 walked to the boss door, the E prompt was on screen, and the macro never saw it: the prompt sat at 35 % of the screen width and the search only covered 40-60 %. It now looks at 25-75 % of the width. The picture patch it matches is unchanged (it finds that prompt exactly). Tested live at 1920x1080: the door was reached and the boss killed.
 

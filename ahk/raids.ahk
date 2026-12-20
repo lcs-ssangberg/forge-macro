@@ -116,7 +116,7 @@ failStreak := 0               ; errors since the last finished cycle (2 in a row
 PYTHON := "python"
 REJOIN_BEFORE_BOSS := true     ; leave and rejoin the game before the first boss run after the start (--no-rejoin turns it off); later cycles come from a raid cycle: Go To Island moves servers and that resets the camera; errors rejoin in RunForever
 didRejoin := false
-REJOIN_LOAD_MS := 60000         ; a rejoin that has not loaded after this long: leave and join again
+REJOIN_LOAD_MS := 150000        ; a rejoin that has not loaded after this long: leave and join again (60 s was too short for a slow PC: it loaded in 62 s, 2026-12-21, and the macro left each time just before)
 PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
 doRejoin := false
 ROOT := A_ScriptDir "\.."
@@ -369,7 +369,7 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
     Loop 3 {
         ReleaseAll()
         if A_Index > 1
-            Log("rejoin: not loaded after 1 min: leaving and joining again (try " A_Index ")")
+            Log("rejoin: not loaded after " Round(REJOIN_LOAD_MS / 1000) " s: leaving and joining again (try " A_Index ")")
         if WinExist(ROBLOX) {
             RejoinNap(500)                            ; (RejoinNap, not Nap: leaving the game closes Roblox, and Nap would wait for it to be in front forever)
             TapKey("Escape"), RejoinNap(700)
