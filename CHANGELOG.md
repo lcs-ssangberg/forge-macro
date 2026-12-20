@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-19 - Raids: hold still while the boss takes damage (waves 8-10), shorter pauses between clicks
+- Boss waves 8, 9 and 10: the character spins until the boss bar starts to fall, stands still and attacks while it keeps falling, and spins again after 3 s without damage. This was the "hold" mode, used only up to wave 9 and off by default; it is now the default and covers wave 10. (The overnight test of 2026-12-15 had spin faster and safer in wave 10: 45 s against 55 s, and 0 raids lost of 28 against 3 of 27.)
+- The pause after every menu click or key press is 350 ms instead of 700, and the mouse hovers 60 ms before a click instead of 120.
+
 ## 2026-12-19 - Raids: slower spin
 - The spin keys (W A S D) were held 50 ms each; now 70 ms, so the character turns a little slower and the attack seemed to land more of the time.
 

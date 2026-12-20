@@ -34,6 +34,7 @@ SKILL_LEAD_MS := 400             ; the skill is started this long before its coo
 SKILL_EVERY_MS := 18000        ; x has an 18 s cooldown. In the raids it is only pressed while a boss health bar is up (waves 8-10)
 SCAN_EVERY_MS := 1500          ; how often the fight looks for the win screen
 RAID_TIMEOUT_MS := 600000      ; a raid takes ~4.5 min: after 10 min something is wrong
+CLICK_GAP_MS := 350            ; the pause after every click / key press of the menus (user 2026-12-19: shorter; was 700)
 STEP_TIMEOUT_MS := 8000        ; menus: how long to wait for the next screen
 
 LOGDIR := EnvGet("LOCALAPPDATA") "\ForgeMacro"
@@ -80,8 +81,8 @@ BARS := true                   ; read the boss bars (boss_bars.py) in every mode
 FACING_TEST := false            ; the facing experiment on 1 raid in 4 (--no-facing-test: off). Per boss wave: spin and measure how fast the bars fall, face each of W D S A for FACE_DWELL_MS and measure again, keep the best side only if it beats spinning by FACE_GAIN
 DEATH_WATCH := true             ; boss waves: read the HP numbers (bottom middle) every 2.5 s; at 0 click the resurrection button (found by its text) and put the sword out again (1, 2). Below 30 % HP and at death it saves a screenshot (lowhp_* / death_* in the log folder) and logs the low-middle text, to learn what the button says
 REVIVE_WORDS := ["Revive", "Resurrection", "Resurrect", "Stone"]   ; "Revive" first: the first live death (2026-12-15, 1080) read "RESURRECTION STONE ... REVIVE": the click on the stone's title did not revive, the REVIVE label is the button
-HOLD_MAX_WAVE := 9              ; hold only in waves up to this one: the A/B overnight 2026-12-15 (16 spin / 12 hold raids, all won, both ~215 s) had hold faster in wave 9 (27.5 s against 35.6 s) and slower in wave 10 (55.2 s against 44.9 s)
-HOLD_MODE := "spin"               ; boss waves (8-10): "hold" = stand still while the boss bars fall, spin only after FACE_PATIENCE_MS without damage (the boss fight's rule); "spin" = spin all the time; "ab" = hold on odd cycles, spin on even ones (--hold / --spin / --ab force one). Default "spin": the overnight A/B 2026-12-15 had spin 28/28 won (211 s) and hold 24/27 won (217 s) The summary line and raid_stats.csv name the variant
+HOLD_MAX_WAVE := 10              ; hold only in waves up to this one: the A/B overnight 2026-12-15 (16 spin / 12 hold raids, all won, both ~215 s) had hold faster in wave 9 (27.5 s against 35.6 s) and slower in wave 10 (55.2 s against 44.9 s)
+HOLD_MODE := "hold"               ; boss waves (8-10): "hold" = stand still while the boss bars fall, spin only after FACE_PATIENCE_MS without damage (the boss fight's rule); "spin" = spin all the time; "ab" = hold on odd cycles, spin on even ones (--hold / --spin / --ab force one). Default "spin": the overnight A/B 2026-12-15 had spin 28/28 won (211 s) and hold 24/27 won (217 s) The summary line and raid_stats.csv name the variant
 FACE_DWELL_MS := 2600          ; each side is held this long (two bar readings)
 FACE_GAIN := 1.25              ; a side must kill this much faster than spinning to be kept
 FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swings miss: face the next direction
@@ -1258,7 +1259,7 @@ Act(kind, target, what, s := "") {   ; one input: logged, and only really sent i
         if gMode != "live"
             NotLive("press " target)
         TapKey(target)
-        Nap(700)
+        Nap(CLICK_GAP_MS)
         return
     }
     p := s.Pt(target)
@@ -1273,7 +1274,7 @@ Act(kind, target, what, s := "") {   ; one input: logged, and only really sent i
         NotLive("click " what)
     }
     RealClick(p.x, p.y)
-    Nap(700)
+    Nap(CLICK_GAP_MS)
 }
 
 NotLive(what) {   ; dry run / move test: the first thing it would do is the end of the run

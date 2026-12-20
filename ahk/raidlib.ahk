@@ -263,7 +263,7 @@ RealClick(x, y) {  ; as the Python macro's real_click: move on, wiggle so Roblox
     MouseMove(x + 3, y, 0)
     Sleep(30)
     MouseMove(x, y, 0)
-    Sleep(120)
+    Sleep(60)
     Click("down")
     Sleep(70)
     Click("up")
