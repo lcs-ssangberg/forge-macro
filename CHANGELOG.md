@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-20 - Raids: the E prompt is looked for over a wider part of the screen
+- A tester at 1920x1080 walked to the boss door, the E prompt was on screen, and the macro never saw it: the prompt sat at 35 % of the screen width and the search only covered 40-60 %. It now looks at 25-75 % of the width. The picture patch it matches is unchanged (it finds that prompt exactly). Tested live at 1920x1080: the door was reached and the boss killed.
+
 ## 2026-12-20 - Raids: the boss door turn no longer misses the Shop tab
 - Before the boss door the macro opens the inventory (T) and clicks the Shop tab to put the camera north. The inventory slides up after T, and the macro read where "Shop" was while it was still moving (about 40 px too high), so the click missed, "Go to Race Menu" never showed up and every boss run ended in an error and a rejoin. It now waits 0.8 s, reads the tab again, clicks, and if the shop still does not open it tries once more. Tested live: a full run of 9+ cycles with no lost raid.
 
@@ -580,3 +583,4 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Sells at Greedy Cey when the stash is full. If a sale fails, it walks away and tries again.
 - Works on other screen sizes: the menu pictures are resized by themselves.
 - Debug screenshots are kept on your PC, outside OneDrive, so they don't fill your cloud storage.
+

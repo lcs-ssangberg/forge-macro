@@ -237,7 +237,7 @@ RightDragXY(dx, dy) {   ; hold the right mouse button in the middle of the game 
     }
 }
 
-FindE(region := [0.40, 0.30, 0.60, 0.65]) {   ; the E prompt in a part of the game (the middle, over the character)
+FindE(region := [0.25, 0.30, 0.75, 0.70]) {   ; the E prompt in a part of the game (the middle; it sits over the door, which can be well left of the character: x 0.35 at 1920x1080 on 2026-12-20, outside the old 0.40-0.60)
     ; AHK's ImageSearch wants EVERY pixel within the tolerance, and the whole prompt (templates/e_prompt.png) never does: its
     ; rounded corners show the scene behind it and the glyph's edges shift by sub-pixels (2% of the pixels differ by up to 117).
     ; So it looks for a 14x18 patch inside the E (white stem + dark box), templates/e_prompt_core.png: cut so that it matches the
