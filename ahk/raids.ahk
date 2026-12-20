@@ -22,7 +22,6 @@
 ; ---- settings (tune after watching) ----
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
 KEY_MS := Map("w", 70, "a", 70, "s", 70, "d", 70)   ; how long each spin key is held (user 2026-12-19: slower, the attack didn't seem to land all the time at 50; was 100 before "spin faster". Keep the four equal: an A-long / D-short bias made the character drift LEFT)
-KEY_MS_BOSS := 200                  ; spin key hold on the boss waves (8-10): one turn (~0.8 s) is about one boss bar reading, so the stop for "damage seen" lands near the side that hit (user 2026-12-19: hold often stopped facing the wrong way at 70)
 SKILL_KEYS := ["x"]             ; the skills pressed. x only: the user wants z off in the raids (2026-12-14)
 BOSS_WAVE_FROM := 8             ; waves 8, 9, 10 have the bosses (the HP watch and the hold variants start here)
 SKILL_FROM_WAVE := 8            ; the x skill is used from this wave on...
@@ -59,6 +58,7 @@ bbNext := 0
 bbSum := -1                    ; the bars' fill added up (-1: no bar)
 bbPresent := false
 bbHitAt := 0                   ; when the swings last landed
+bbLaunchN := 0, bbResN := 0, bbInst := -1   ; reading counters: launches, the launch the last result belongs to, the bar fall per second over its window (-1: none)
 bbDmgRun := 0                  ; damaging bar readings in a row (a lone hit, or the reflection of our own damage, is one or two: the skill on waves 8 and 9 waits for SKILL_MIN_HITS)
 bbDmgAt := 0                   ; when damage was last really seen on the boss bar (no benefit of the doubt, unlike bbHitAt): the skills wait for it
 bbRate := 0                    ; how fast the bars are falling (fraction per second, smoothed)
@@ -89,6 +89,8 @@ HOLD_MAX_WAVE := 10              ; hold only in waves up to this one: the A/B ov
 HOLD_MODE := "hold"               ; boss waves (8-10): "hold" = stand still while the boss bars fall, spin only after FACE_PATIENCE_MS without damage (the boss fight's rule); "spin" = spin all the time; "ab" = hold on odd cycles, spin on even ones (--hold / --spin / --ab force one). Default "spin": the overnight A/B 2026-12-15 had spin 28/28 won (211 s) and hold 24/27 won (217 s) The summary line and raid_stats.csv name the variant
 FACE_DWELL_MS := 2600          ; each side is held this long (two bar readings)
 FACE_GAIN := 1.25              ; a side must kill this much faster than spinning to be kept
+HIT_RATE := 0.02                ; one boss bar reading shows real damage when the bar fell faster than this per second (2 %/s: well above reflection damage and the first-second noise)
+SWEEP_LAUNCHES := 2            ; hold mode, waves 8-10: each side is faced for this many bar readings (about 1.4 s each) before the next one is tried
 FACE_PATIENCE_MS := 3000       ; no damage to the boss for this long = the swings miss: face the next direction
 FACE_TAP_MS := 150             ; a key tapped this long turns the character that way (it moves less than a step)
 FACE_MIN_RATE := 0.0025        ; the swings land when the boss bars fall faster than this per second (a fraction of a bar: 0.25 %/s; reflection damage alone is well under that)
@@ -717,12 +719,12 @@ SetBossWave(w) {
 }
 
 BossBarsReset() {
-    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbDmgRun, bbRate, bbBest, bbLastAt, bbLogAt
-    bbPid := 0, bbNext := 0, bbSum := -1, bbPresent := false, bbHitAt := 0, bbDmgAt := 0, bbDmgRun := 0, bbRate := 0, bbBest := 0, bbLastAt := 0, bbLogAt := 0
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbDmgRun, bbRate, bbBest, bbLastAt, bbLogAt, bbLaunchN, bbResN, bbInst
+    bbPid := 0, bbNext := 0, bbSum := -1, bbPresent := false, bbHitAt := 0, bbDmgAt := 0, bbDmgRun := 0, bbRate := 0, bbBest := 0, bbLastAt := 0, bbLogAt := 0, bbLaunchN := 0, bbResN := 0, bbInst := -1
 }
 
 BossBarsTick() {   ; boss_bars.py in the background every second: how full the boss bars are. A fall of the bars = the swings landed
-    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbDmgRun, bbSeen, bbRate, bbBest, bbLastAt, bbLogAt, bbWave
+    global bbPid, bbNext, bbSum, bbPresent, bbHitAt, bbDmgAt, bbDmgRun, bbSeen, bbRate, bbBest, bbLastAt, bbLogAt, bbWave, bbLaunchN, bbResN, bbInst
     if !BARS || gMode != "live"
         return
     out := LOGDIR "\bossbars_out.txt"
@@ -738,6 +740,7 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
             present := p1 >= 0
             sum := present ? p1 + Max(p2, 0) : -1
             now := A_TickCount
+            bbResN := bbLaunchN, bbInst := -1
             if present && !bbPresent {
                 bbHitAt := now, bbDmgAt := 0, bbDmgRun := 0   ; a bar just came up: the benefit of the doubt (for standing still; the skills wait for real damage)
                 bbRate := 0, bbBest := 0
@@ -745,9 +748,12 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
                 inst := Max(0, (bbSum - sum) / ((now - bbLastAt) / 1000))   ; bar fall per second since the last reading
                 bbRate := 0.5 * bbRate + 0.5 * inst
                 bbBest := Max(bbBest * 0.99, bbRate)
+                bbInst := inst
                 if bbRate >= Max(FACE_MIN_RATE, FACE_RATE_SHARE * bbBest)
-                    bbHitAt := now, bbDmgAt := now, bbDmgRun += 1   ; falling fast enough: the swings land (not just reflection damage)
-                else
+                    bbHitAt := now                   ; falling fast enough: the swings land (not just reflection damage)
+                if inst >= HIT_RATE {                ; this reading's own fall, not the smoothed rate (one big hit would pass the smoothed one for a second reading)
+                    bbDmgAt := now, bbDmgRun += 1
+                } else
                     bbDmgRun := 0
                 if now - bbLogAt > 6000 {
                     bbLogAt := now
@@ -766,6 +772,7 @@ BossBarsTick() {   ; boss_bars.py in the background every second: how full the b
     }
     if A_TickCount >= bbNext {
         try FileDelete(out)
+        bbLaunchN += 1
         Run(Format('"{1}" /c ""{2}" -W ignore "{3}\boss_bars.py" > "{4}" 2>&1"', A_ComSpec, PYTHON, ROOT, out), ROOT, "Hide", &bbPid)
     }
 }
@@ -894,6 +901,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     holdVar := HOLD_MODE = "hold" || (HOLD_MODE = "ab" && Mod(cycleTotal, 2) = 1), wasHold := false
     testRaid := FACING_TEST && Mod(n, 4) = 3          ; the facing experiment runs on every 4th raid (the 3rd of a cycle)
     fmode := "spin", fAt := 0, fBase := -1, fDirI := 0, fRates := [], fBest := 0, holdAt := 0, fRescans := 0, fWave := -1
+    swWas := false, swMode := "sweep", swSide := 0, swHeld := 0, swSideAt := Map(), swLaunchSeen := 0, swResSeen := 0, swLockRate := 0, swMiss := 0, swGrace := 0
     BossBarsReset()
     ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
     Loop {
@@ -971,20 +979,64 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             fixKey := st.key, fixUntil := now + st.ms
             KeyDown(fixKey)
         }
-        holdStill := holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && bbSeen && bbPresent && now - bbDmgAt < FACE_PATIENCE_MS   ; the swings land: stay facing the boss
-        if holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && holdStill != wasHold {
-            wasHold := holdStill
-            Log("raid " n ", wave " wave ": " (holdStill ? "hitting the boss: standing still" : "no damage for " FACE_PATIENCE_MS // 1000 " s: spinning to find it"))
-        }
-        if holdStill && cur != ""
+        sweepOn := holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && bbSeen && bbPresent   ; boss waves in hold mode: face ONE side per bar reading and stand still on the side that took the damage (a spin stops wherever it is when the reading arrives, ~1.3 s after the hit: that was the wrong direction)
+        if sweepOn {
+            if !swWas {
+                swWas := true, swMode := "sweep", swSide := 0, swHeld := SWEEP_LAUNCHES, swSideAt := Map(), swLaunchSeen := bbLaunchN, swResSeen := bbResN, swMiss := 0, swGrace := 0
+                Log("raid " n ", wave " wave ": looking for the boss: facing one side per bar reading (W D S A)")
+            }
+            if bbLaunchN != swLaunchSeen {           ; a reading just started: the window of its next result begins here
+                swLaunchSeen := bbLaunchN
+                if swMode = "sweep" {
+                    if swHeld >= SWEEP_LAUNCHES {
+                        swSide := Mod(swSide, 4) + 1, swHeld := 0
+                        fixQueue.Push({key: faceKeys[swSide], ms: FACE_TAP_MS})
+                    }
+                    swHeld += 1
+                }
+                swSideAt[bbLaunchN] := swSide
+            }
+            if bbResN != swResSeen {                 ; a new result: it covers the window between the previous launch and its own
+                swResSeen := bbResN
+                hs := swSideAt.Has(bbResN - 1) ? swSideAt[bbResN - 1] : 0
+                if bbInst >= 0 {
+                    if swMode = "sweep" {
+                        if bbInst >= HIT_RATE && hs > 0 {
+                            swMode := "locked", swLockRate := bbInst, swMiss := 0, swGrace := 1
+                            if hs != swSide
+                                fixQueue.Push({key: faceKeys[hs], ms: FACE_TAP_MS})
+                            swSide := hs
+                            Log("raid " n ", wave " wave ": damage while facing " StrUpper(faceKeys[hs]) " (" Round(bbInst * 100, 1) " %/s): standing still facing it")
+                        }
+                    } else if bbInst >= Max(HIT_RATE / 2, 0.4 * swLockRate) {
+                        swLockRate := 0.7 * swLockRate + 0.3 * bbInst, swMiss := 0, swGrace := 0
+                    } else if swGrace > 0 {
+                        swGrace -= 1                 ; (the window after a turn is only half on the new side)
+                    } else {
+                        swMiss += 1
+                        if swMiss = 1 {
+                            swSide := Mod(swSide, 4) + 1, swGrace := 1
+                            fixQueue.Push({key: faceKeys[swSide], ms: FACE_TAP_MS})
+                            Log("raid " n ", wave " wave ": damage stopped: trying the next side, " StrUpper(faceKeys[swSide]))
+                        } else {
+                            swMode := "sweep", swHeld := SWEEP_LAUNCHES
+                            Log("raid " n ", wave " wave ": no damage on two sides: looking again, one side per reading")
+                        }
+                    }
+                }
+            }
+        } else
+            swWas := false
+        holdStill := sweepOn && swMode = "locked"
+        if (holdStill || sweepOn) && cur != ""
             KeyUp(cur), cur := "", keyUntil := 0
-        if fixKey = "" && !fixQueue.Length && !faceNow && !holdStill {   ; otherwise: spin on the spot (not on a boss wave: there the character stands facing the boss)
+        if fixKey = "" && !fixQueue.Length && !faceNow && !sweepOn {   ; otherwise: spin on the spot (not on a boss wave: there the character stands facing the boss)
             if now >= keyUntil {
                 if cur != ""
                     KeyUp(cur)
                 ki := Mod(ki, 4) + 1, cur := keys[ki]
                 KeyDown(cur)
-                keyUntil := now + (wave >= BOSS_WAVE_FROM ? KEY_MS_BOSS : KEY_MS[cur])
+                keyUntil := now + KEY_MS[cur]
             } else if !gHeldKeys.Has(cur)
                 KeyDown(cur)
         }
