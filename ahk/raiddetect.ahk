@@ -6,7 +6,7 @@
 
 HitEventsMenu(s) => s.Find("Dungeons", [0.18, 0.33, 0.32, 0.52])         ; the F3 menu's left list (y 0.45 at 2880x1800, 0.37 at 1920x1080: the list does not follow the centred-panel rule)
 HitAnyMenu(s) => HitEventsMenu(s) ? HitEventsMenu(s) : (HitTowerCard(s) ? HitTowerCard(s) : HitFindMatch(s))   ; the F3 window is open, whichever page it shows (its left list can be missed while it opens)
-HitTowerCard(s) => s.Find("Tower of Hell", [0.40, 0.58, 0.60, 0.70])     ; the Dungeons page's card
+HitTowerCard(s) => s.Find("Tower of Hell", [0.40, 0.58, 0.74, 0.70])     ; the Dungeons page's card (3rd of 4 cards since the Frostbound Workshop dungeon, 12-19; it was 2nd of 3 before: 0.60 cut its text)
 HitFindMatch(s) => s.Find("FIND MATCH", [0.62, 0.64, 0.82, 0.74])        ; the Tower of Hell page
 HitSoloRun(s) => s.Find("SOLO RUN", [0.62, 0.68, 0.82, 0.76])            ; under FIND MATCH once the squad is 1
 HitSquadLabel(s) => s.Find("SQUAD", [0.30, 0.64, 0.46, 0.74]) ? s.Find("SQUAD", [0.30, 0.64, 0.46, 0.74]) : s.FindRaw("i)^s[oq0]u[a4][do0]$", [0.30, 0.64, 0.46, 0.74])   ; the squad arrows sit just under it. At 1280x720 the OCR misreads the tiny label as SOUAD / SOUAO

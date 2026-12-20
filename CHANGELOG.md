@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-19 - Raids: finds the Tower of Hell card with the new dungeon
+- The game added the Frostbound Workshop dungeon, so the Dungeons page has four cards and Tower of Hell moved from the 2nd place to the 3rd. The macro looked for its name only up to 60% of the screen width and stopped after the boss with "timed out waiting for the Tower of Hell card". The search now covers up to 74%.
+
 ## 2026-12-18 - Raids: the rejoin no longer waits forever for Roblox
 - Leaving the game closes Roblox's window. The rejoin waited for Roblox to be in front before it launched the game again, so a closed or hidden window left the macro paused for good (overnight 2026-12-18: no raids at all). Now the rejoin brings the Roblox window forward itself, and still stops on F6 / F8.
 
