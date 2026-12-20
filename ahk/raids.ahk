@@ -21,7 +21,7 @@
 
 ; ---- settings (tune after watching) ----
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
-KEY_MS := Map("w", 50, "a", 50, "s", 50, "d", 50)   ; how long each spin key is held ("spin faster": was 100; the A-long / D-short bias made the character drift LEFT: the drift corrections all went D, so equal now)
+KEY_MS := Map("w", 70, "a", 70, "s", 70, "d", 70)   ; how long each spin key is held (user 2026-12-19: slower, the attack didn't seem to land all the time at 50; was 100 before "spin faster". Keep the four equal: an A-long / D-short bias made the character drift LEFT)
 SKILL_KEYS := ["x"]             ; the skills pressed. x only: the user wants z off in the raids (2026-12-14)
 BOSS_WAVE_FROM := 8             ; waves 8, 9, 10 have the bosses (the HP watch and the hold variants start here)
 SKILL_FROM_WAVE := 8            ; the x skill is used from this wave on...
