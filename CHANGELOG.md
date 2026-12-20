@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-19 - Raids: no camera tilt and no centering by default
+- The raids no longer tilt the camera straight down at the start of a cycle and no longer walk the character back to the middle of the arena. Drift was never a problem in practice, and a revive resets the camera anyway. `--topdown` and `--arena` turn them back on (the re-tilt after a revive only runs with `--topdown`).
+
 ## 2026-12-19 - Raids: the camera after a revive, and skills only after real damage
 - After a resurrection stone the game puts the camera back to the side view. The macro now tilts it straight down again (and checks the arena reference still fits, taking a new one if not); before, the drift correction read garbage for the rest of that raid.
 - Boss waves: the x skill waited only for the boss bar to show up (a benefit of the doubt, meant for standing still), so it could fire before any damage. It now waits until the bar has really been falling, and only goes on while it keeps falling.
