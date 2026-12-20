@@ -22,6 +22,7 @@
 ; ---- settings (tune after watching) ----
 RAIDS := 4                     ; raids per run (4 tickets = one mythic boss kill)
 KEY_MS := Map("w", 70, "a", 70, "s", 70, "d", 70)   ; how long each spin key is held (user 2026-12-19: slower, the attack didn't seem to land all the time at 50; was 100 before "spin faster". Keep the four equal: an A-long / D-short bias made the character drift LEFT)
+KEY_MS_BOSS := 200                  ; spin key hold on the boss waves (8-10): one turn (~0.8 s) is about one boss bar reading, so the stop for "damage seen" lands near the side that hit (user 2026-12-19: hold often stopped facing the wrong way at 70)
 SKILL_KEYS := ["x"]             ; the skills pressed. x only: the user wants z off in the raids (2026-12-14)
 BOSS_WAVE_FROM := 8             ; waves 8, 9, 10 have the bosses (the HP watch and the hold variants start here)
 SKILL_FROM_WAVE := 8            ; the x skill is used from this wave on...
@@ -966,7 +967,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             fixKey := st.key, fixUntil := now + st.ms
             KeyDown(fixKey)
         }
-        holdStill := holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && bbSeen && bbPresent && now - bbHitAt < FACE_PATIENCE_MS   ; the swings land: stay facing the boss
+        holdStill := holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && bbSeen && bbPresent && now - bbDmgAt < FACE_PATIENCE_MS   ; the swings land: stay facing the boss
         if holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && holdStill != wasHold {
             wasHold := holdStill
             Log("raid " n ", wave " wave ": " (holdStill ? "hitting the boss: standing still" : "no damage for " FACE_PATIENCE_MS // 1000 " s: spinning to find it"))
@@ -979,7 +980,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                     KeyUp(cur)
                 ki := Mod(ki, 4) + 1, cur := keys[ki]
                 KeyDown(cur)
-                keyUntil := now + KEY_MS[cur]
+                keyUntil := now + (wave >= BOSS_WAVE_FROM ? KEY_MS_BOSS : KEY_MS[cur])
             } else if !gHeldKeys.Has(cur)
                 KeyDown(cur)
         }
