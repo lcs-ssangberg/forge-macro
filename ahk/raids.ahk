@@ -391,6 +391,7 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
                 }
             }
         }
+        try Log("rejoin: try " A_Index " timed out. Window: " (WinExist(ROBLOX) ? "yes" : "no") ". On screen: " SubStr(StrReplace(Scan.Screen().text, "`n", " | "), 1, 200))   ; (a tester's log must show what the game was doing)
     }
     Log("rejoin: the game never came back")
     return false
