@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-20 - Raids: the boss door turn no longer misses the Shop tab
+- Before the boss door the macro opens the inventory (T) and clicks the Shop tab to put the camera north. The inventory slides up after T, and the macro read where "Shop" was while it was still moving (about 40 px too high), so the click missed, "Go to Race Menu" never showed up and every boss run ended in an error and a rejoin. It now waits 0.8 s, reads the tab again, clicks, and if the shop still does not open it tries once more. Tested live: a full run of 9+ cycles with no lost raid.
+
 ## 2026-12-20 - Selling works again after the game's inventory update
 - The game gave the inventory a new look: the Sell tab next to "Personal Stash" is now a sans-serif "Sell" with corner brackets, and the macro no longer recognised it ("didn't see the inventory's sell button"), so no sale worked, in mining and in the raids. The macro now knows the new button too (and still the old one). Tested live: a whole sale, tab to YES, ends with "sold from the inventory!".
 

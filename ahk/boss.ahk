@@ -141,8 +141,20 @@ FaceNorth() {   ; T -> the Shop tab -> Go to Race Menu -> Close: the game puts t
     Log("boss: north: opening the race menu and closing it")
     if !HitShopTab(Scan.Screen())               ; (T toggles)
         Act("key", "t", "open the inventory")
-    r := NorthStep(HitShopTab, "the Shop tab")
-    Act("click", r.hit, "Shop", r.s)
+    for attempt in [1, 2] {                    ; the panel slides up after T: the first scan found Shop ~40 px too high (1267, settled 1311; 2026-12-20, 3 of 3) and the click missed. Wait, scan again, click
+        r := NorthStep(HitShopTab, "the Shop tab")
+        Nap(800)
+        r := NorthStep(HitShopTab, "the Shop tab")
+        Act("click", r.hit, "Shop", r.s)
+        try {
+            WaitFor(HitRaceMenuBtn, 3000, "Go to Race Menu")
+            break
+        } catch as e {
+            if e.Message = "quit"
+                throw e
+            Log("boss: north: the Shop click did not open the shop: looking again")
+        }
+    }
     r := NorthStep(HitRaceMenuBtn, "Go to Race Menu")
     Act("click", r.hit, "Go to Race Menu", r.s)
     r := NorthStep((s) => HitRaceOpen(s) ? HitRaceClose(s) : "", "the race menu")
