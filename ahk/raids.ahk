@@ -492,8 +492,20 @@ TryStartRaid() {   ; "started", or "full" when the stash is full
     }
     if !HitFindMatch(s) {
         if !HitTowerCard(s) {
-            Act("click", HitEventsMenu(s), "Dungeons", s)
-            s := WaitFor(HitTowerCard, STEP_TIMEOUT_MS, "the Tower of Hell card").s
+            Loop 3 {                         ; (the F3 menu can open on the daily reward page: the Dungeons click then did nothing once, 2026-12-20 17:00. Click it again)
+                Act("click", HitEventsMenu(s), "Dungeons", s)
+                try {
+                    s := WaitFor(HitTowerCard, A_Index < 3 ? 3500 : STEP_TIMEOUT_MS, "the Tower of Hell card").s
+                    break
+                } catch as e {
+                    if e.Message = "quit" || A_Index = 3
+                        throw e
+                    s := Scan.Screen()
+                    if !HitEventsMenu(s)
+                        throw e
+                    Log("the Tower of Hell card did not show: clicking Dungeons again")
+                }
+            }
         }
         Act("click", HitTowerCard(s), "Tower of Hell", s)
         s := WaitFor(HitFindMatch, STEP_TIMEOUT_MS, "the FIND MATCH button").s

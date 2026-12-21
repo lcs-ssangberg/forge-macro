@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-21 - Raids: a missed click on Dungeons is tried again
+- When the F3 menu opens on the daily reward page (you have not claimed it), the click on Dungeons in the sidebar can do nothing, and the run stopped with "timed out waiting for the Tower of Hell card" (one error in an 11-cycle run). It now clicks Dungeons again, up to 3 times. Not seen working live yet: it needs an unclaimed daily reward.
+
 ## 2026-12-20 - Raids: a slow rejoin gets 150 s to load, not 60 s
 - A tester's game takes about 62 s to load after a rejoin. The macro gave up on each try at 60 s, left again and started the load over, so three tries in a row failed and one rejoin took 188 s. It now waits 150 s per try. Not tried on a slow PC; here the game loads in about 24 s. When a rejoin try times out, the log now also says what was on screen, so a stuck rejoin can be diagnosed from the tester's logs.
 
