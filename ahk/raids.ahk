@@ -366,6 +366,7 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
     Log("rejoin: leaving the game (Esc, L, Enter) and joining again")
     Alert("Raid macro: rejoining", "leaving the game and joining again", "low")
     t0 := A_TickCount
+    closed := 0
     Loop 3 {
         ReleaseAll()
         if A_Index > 1
@@ -388,6 +389,12 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
                     RejoinNap(2500)                   ; (the character gets control)
                     Log("rejoin: back in the game after " Round((A_TickCount - t0) / 1000) " s")
                     return true
+                }
+                if closed < 3 && HitAnyMenu(Scan.Screen()) {   ; an unclaimed daily reward opens the Events window by itself on joining and hides the HUD: the macro waited for the HUD for 3 x 150 s (2026-12-21, 3 hangs)
+                    closed += 1
+                    Log("rejoin: the Events window is open: closing it (F3)")
+                    TapKey("F3")
+                    RejoinNap(1500)
                 }
             }
         }

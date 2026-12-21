@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-21 - Raids: the macro closes the Events window that opens by itself when you join
+- If you have not claimed the daily reward, the game opens the Events window (the Daily Rewards page) on its own right after you join. It hides the part of the screen the macro reads to know the game has loaded, so a rejoin waited 150 s three times and then the run was restarted as hung (3 times in 40 minutes on the maker's PC). The macro now presses F3 to close that window while it waits for the game. Tested live: "the Events window is open: closing it", back in the game after 25 s. Claiming the daily reward also stops the window from opening.
+
 ## 2026-12-21 - Raids: a missed click on Dungeons is tried again
 - When the F3 menu opens on the daily reward page (you have not claimed it), the click on Dungeons in the sidebar can do nothing, and the run stopped with "timed out waiting for the Tower of Hell card" (one error in an 11-cycle run). It now clicks Dungeons again, up to 3 times. Not seen working live yet: it needs an unclaimed daily reward.
 
