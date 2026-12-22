@@ -57,6 +57,8 @@ PATCHES = [
      "    if (build.night) { totals.lethality = (1 + totals.lethality) * (1 + procs.moon) - 1; }\n"),
     ("      lethality: totals.lethality,\n      crit_chance: totals.crit_chance,\n", "      lethality: plainLethality,\n      crit_chance: totals.crit_chance,\n"),
     ("    var forged = bases[1];\n", "    var forged = bases[1] * (1 + build.weapon_damage);\n"),
+    # a list of traits as text that the app doesn't show: half the time of a calculation, and the optimizer does tens of thousands
+    ("      active_traits: activeTraits(build, shares, game),\n", ""),
     # every effect that deals damage takes the weapon's damage before enhancing, without Lethality, crit or weapon damage bonuses: a build maker in
     # the game's Discord (2026-12-22), and meteors in the game (Excalibur +8, 1,670 (2,338): about 8 thousand = 500% of 1,670)
     ("var explosion_dps = hit * ", "var explosion_dps = unforged * "),
@@ -207,6 +209,16 @@ def mastery(text):
     return out
 
 
+def forging(names):
+    """{item: {min, lock, molds}}: the ores an item needs at least, the ores that make sure of its type, the molds that then make sure of the item itself."""
+    out = {}
+    for i in range(0, len(names), 50):
+        for n, text in get(names[i:i + 50]).items():
+            f = {k: re.search(rf"\|\s*{field}\s*=[ \t=]*(\d+)", text) for k, field in (("min", "min_ores"), ("lock", "lock_forge"), ("molds", "molds"))}
+            out[n] = {k: int(m[1]) for k, m in f.items() if m}
+    return out
+
+
 def main():
     pages = get([f"Data:{n}.json" for n in JSON_PAGES] + [f"Module:{n}/Data" for n in MODULES.values()]
                 + ["Module:TowerOfHell/Rewards", "Module:Accessories/SubStats/Data", "MediaWiki:ForgeCalculator.js", "Weapon Mastery"])
@@ -238,12 +250,20 @@ def main():
                    "where": plain(o.get("rocks", "")), "weapon": t["weapon"], "armor": t["armor"], "defence": defence(t["armor"]), "wdefence": defence(t["weapon"])}
     armor = [{"name": a["name"],  "image": a["image"], "category": a["category"], "chance": a["chance"], "price": a["price"],
               "health": float(a["health"].strip("+%"))} for a in mods["armors"]["armors"]]
+    made = forging([a["name"] for a in armor] + [w["name"] for w in mods["weapons"]["weapons"]])
+    for a in armor:
+        a.update(made.get(a["name"], {}))
     by_name = {w["name"]: w for w in mods["weapons"]["weapons"]}
     weapons = {}
     for w in calc["weapons"]["weapons"]:  # (a few are spelled differently in the wiki's two lists: Falchion / Falchion Sword)
         n = w["name"]
         near = ([n] if n in by_name else [x for x, o in by_name.items() if x.startswith(n) and o["type"][:5] == w["type"][:5]] or difflib.get_close_matches(n, by_name, 1, 0.8))
         weapons[n] = {k: by_name[near[0]].get(k, "") for k in ("image", "range", "price", "chance")} if near else {"image": ""}
+        weapons[n].update(made.get(near[0], {}) if near else {})
+    for w in calc["weapons"]["weapons"]:  # (items without a page: the type is the same for all of a type, the molds are not known)
+        if "lock" not in weapons[w["name"]]:
+            weapons[w["name"]]["lock"] = next(weapons[x["name"]]["lock"] for x in calc["weapons"]["weapons"] if x["type"] == w["type"] and "lock" in weapons[x["name"]])
+            print("no forging numbers on the wiki page of", w["name"])
     races = [{"name": r["title"], "image": r["image"], "rarity": r["rarity"], "chance": r["chance"], "traits": [plain(t) for t in r["traits"]],
               "life_steal": sum(float(x) for t in r["traits"] for x in re.findall(r"\+([\d.]+)% Life ?steal", plain(t), re.I)),
               "health": sum(float(x) for t in r["traits"] for x in re.findall(r"([+-][\d.]+)% (?:Max )?Health\b(?! regen)", plain(t), re.I))}

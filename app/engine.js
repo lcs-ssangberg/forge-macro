@@ -1670,7 +1670,6 @@ var ForgeEngine = (function () {
       ttk_25k: ttk_25k,
       ttk_75k: ttk_75k,
       ttk_skeleton: ttk_skeleton,
-      active_traits: activeTraits(build, shares, game),
       smash_dmg: procs.smash_dmg,
       smash_chance: procs.smash_chance,
       fox_claws_dmg: procs.fox_claws_dmg,

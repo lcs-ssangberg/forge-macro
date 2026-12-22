@@ -20,7 +20,7 @@ Discord for logs and updates: https://discord.gg/sQjpr2Apt8
 |---|---|
 | **Macro** | Starts and stops mining and boss + raids, and shows what the macro is doing |
 | **Calculator** | Damage and health of your weapon, armor, accessories and Golemites, and where every stat comes from |
-| **Optimizer** | The best ore mix, armor, race or whole build, from every ore or only the ones you have |
+| **Optimizer** | The best whole build (gear, ores, runes, accessories, race) for damage, one big hit, gear score or survival, from every ore or only the ones you have |
 | **Gear**, **Loot**, **Stats** | Your setups, what every raid gave, and charts by day |
 | **Guide**, **Settings** | Ores, races, runes, skills and stat caps; settings, messages, logs and updates |
 

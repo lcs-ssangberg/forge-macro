@@ -6,6 +6,13 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-22 - App: a new Optimizer page (tested without the game)
+- **Find the best build** picks everything at once: weapon, armor, ores, runes, accessories, Golemites, race and achievement, because the stat caps are shared by all of it. Goals: balanced, most damage, biggest hit (nuke), gear score, tank. It keeps to a weapon type, your own weapon, your ores, an enhance level, a least health, and your race or accessories if you want. About 13 seconds.
+- **Ore amounts fit the item:** as many as lock its type (3 for a dagger, 20 for a gauntlet, 40 for a great axe, 50 for a colossal sword, 60 for a heavy chestplate; the wiki's numbers, rounded up to tens), with the molds for the exact piece. Straight swords: 4 ores, a gamble.
+- **The result** shows each piece's multiplier, runes (weapon lines, Vitality on armor), every stat against its cap, the difference with your setup, the ores you still need and the best build with each other weapon type.
+- **Corrected in the calculator:** a belt has one main stat (it counted all four; pick it in the belt's editor), Kitsune's bonuses are not in the gear score, full Shogun's 150% on the next attack counts when you fill in how often you block, and Bismuth in armor gives its whole regeneration and Vital Power from 10% of the mix.
+- "Whole build" is gone (the new search replaces it). Better ores for one piece, races and armor are still there, folded in at the bottom.
+
 ## 2026-12-22 - The Forge app: macro, calculator, optimizer, gear, loot and stats in one window (raids tried live through Forge.exe; mining from the app not yet)
 - **`Forge.exe`**: one download (82 MB zip) with everything in it. Python, AutoHotkey and the packages don't have to be installed; updating is a button in Settings. In the source folder `Forge app.bat` opens the same app. It starts and stops mining and boss + raids the way the launchers do; the old launchers still work.
 - **Calculator, gear and setups:** weapon, armor, accessories and Golemites with their ores, runes and enhance level; damage, health, and where each stat comes from against its cap. Damage is the wiki's own calculator (forgewiki.org, CC BY-SA 4.0) with corrections from the Discord: Critical Damage cap 150%, ore synergies, Moon Knight on top of Lethality at night, every effect (burn, meteors, explosions...) from the weapon's damage before enhancing, without Lethality or crit, Ewalkerite left out of the multiplier, Golemites' armor traits. It gives the health and armor numbers of one published forge-legends build, and the damage a second of another within 3%.

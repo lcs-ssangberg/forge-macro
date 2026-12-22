@@ -78,35 +78,10 @@ for (const a of allowed) for (const b of allowed) if (a < b) {
   const v = Calc.evaluate(G, { weapon: { name: "Devil's Deed", quality: 100, ores: [[a, 7], [b, 15]] } }).total_dps;
   assert(v <= best[0].value * 1.0001, `${a} + ${b} beats the optimizer`);
 }
-// the whole build together is at least as good as the published one, and shares out owned ores
-t = Date.now();
-const counts = { weapon: 40, helmet: 40, chestplate: 60, leggings: 50 };
 const now = allowed.filter(n => data.ores[n] && !data.ores[n].old);
-const all = Calc.optimizeAll(G, legend, {}, { counts, objective: 'dps', allowed: now });
-console.log('whole build', Date.now() - t, 'ms', Math.round(Calc.evaluate(G, legend, {}).total_dps), '->', Math.round(all.value), JSON.stringify(all.ores));
-assert(all.value >= Calc.evaluate(G, legend, {}).total_dps);
-// with a least health it keeps to it, for less damage
-const safe = Calc.optimizeAll(G, legend, {}, { counts, objective: 'dps', allowed: now, min_hp: 15000 });
-const worn2 = Object.assign({}, legend);
-for (const s in safe.ores) worn2[s] = Object.assign({}, legend[s], { ores: safe.ores[s] });
-const S = Calc.evaluate(G, worn2, {});
-console.log('at least 15,000 health', Math.round(S.total_dps), Math.round(S.hp), JSON.stringify(safe.ores));
-assert(S.hp >= 14900 && S.total_dps > Calc.evaluate(G, legend, {}).total_dps && S.total_dps < all.value);
-const stock = { Kitsunite: 40, Galaxite: 30, 'Fierce Jade': 60, Vanegos: 60, Marblite: 100 };
-const some = Calc.optimizeAll(G, legend, {}, { counts, objective: 'dps', allowed: now, have: stock });
-const used = {};
-Object.values(some.ores).flat().forEach(([n, a]) => { used[n] = (used[n] || 0) + a; });
-for (const n in used) assert(used[n] <= stock[n], `${used[n]} ${n} of ${stock[n]}`);
 
 assert.deepStrictEqual([["Dreadhorn's Helmet", "Juggernaut's Chestplate", "Juggernaut's Leggings"], ['Shogun Helmet', 'Shogun Chestplate', 'Wolf Leggings'],
   ['Shogun Helmet', 'Shogun Chestplate', 'Shogun Leggings']].map(Calc.fullSet), ['Juggernaut', '', 'Shogun']);
-
-// with accessories: three different sub-stats each, none that can't be there, and better than the same build without
-const acc = Calc.optimizeAll(G, legend, {}, { counts: { weapon: 40 }, objective: 'dps', allowed: now, accessories: true });
-console.log('accessories', JSON.stringify(acc.accessories));
-assert(acc.value > Calc.optimizeAll(G, legend, {}, { counts: { weapon: 40 }, objective: 'dps', allowed: now }).value);
-for (const s in acc.accessories) assert.strictEqual(new Set(acc.accessories[s].rows.map(r => r[0])).size, 3);
-assert(!acc.accessories.ring.rows.some(r => r[0] === 'lethality') && !acc.accessories.necklace.rows.some(r => r[0] === 'vitality'));
 
 // mastery gives its bonuses at their levels, and a skill's activation time is taken off the swings
 const m60 = Calc.evaluate(G, legend, { mastery: 60 }), m0 = Calc.evaluate(G, legend, {});
@@ -175,24 +150,50 @@ assert.deepStrictEqual(Calc.newOres(G, [runs, []], '2026-01-01 10:00:00').ores, 
 // more attack speed never means less damage
 let before = 0;
 for (let v = 0; v <= 100; v += 5) {
-  const r = Calc.evaluate(G, Object.assign({}, legend, { weapon: { name: "Executioner's Greataxe", ores: acc.ores.weapon }, ring: { rows: [['atk_speed', v]] } }), {});
+  const r = Calc.evaluate(G, Object.assign({}, legend, { weapon: { name: "Executioner's Greataxe", ores: legend.weapon.ores }, ring: { rows: [['atk_speed', v]] } }), {});
   assert(r.total_dps >= before - 1e-6, `attack speed ${v}`); before = r.total_dps;
 }
 
-// from nothing worn: what to build with the ores there are. It never uses more than there is, and forges what the ores allow
-const bag = { Fireatacckite: 14, Kitsunite: 14, Invertite: 60, 'Fierce Jade': 45, Aidaite: 45, Bismuth: 20, Galaxite: 9 }, few = { Aidaite: 9 };
+// a belt has one main stat; a Kitsune's bonuses are not in the gear score, another race's are
+const belt = stat => Calc.evaluate(G, Object.assign({}, legend, { belt: { main: 20, stat } }), {});
+near(belt().lethality, m0.lethality + 0.2); near(belt().crit_dmg, m0.crit_dmg); near(belt('crit_dmg').crit_dmg, m0.crit_dmg + 0.2); near(belt('crit_dmg').lethality, m0.lethality);
+near(Calc.evaluate(G, legend, { race: 'Kitsune' }).gear_score, m0.gear_score); assert(Calc.evaluate(G, legend, { race: 'Frost Wyrm' }).gear_score > m0.gear_score * 1.02);
+// Bismuth in armor: its regeneration and Vital Power are whole from 10% on, its damage stats a tenth
+const bis = n => Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Aidaite', 50]], rows: [['fire_dmg', 30], ['fire_chance', 50], ['fire_time', 3]] }, chestplate: { name: "Juggernaut's Chestplate", ores: [['Aidaite', 60 - n], ['Bismuth', n]], enhance: 9 } }, {});
+near(bis(6).defence.regen, 6); near(bis(18).defence.regen, 6); near(bis(6).lethality - bis(0).lethality, 0.015);
+const vital = Math.floor(bis(6).hp / 500) / 100; assert(vital > 0.05 && bis(6).fire_dps > 0); near(bis(6).fire_dps / bis(0).fire_dps, 1 + vital);
+// full Shogun: three blocks make the next attack deal 150% more; nothing without blocks or with a piece missing
+const shogun = Calc.evaluate(G, post, { blocks: 0.3 }), still = Calc.evaluate(G, post, {}); near(shogun.total_dps - still.total_dps, 0.1 * 1.5 * still.weapon_dps / still.attack_rate); near(Calc.evaluate(G, legend, { blocks: 0.3 }).total_dps, m0.total_dps);
+// ores that lock the type, in tens; straight swords are gambled on with 1/1/1/1
+assert.deepStrictEqual(["Devil's Deed", 'Falchion', 'Dagger', "Juggernaut's Chestplate", 'Shogun Helmet', 'Shogun Leggings', 'Grave Maker'].map(n => Calc.lockCount(G, n)), [50, 4, 3, 60, 40, 50, 20]);
+
+// the best build: the right amounts, every rune and accessory filled, no stat far over its cap, and better than the builds in the Discord
+const you = { mastery: 100, night: true }, count = i => i.ores.reduce((t, x) => t + x[1], 0);
 t = Date.now();
-const usual = { weapon: 40, helmet: 40, chestplate: 60, leggings: 50 };
-const made = Calc.bestBuild(G, {}, {}, { usual, objective: 'balance', allowed: now, have: bag });
-console.log('best build', Date.now() - t, 'ms', Math.round(made.value), JSON.stringify(made.pieces));
-const spent = {};
-Object.values(made.pieces).forEach(p => p.ores.forEach(([n, a]) => { spent[n] = (spent[n] || 0) + a; }));
+const made = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now }), M = Calc.evaluate(G, made.items, made.o);
+console.log('best build', Date.now() - t, 'ms', Math.round(M.total_dps), 'dps', Math.round(M.hp), 'hp', made.items.weapon.name, made.o.race);
+for (const s of ['weapon', ...Calc.ARMOR]) { const i = made.items[s]; assert.strictEqual(count(i), Calc.lockCount(G, i.name)); assert(i.ores.length <= 4 && i.enhance === 9); assert.strictEqual(new Set(i.ores.map(x => x[0])).size, i.ores.length); }
+assert.deepStrictEqual(Calc.ARMOR.map(s => made.items[s].rows), Calc.ARMOR.map(() => [['vitality', 30]]));
+assert(made.runes.length === 3 && made.runes.every(l => new Set(l.map(x => x[0])).size === 3));
+for (const s in Calc.ACCESSORIES) { const i = made.items[s]; assert.strictEqual(new Set(i.rows.map(r => r[0])).size, 3); assert(!i.rows.some(r => r[0] === (s === 'belt' ? i.stat : Calc.ACCESSORIES[s]))); }
+for (const [k, s] of Object.entries(Calc.breakdown(G, made.items, made.o))) assert(!s.cap || s.total < s.cap * 1.15, `${k} ${s.total} of ${s.cap}`);
+const mult = s => Calc.multiplier(G, made.items[s].ores); console.log('multipliers', ['weapon', ...Calc.ARMOR].map(s => mult(s).toFixed(1)).join(' / ')); assert(mult('chestplate') > 24 && mult('chestplate') > mult('helmet'));
+assert(M.balance > 1.3 * 104367);   // (the best of the Discord's Eclipse builds in this calculator, 2026-12-22)
+// the biggest hit wants full Shogun; a least health is kept to; a weapon type and lower enhancing are kept to
+const nuke = Calc.bestBuild(G, {}, you, { objective: 'nuke', min_hp: 20000, allowed: now }); assert.strictEqual(Calc.fullSet(Calc.ARMOR.map(s => nuke.items[s].name)), 'Shogun'); assert(nuke.hp > 19900);
+const dag = Calc.bestBuild(G, {}, you, { objective: 'dps', allowed: now, weapon: 'Dagger', enhance: 4 }); assert(count(dag.items.weapon) === 3 && dag.runes.length === 1 && dag.items.helmet.enhance === 4 && !dag.others.length);
+const keep = Calc.bestBuild(G, { ring: { id: 'x', name: 'Eclipse Ring', main: 5, rows: [] } }, Object.assign({ race: 'Orc' }, you), { objective: 'dps', allowed: now, weapon: "Devil's Deed", keep: true });
+assert(keep.items.ring.id === 'x' && !keep.items.belt && keep.o.race === 'Orc' && keep.items.weapon.name === "Devil's Deed" && keep.items.golem1);
+// only the ores there are: never more than there is; with few of them only what they can lock, and nothing from almost none
+const bag = { Fireatacckite: 14, Kitsunite: 14, Invertite: 60, 'Fierce Jade': 45, Aidaite: 45, Bismuth: 20, Galaxite: 9 };
+const spend = r => { const m = {}; Object.values(r.items).forEach(p => (p.ores || []).forEach(([n, a]) => { m[n] = (m[n] || 0) + a; })); return m; };
+const mineB = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, have: bag }), spent = spend(mineB);
 for (const n in spent) assert(spent[n] <= bag[n], `${spent[n]} ${n} of ${bag[n]}`);
-assert.strictEqual(Object.keys(made.pieces).length, 4);
-const small = Calc.bestBuild(G, {}, {}, { usual, objective: 'balance', allowed: now, have: few });
-console.log('few ores', JSON.stringify(small && small.pieces));
-assert(small.pieces.weapon && Object.values(small.pieces).reduce((s, p) => s + p.ores.reduce((q, x) => q + x[1], 0), 0) <= 9);
-assert.strictEqual(Calc.bestBuild(G, {}, {}, { usual, objective: 'balance', allowed: now, have: { Aidaite: 1 } }), null);
+assert(!mineB.left.length); console.log('from my ores', JSON.stringify(spent));
+const small = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, have: { Aidaite: 20 } }); assert(small.items.weapon && spend(small).Aidaite <= 20); console.log('few ores', JSON.stringify(spend(small)), 'left', small.left.join());
+assert.strictEqual(Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, have: { Aidaite: 1 } }), null);
+// several searches together: the best of each type
+const two = Calc.mergeBuilds([made, nuke, null]); assert(two.value >= made.value && new Set([two, ...two.others].map(x => x.type)).size === two.others.length + 1); assert.strictEqual(Calc.mergeBuilds([null]), null);
 
 // comparing armor: every combination, best first; the winner is what the calculator says it is, and its set bonus counts
 const worn = { weapon: { name: "Devil's Deed", ores: [['Galaxite', 22]] }, helmet: { name: 'Light Helmet', ores: [['Aidaite', 10]] } };
