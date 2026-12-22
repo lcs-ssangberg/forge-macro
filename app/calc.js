@@ -395,7 +395,8 @@ var Calc = (function (E) {
     var golems = ['golem1', 'golem2'].filter(function (s) { return !(want.keep && slots(items[s]).length); });
     var wears = !(want.keep && KEYS.some(function (s) { return items[s]; })), kept = {};
     KEYS.concat(['golem1', 'golem2']).forEach(function (s) { if (want.keep && items[s]) { kept[s] = items[s]; } });
-    var sets = sub.sets.filter(function (s) { return s.tier > 1; }), lines = {}, mains = {}, artifact = {};
+    // (only Eclipse: Dusk rolls lower, and nobody grinds two sets: the user, 2026-12-22)
+    var sets = sub.sets.filter(function (s) { return s.set === 'Eclipse'; }), lines = {}, mains = {}, artifact = {};
     sets.forEach(function (set) {
       lines[set.set] = {};
       sub.pool.forEach(function (p) {

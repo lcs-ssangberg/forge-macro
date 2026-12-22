@@ -175,12 +175,13 @@ console.log('best build', Date.now() - t, 'ms', Math.round(M.total_dps), 'dps', 
 for (const s of ['weapon', ...Calc.ARMOR]) { const i = made.items[s]; assert.strictEqual(count(i), Calc.lockCount(G, i.name)); assert(i.ores.length <= 4 && i.enhance === 9); assert.strictEqual(new Set(i.ores.map(x => x[0])).size, i.ores.length); }
 assert.deepStrictEqual(Calc.ARMOR.map(s => made.items[s].rows), Calc.ARMOR.map(() => [['vitality', 30]]));
 assert(made.runes.length === 3 && made.runes.every(l => new Set(l.map(x => x[0])).size === 3));
-for (const s in Calc.ACCESSORIES) { const i = made.items[s]; assert.strictEqual(new Set(i.rows.map(r => r[0])).size, 3); assert(!i.rows.some(r => r[0] === (s === 'belt' ? i.stat : Calc.ACCESSORIES[s]))); }
+const nuke = Calc.bestBuild(G, {}, you, { objective: 'nuke', min_hp: 20000, allowed: now });
+for (const s in Calc.ACCESSORIES) { const i = made.items[s]; assert(i.name.startsWith('Eclipse') && nuke.items[s].name.startsWith('Eclipse')); assert.strictEqual(new Set(i.rows.map(r => r[0])).size, 3); assert(!i.rows.some(r => r[0] === (s === 'belt' ? i.stat : Calc.ACCESSORIES[s]))); }
 for (const [k, s] of Object.entries(Calc.breakdown(G, made.items, made.o))) assert(!s.cap || s.total < s.cap * 1.15, `${k} ${s.total} of ${s.cap}`);
 const mult = s => Calc.multiplier(G, made.items[s].ores); console.log('multipliers', ['weapon', ...Calc.ARMOR].map(s => mult(s).toFixed(1)).join(' / ')); assert(mult('chestplate') > 24 && mult('chestplate') > mult('helmet'));
 assert(M.balance > 1.3 * 104367);   // (the best of the Discord's Eclipse builds in this calculator, 2026-12-22)
 // the biggest hit wants full Shogun; a least health is kept to; a weapon type and lower enhancing are kept to
-const nuke = Calc.bestBuild(G, {}, you, { objective: 'nuke', min_hp: 20000, allowed: now }); assert.strictEqual(Calc.fullSet(Calc.ARMOR.map(s => nuke.items[s].name)), 'Shogun'); assert(nuke.hp > 19900);
+assert.strictEqual(Calc.fullSet(Calc.ARMOR.map(s => nuke.items[s].name)), 'Shogun'); assert(nuke.hp > 19900);
 const dag = Calc.bestBuild(G, {}, you, { objective: 'dps', allowed: now, weapon: 'Dagger', enhance: 4 }); assert(count(dag.items.weapon) === 3 && dag.runes.length === 1 && dag.items.helmet.enhance === 4 && !dag.others.length);
 const keep = Calc.bestBuild(G, { ring: { id: 'x', name: 'Eclipse Ring', main: 5, rows: [] } }, Object.assign({ race: 'Orc' }, you), { objective: 'dps', allowed: now, weapon: "Devil's Deed", keep: true });
 assert(keep.items.ring.id === 'x' && !keep.items.belt && keep.o.race === 'Orc' && keep.items.weapon.name === "Devil's Deed" && keep.items.golem1);
