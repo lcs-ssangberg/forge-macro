@@ -390,18 +390,8 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
                     Log("rejoin: back in the game after " Round((A_TickCount - t0) / 1000) " s")
                     return true
                 }
-                if closed < 3 && HitAnyMenu(s := Scan.Screen()) {   ; an unclaimed daily reward opens the Events window by itself on joining and hides the HUD: the macro waited for the HUD for 3 x 150 s (2026-12-21, 3 hangs)
+                if closed < 3 && CloseEvents(RejoinNap)   ; (it hides the HUD: the macro waited 3 x 150 s for it, 2026-12-21)
                     closed += 1
-                    if claim := s.Find("CLAIM", [0.25, 0.50, 0.55, 0.75]) {   ; (the user's call: claim it, then it does not come back today)
-                        p := s.Pt(claim)
-                        Log("rejoin: the Events window shows the daily reward: claiming it at " p.x "," p.y)
-                        RealClick(p.x, p.y)
-                        RejoinNap(2000)
-                    }
-                    Log("rejoin: the Events window is open: closing it (F3)")
-                    TapKey("F3")
-                    RejoinNap(1500)
-                }
             }
         }
         try Log("rejoin: try " A_Index " timed out. Window: " (WinExist(ROBLOX) ? "yes" : "no") ". On screen: " SubStr(StrReplace(Scan.Screen().text, "`n", " | "), 1, 200))   ; (a tester's log must show what the game was doing)
@@ -482,19 +472,25 @@ StartFromMenu() {   ; a full stash (the game says so when FIND MATCH is clicked)
             return
         if A_Index = 3
             throw Error("the stash is still full after selling twice")
-        CloseEvents()
         SellStash()
     }
 }
 
-CloseEvents() {   ; the F3 window is in the way of the inventory: F3 again closes it
+CloseEvents(wait := Nap) {   ; true if the Events (F3) window was open. The game opens it by itself on EVERY new server (joining, entering a raid, back on the island) while the daily reward is unclaimed: claim it, then close the window
     s := Scan.Screen()
-    if HitAnyMenu(s) {
-        Act("key", "F3", "close the menu (to sell)")
-        Nap(600)
-        if HitAnyMenu(Scan.Screen())
-            throw Error("couldn't close the events menu")
+    if !HitAnyMenu(s)
+        return false
+    ReleaseAll()
+    if claim := HitDailyClaim(s) {
+        p := s.Pt(claim)
+        Log("the Events window shows the daily reward: claiming it at " p.x "," p.y)
+        RealClick(p.x, p.y)
+        wait(2000)
     }
+    Log("the Events window is open: closing it (F3)")
+    TapKey("F3")
+    wait(1500)
+    return true
 }
 
 TryStartRaid() {   ; "started", or "full" when the stash is full
@@ -880,6 +876,7 @@ SellStash() {   ; sell everything through the inventory (sell-anywhere gamepass)
     cmd := Format('"{1}" /c ""{2}" -u forge_topdown.py --test-sell --stash-only > "{3}" 2>&1"', A_ComSpec, PYTHON, out)
     Loop 3 {                                         ; Roblox moved out of the front aborts the sale (no result line): wait for it (Gate), then sell again
         Gate()
+        CloseEvents()                                ; (it covers the inventory)
         try FileDelete(out)
         Run(cmd, ROOT, "Hide", &pid)
         end := A_TickCount + 150000
@@ -920,7 +917,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
         TopDownCamera()
     start := A_TickCount
     result := ""
-    nextScan := start + SCAN_EVERY_MS
+    nextScan := start + SCAN_EVERY_MS, nextEvents := start
     nextSkill := start + SKILL_EVERY_MS
     castWave := 0                                       ; the wave of the last skill cast (waves 8 and 9 get one cast each)
     keys := ["w", "a", "s", "d"]
@@ -1077,6 +1074,11 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             nextSkill := castAt + (fired ? SKILL_PRE_MS + SKILL_EVERY_MS : SKILL_RETRY_MS)   ; (the press came SKILL_PRE_MS after castAt, not after the animation: the old count ran ~1.7 s late)
             if fired
                 castWave := wave
+        }
+        if now >= nextEvents {                       ; the Events window hides RAID VICTORY: the fight never ended and the watchdog restarted it (2026-12-21, 12:07-19:27, every raid)
+            if HitEventsMenu(Scan.Screen([0.18, 0.33, 0.32, 0.52]))
+                CloseEvents()
+            nextEvents := A_TickCount + 5000
         }
         if now >= nextScan {
             s := Scan.Screen([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar

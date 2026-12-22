@@ -38,6 +38,7 @@ EXPECT := Map(
     "28_raid_failed.png", ["Failed", "Retry", "GoToIsland"],
     "31_disconnected_synth.png", ["Disconnected"],   ; (templates/disconnected.png pasted into the spawn shot)
     "30_no_ticket_panel.png", ["Victory", "NoTicket", "GoToIsland"],   ; (a live frame: the last raid with no ticket left for a Retry)
+    "32_daily_reward_over_raid.png", ["EventsMenu", "DailyClaim"],   ; (a live frame, 2026-12-21: the window that hid RAID VICTORY)
     ; the stash-full message (templates/stash_full.png) pasted into a menu shot and a wave shot at its own size:
     "29_stash_full_synth_center.png", ["EventsMenu", "FindMatch", "SquadLabel", "SoloRun", "StashFull"],   ; (built on shot 18)
     "29_stash_full_synth_upper.png", ["EnemiesLeft", "StashFull"],   ; (built on shot 20)

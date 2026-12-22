@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-22 - Raids: the daily reward window no longer freezes a raid
+- While the daily reward is unclaimed, the game opens the Events window on every new server, so also when a raid starts. It stayed open over the whole fight and hid "RAID VICTORY": the macro never saw the win, and the watchdog restarted it after 5 minutes, again and again (about 7 hours on the maker's PC on 2026-12-21). The macro now looks for that window every 5 s during a raid and before each sale, clicks CLAIM and closes it.
+
 ## 2026-12-21 - Raids: click the rewards list before scrolling it
 - On a win with more reward cards than the panel shows, the macro moves the mouse over the cards and now clicks once before it scrolls the list. Not seen working live yet (needs a win with more than 18 rewards).
 
