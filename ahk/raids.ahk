@@ -390,8 +390,14 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
                     Log("rejoin: back in the game after " Round((A_TickCount - t0) / 1000) " s")
                     return true
                 }
-                if closed < 3 && HitAnyMenu(Scan.Screen()) {   ; an unclaimed daily reward opens the Events window by itself on joining and hides the HUD: the macro waited for the HUD for 3 x 150 s (2026-12-21, 3 hangs)
+                if closed < 3 && HitAnyMenu(s := Scan.Screen()) {   ; an unclaimed daily reward opens the Events window by itself on joining and hides the HUD: the macro waited for the HUD for 3 x 150 s (2026-12-21, 3 hangs)
                     closed += 1
+                    if claim := s.Find("CLAIM", [0.25, 0.50, 0.55, 0.75]) {   ; (the user's call: claim it, then it does not come back today)
+                        p := s.Pt(claim)
+                        Log("rejoin: the Events window shows the daily reward: claiming it at " p.x "," p.y)
+                        RealClick(p.x, p.y)
+                        RejoinNap(2000)
+                    }
                     Log("rejoin: the Events window is open: closing it (F3)")
                     TapKey("F3")
                     RejoinNap(1500)

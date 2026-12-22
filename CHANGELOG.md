@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-21 - Raids: claim the daily reward when the Events window opens on joining
+- The Events window that opens by itself when you join (daily reward not claimed) is now used: the macro clicks CLAIM first, then closes the window with F3. Claiming makes the window stop coming back for the day. Not seen working live yet (the macro has not rejoined since).
+
 ## 2026-12-21 - Raids: the macro closes the Events window that opens by itself when you join
 - If you have not claimed the daily reward, the game opens the Events window (the Daily Rewards page) on its own right after you join. It hides the part of the screen the macro reads to know the game has loaded, so a rejoin waited 150 s three times and then the run was restarted as hung (3 times in 40 minutes on the maker's PC). The macro now presses F3 to close that window while it waits for the game. Tested live: "the Events window is open: closing it", back in the game after 25 s. Claiming the daily reward also stops the window from opening.
 
