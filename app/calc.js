@@ -14,6 +14,7 @@ var Calc = (function (E) {
     ['lightning_dmg', 'Lightning damage'], ['lightning_chance', 'Lightning chance', 'max'], ['lightning_cooldown', 'Lightning cooldown (s)', 'min', 1],
     ['blast_dmg', 'Explosion damage'], ['blast_chance', 'Explosion chance', 'max'],
     ['skill_dmg', 'Skill Damage'], ['skill_cdr', 'Skill cooldown reduction']];
+  var ARMOR_SMITH = [5, 10, 15, 20, 25].map(function (n) { return 'Vitality +' + n + '%'; });   // (an achievement the wiki's calculator leaves out)
   var ABILITIES = ['blast_dmg', 'blast_chance', 'fire_dmg', 'fire_chance', 'fire_time', 'poison_dmg', 'poison_chance', 'poison_time',
     'lightning_dmg', 'lightning_chance', 'lightning_cooldown'];
   // damage reduction of armor pieces themselves (from the community's armour calculator: the wiki doesn't list it)
@@ -23,7 +24,7 @@ var Calc = (function (E) {
     'Dragon': { fire_dmg: 45, fire_chance: 75, fire_time: 5 } };
   // effects a hit sets off (not what comes by itself or when you are hit)
   var ON_HIT = ['explosion', 'fire', 'poison', 'smite', 'blackhole', 'lightning', 'smash', 'fox_claws', 'foxfire', 'archangel_smite', 'dark_smite', 'trident_toss', 'frost_slash',
-    'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn'].map(function (k) { return k + '_dps'; });
+    'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn', 'reverberation'].map(function (k) { return k + '_dps'; });
   var MASTERY = { 'Attack Speed': 'atk_speed', 'Critical Chance': 'crit_chance', 'Critical Damage': 'crit_dmg', 'Vitality': 'vitality', 'Life Steal': 'life_steal' };
   // each skill: [mastery level it opens at, damage in normal hits, seconds it takes, hits] (damage and hits: a "Skills" sheet by build makers in the game's Discord, 2026-12-22;
   // the rest: theforge.gg)
@@ -44,7 +45,7 @@ var Calc = (function (E) {
     var game = E.buildGameData(data.calc);
     var pieces = {};
     data.armor.forEach(function (a) { pieces[a.name] = a; });
-    return { data: data, game: game, pieces: pieces, golems: {} };
+    return { data: data, game: game, pieces: pieces, golems: {}, achievements: data.calc.achievements.achievements.map(function (a) { return a.name; }).concat(ARMOR_SMITH) };
   }
   function slots(item) {
     return ((item && item.ores) || []).filter(function (o) { return o[0] && o[1] > 0; })
@@ -80,6 +81,7 @@ var Calc = (function (E) {
       var main = +(items[s] || {}).main || 0;
       put(s === 'belt' ? (items[s] || {}).stat || 'lethality' : ACCESSORIES[s], main);   // (a belt has one of BELT)
     });
+    if (ARMOR_SMITH.indexOf(o.achievement) >= 0) { put('vitality', parseFloat(o.achievement.slice(10))); }
     var extra = RACE_EXTRA[o.race] || {};
     Object.keys(extra).forEach(function (k) { put(k, extra[k]); });
     var set = accessorySet(items);
@@ -108,7 +110,7 @@ var Calc = (function (E) {
     var known = G.data.calc.races.races.filter(function (r) { return r.name.toLowerCase() === raceName.toLowerCase(); })[0];
     var build = {
       slots: wslots, weapon_name: weapon.name || '', quality: weapon.quality == null ? 100 : +weapon.quality, forge_level: +weapon.enhance || 0,
-      race: known ? known.name : '', bonus_weapon_type: w ? w.type : '', achievement: o.achievement || '',
+      race: known ? known.name : '', bonus_weapon_type: w ? w.type : '', achievement: ARMOR_SMITH.indexOf(o.achievement) < 0 && o.achievement || '',
       night: night, armor_lethality: (add.lethality || 0) / 100, armor_crit_chance: (add.crit_chance || 0) / 100, armor_crit_dmg: (add.crit_dmg || 0) / 100,
       armor_atk_speed: (add.atk_speed || 0) / 100, weapon_damage: (add.weapon_damage || 0) / 100, abilities: ab, golemites: golems,
       armor_helmet: setName((items.helmet || {}).name || ''), armor_chestplate: setName((items.chestplate || {}).name || ''),
@@ -119,7 +121,7 @@ var Calc = (function (E) {
     // off effects as a swing does, and those then take that hit's damage: chance x effect x weapon x skill (build makers in the game's Discord, 2026-12-22)
     // shortcut: a skill's damage is split evenly over its hits; no skill upgrades or boosts (War Cry, Giant Slayer, Batter, Armorbreaker), add those when someone needs them
     var plain = b, hit = b.attack_rate ? b.weapon_dps / b.attack_rate : 0, interval = w && w.interval, effects = ON_HIT.reduce(function (t, k) { return t + (b[k] || 0); }, 0);
-    var faster = 1 - Math.min(90, Math.max(0, add.skill_cdr || 0)) / 100, sets = [];
+    var faster = (1 - Math.min(90, Math.max(0, add.skill_cdr || 0)) / 100) / (o.race === 'Krampus' ? 1 + 0.3 * (+o.hits_taken || 0) : 1), sets = [];
     b.skills_used = []; b.skills_dps = b.skills_busy = 0; b.skill_dmg = hp.skill_dmg;
     var usable = mastery.skills.map(function (m, i) {
       var typed = ((o.skills || {})[type] || [])[i], known = SKILLS[m[0]];
@@ -167,11 +169,13 @@ var Calc = (function (E) {
     }
     b.life_steal = hp.life_steal;
     b.heal_per_hit = Math.min(b.forged_damage * hp.life_steal / 100, hp.hp * 0.08);
-    // as players worked it out in the Discord (questions-n-discussion 2026-12-14, bug-reports 2026-12-09): √(EHP × DPS), without effects that trigger on hit
-    // Kitsune's bonuses come after it, those of the other races are in it (the user, 2026-12-22)
+    // √(DPS × effective health): the weapon's own hits, and health with only damage reduction. No shields, dodges, parries, effects that trigger on hit
+    // or timed ones (theforge.gg/gear-score; players in the Discord 2026-12-14). Kitsune's bonuses come after it, those of the other races are in it (the user,
+    // 2026-12-22). It is the same by day and at night (the user, in the game)
     Object.defineProperty(b, 'gear_score', { enumerable: true, get: function () {
-      var dps = build.race === 'Kitsune' ? E.calculate(Object.assign({}, build, { race: '' }), G.game).weapon_dps : plain.weapon_dps;
-      return Math.sqrt(Math.max(0, dps) * Math.max(0, hp.ehp));
+      var dps = build.race === 'Kitsune' || night ? E.calculate(Object.assign({}, build, { race: build.race === 'Kitsune' ? '' : build.race, night: false,
+        weapon_damage: build.weapon_damage - (set === 'Dusk' && night ? 0.2 : 0) }), G.game).weapon_dps : plain.weapon_dps;
+      return Math.sqrt(Math.max(0, dps) * Math.max(0, hp.hp / (1 - hp.lasting / 100)));
     } });
     b.balance = Math.sqrt(Math.max(0, b.total_dps) * Math.max(0, hp.ehp));
     return b;
@@ -215,13 +219,14 @@ var Calc = (function (E) {
       flat += pieces[s];
       red += SET_REDUCTION[it.name] || 0;
     });
+    var lasting = Math.min(CAP.reduction, red + best.sacred);   // (Ewalkerite's stacks are gone after a fight)
     red = Math.min(CAP.reduction, red + best.kindness + best.sacred);
     shield = Math.min(CAP.shield, shield);
     neg = Math.min(CAP.neg_vitality, neg);
     ['shield_chance', 'phantom', 'void_phase', 'parry'].forEach(function (k) { best[k] = Math.min(CAP[k], best[k]); });
     var hp = flat * (1 + vit / 100) * (1 - neg / 100);
     var through = (1 - red / 100) * (1 - best.shield_chance * shield / 1e4) * (1 - best.phantom / 100) * (1 - best.void_phase / 100) * (1 - best.parry / 100);
-    return { hp: hp, ehp: hp / through, flat: flat, pieces: pieces, vitality: vit, neg_vitality: neg, reduction: red, regen: regen,
+    return { hp: hp, ehp: hp / through, flat: flat, pieces: pieces, vitality: vit, neg_vitality: neg, reduction: red, lasting: lasting, regen: regen,
       life_steal: Math.min(CAP.life_steal, steal), shield_chance: best.shield_chance, shield: shield, phantom: best.phantom,
       void_phase: best.void_phase, parry: best.parry, skill_dmg: skill, patience: best.patience, vital: vital };
   }
@@ -268,10 +273,10 @@ var Calc = (function (E) {
 
   var OBJECTIVES = { dps: 'total_dps', nuke: 'nuke', hp: 'hp', ehp: 'ehp', balance: 'balance', gs: 'gear_score' };
 
-  /* What the optimizer goes by: the objective, much less when health falls under the least wanted (a slope, so the search finds its way back up). */
+  /* What the optimizer goes by: the objective, much less when effective health falls under the least wanted (a slope, so the search finds its way back up). */
   function worth(r, want) {
     var v = r[OBJECTIVES[want.objective]] || 0;
-    return want.min_hp > r.hp ? v * Math.pow(r.hp / want.min_hp, 6) : v;
+    return want.min_ehp > r.ehp ? v * Math.pow(r.ehp / want.min_ehp, 6) : v;
   }
 
   var NEUTRAL = ['Bismuth', 'Ewalkerite', 'Fichilliumorite'];   // (as in engine.js: AVG_POWER_EXCLUDED)
@@ -373,7 +378,8 @@ var Calc = (function (E) {
   var SUBS = { DamageBoost: 'lethality', AttackSpeedBoost: 'atk_speed', CriticalChance: 'crit_chance', CriticalDamage: 'crit_dmg', LifeSteal: 'life_steal', HealthBoost: 'vitality' };
 
   /* What to build: weapon, armor, their ores and runes, accessories and Golemites, all at once, because the caps are shared by all of it.
-     want: {objective, min_hp, allowed: [ore names], have: {ore: n} or null, enhance: 0-9, weapon: '' for any, or a type, or a weapon's name,
+     want: {objective, min_ehp, allowed: [ore names], have: {ore: n} or null, enhance: 0-9, weapon: '' for any, or a type, or a weapon's name,
+     traits: how lucky the new accessories are: 'perfect' (three useful traits, best roll), 'good' (three, average roll) or 'achievable' (two, average roll; the default),
      keep: true to leave worn accessories and Golemites as they are}. o.race and o.achievement are picked too when they are empty.
      Gives {type, items, o, runes: [lines of each weapon rune], left: [armor there were too few ores for], value, dps, hp, ehp, nuke, others: the same for the
      best of each other weapon type}, or null when there are too few ores for any weapon. Simulated annealing (random changes, worse ones allowed less and less), then every single change until none
@@ -388,6 +394,7 @@ var Calc = (function (E) {
       if (!want.weapon || want.weapon === w.type || want.weapon === w.name) { (types[w.type] = types[w.type] || []).push(w.name); }
     });
     ARMOR.forEach(function (s) { pieces[s] = Object.keys(G.pieces).filter(function (n) { return pieceSlot(n) === s; }); });
+    var lucky = want.traits === 'perfect' || want.traits === 'good' ? 3 : 2;   // useful traits on each new accessory
     var suits = Object.keys(E.ARMOR_SETS).filter(function (k) { return E.ARMOR_SETS[k].pieces === 3; }).map(function (k) {
       return ARMOR.map(function (s) { return pieces[s].filter(function (n) { return setName(n) === k; })[0]; });
     }).filter(function (l) { return l.every(Boolean); }).concat([["Dreadhorn's Helmet", "Juggernaut's Chestplate", "Juggernaut's Leggings"]]);
@@ -400,8 +407,8 @@ var Calc = (function (E) {
     sets.forEach(function (set) {
       lines[set.set] = {};
       sub.pool.forEach(function (p) {
-        var r = p.ranges[set.tier - 1];   // an average roll at the highest upgrade
-        if (SUBS[p.key]) { lines[set.set][SUBS[p.key]] = Math.round((r[0] + r[1]) / 2 * set.scale * (1 + sub.upgradeStep * set.maxUpgrade) * 10) / 10; }
+        var r = p.ranges[set.tier - 1];   // at the highest upgrade
+        if (SUBS[p.key]) { lines[set.set][SUBS[p.key]] = Math.round((want.traits === 'perfect' ? r[1] : (r[0] + r[1]) / 2) * set.scale * (1 + sub.upgradeStep * set.maxUpgrade) * 10) / 10; }
       });
       KEYS.forEach(function (s) {
         artifact[set.set + s] = G.data.accessories.accessories.filter(function (x) { return x.set === set.set && x.slot.toLowerCase() === s; })[0].name;
@@ -409,7 +416,7 @@ var Calc = (function (E) {
       });
     });
     var races = o.race ? [o.race] : G.data.races.map(function (r) { return r.name; });
-    var achievements = o.achievement ? [o.achievement] : ['Damage Boost +20%', 'Attack Speed +20%', 'Crit Chance +35%'];
+    var achievements = o.achievement ? [o.achievement] : ['Damage Boost +20%', 'Attack Speed +20%', 'Crit Chance +35%', 'Vitality +25%'];   // (only one can be worn: the wiki)
 
     function copy(s) {
       var c = Object.assign({}, s, { mix: {}, names: Object.assign({}, s.names), runes: s.runes.slice(), subs: Object.assign({}, s.subs) });
@@ -431,8 +438,8 @@ var Calc = (function (E) {
       }
       return it;
     }
-    function score(s) {
-      var r = evaluate(G, gear(s), Object.assign({}, o, { race: s.race, achievement: s.achievement })), other = want.objective === 'hp' || want.objective === 'ehp' ? r.total_dps : r.ehp;
+    function score(s) {   // (gear score knows no night or skills: without them it is twice as fast)
+      var r = evaluate(G, gear(s), Object.assign({}, o, { race: s.race, achievement: s.achievement }, want.objective === 'gs' ? { night: false, with_skills: false } : {})), other = want.objective === 'hp' || want.objective === 'ehp' ? r.total_dps : r.ehp;
       return worth(r, want) * Math.pow(Math.max(1, other), 0.02);   // (between equals: the one that also does the rest better)
     }
     function enough(s) {
@@ -479,7 +486,7 @@ var Calc = (function (E) {
       [2, function (s) { s.race = any(races); }], [2, function (s) { s.achievement = any(achievements); }],
       [wears ? 9 : 0, function (s) {
         var k = any(KEYS), n = any(subsFor(k, s.belt)), l = s.subs[k].slice();
-        if (l.indexOf(n) < 0) { l[rnd(3)] = n; s.subs[k] = l; }
+        if (l.indexOf(n) < 0) { l[rnd(lucky)] = n; s.subs[k] = l; }
       }],
       [wears ? 2 : 0, function (s) { s.belt = any(BELT); }], [wears ? 1 : 0, function (s) { s.set = any(sets).set; }]];
     var weight = MOVES.reduce(function (t, m) { return t + m[0]; }, 0);
@@ -525,7 +532,7 @@ var Calc = (function (E) {
         achievements.forEach(function (n) { tryIt(function (c) { c.achievement = n; }); });
         if (wears) {
           BELT.forEach(function (n) { tryIt(function (c) { c.belt = n; }); });
-          KEYS.forEach(function (k) { [0, 1, 2].forEach(function (i) { subsFor(k, b.s.belt).forEach(function (n) { tryIt(function (c) { var l = c.subs[k].slice(); if (l.indexOf(n) < 0) { l[i] = n; c.subs[k] = l; } }); }); }); });
+          KEYS.forEach(function (k) { [0, 1, 2].slice(0, lucky).forEach(function (i) { subsFor(k, b.s.belt).forEach(function (n) { tryIt(function (c) { var l = c.subs[k].slice(); if (l.indexOf(n) < 0) { l[i] = n; c.subs[k] = l; } }); }); }); });
         }
       }
       return b;
@@ -546,7 +553,7 @@ var Calc = (function (E) {
       var bag = {}, s = { type: type, mix: {}, names: { weapon: types[type][0], helmet: "Dreadhorn's Helmet", chestplate: "Juggernaut's Chestplate", leggings: "Juggernaut's Leggings" },
         runes: [], set: 'Eclipse', belt: 'lethality', subs: {}, race: races[0], achievement: achievements[0] };
       for (var i = 0; i < runes; i++) { s.runes.push(3); }
-      KEYS.forEach(function (k) { s.subs[k] = subsFor(k, s.belt).slice(0, 3); });
+      KEYS.forEach(function (k) { s.subs[k] = subsFor(k, s.belt).slice(0, lucky); });
       ores.forEach(function (n) { bag[n] = want.have ? want.have[n] : 1e9; });
       ['weapon', 'chestplate', 'leggings', 'helmet'].concat(golems).forEach(function (k) {
         var n = k.indexOf('golem') === 0 ? 10 : lockCount(G, s.names[k], want.exact), left = n, mix = [], most = ores.filter(function (x) { return bag[x] > 0; });
@@ -632,7 +639,7 @@ var Calc = (function (E) {
 
   /* Every helmet + chestplate + leggings, mixed sets too, by what the whole setup then does. Each keeps the ores, quality and enhance of the
      piece you wear there (or of another piece you wear, when that slot is empty). */
-  function armors(G, items, o, objective, min_hp) {
+  function armors(G, items, o, objective, min_ehp) {
     var some = ARMOR.map(function (s) { return items[s]; }).filter(function (i) { return slots(i).length; })[0], out = [];
     if (!some) { return out; }
     var names = ARMOR.map(function (s) { return Object.keys(G.pieces).filter(function (n) { return pieceSlot(n) === s; }); });
@@ -641,7 +648,7 @@ var Calc = (function (E) {
     names[0].forEach(function (a) { names[1].forEach(function (b) { names[2].forEach(function (c) {
       [a, b, c].forEach(function (n, i) { set[ARMOR[i]] = Object.assign({}, wear[i], { name: n }); });
       var r = evaluate(G, set, o);
-      out.push({ names: [a, b, c], value: worth(r, { objective: objective, min_hp: min_hp }), dps: r.total_dps, hp: r.hp, ehp: r.ehp });
+      out.push({ names: [a, b, c], value: worth(r, { objective: objective, min_ehp: min_ehp }), dps: r.total_dps, hp: r.hp, ehp: r.ehp });
     }); }); });
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }

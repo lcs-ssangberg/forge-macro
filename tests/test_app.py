@@ -169,6 +169,13 @@ try:
     raise SystemExit("an update over a git folder must be refused")
 except ValueError as ex:
     assert "git" in str(ex)
+# --- another program's window called "Forge" (Alt+Tab keeps one after ours is closed) is not taken for the app
+import ctypes  # noqa: E402
+make = ctypes.windll.user32.CreateWindowExW
+make.restype = ctypes.c_void_p
+other = make(0, "Static", "Forge", 0, 0, 0, 1, 1, None, None, None, None)
+assert other and forge_app.own_window() != other
+ctypes.windll.user32.DestroyWindow(ctypes.c_void_p(other))
 srv.shutdown()
 shutil.rmtree(tmp, ignore_errors=True)
 print("all good")

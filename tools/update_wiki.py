@@ -62,6 +62,7 @@ PATCHES = [
     # every effect that deals damage takes the weapon's damage before enhancing, without Lethality, crit or weapon damage bonuses: a build maker in
     # the game's Discord (2026-12-22), and meteors in the game (Excalibur +8, 1,670 (2,338): about 8 thousand = 500% of 1,670)
     ("var explosion_dps = hit * ", "var explosion_dps = unforged * "),
+    ("var reverberation_dps = weapon_dps * gameChance(", "var reverberation_dps = unforged * atkRate * gameChance("),   # (Echotite's echo too: unconfirmed, the wiki only says "hits twice")
     ("? hit * procs.fire_dmg", "? unforged * procs.fire_dmg"),
     ("? hit * procs.poison_dmg", "? unforged * procs.poison_dmg"),
     ("? hit * procs.lightning_dmg", "? unforged * procs.lightning_dmg"),

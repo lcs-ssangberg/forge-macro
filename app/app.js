@@ -17,7 +17,7 @@ const ICONS = {   // drawn in a 24 x 24 box
 };
 let D, G, CAPS, store, setup, live = { job: null, state: 'stopped', label: '' }, log = [], since = 0, page = 'home', slot = 'weapon', lootData = null;
 const ui = { guide: 'Ores', loot: 'raids', session: 0, gear: 'items', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7,
-  one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false } };
+  one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false, traits: 'achievable' } };
 
 /* h('div', {class: 'x', onclick: f}, children...): text is always text, never HTML */
 function h(tag, attrs, ...kids) {
@@ -82,8 +82,8 @@ function thing(name) {   // picture and rarity of anything that can drop
 const kindOf = s => s.startsWith('golem') ? 'golem' : s;
 const itemIn = s => store.items.find(i => i.id === setup.slots[s]);
 const worn = () => Object.fromEntries(Calc.SLOTS.map(s => [s, itemIn(s)]).filter(x => x[1]));
-const minHp = () => ui.minhp ?? Math.floor(Calc.evaluate(G, worn(), setup.o).hp / 1000) * 1000;   // to start with: what the setup has now
-const GOALS = [['balance', 'Balanced', 'Damage and survival together'], ['dps', 'Most damage', 'Damage a second'], ['nuke', 'Biggest hit', 'One charged-up skill (nuke)'], ['gs', 'Gear score', 'The number on your profile'], ['ehp', 'Tank', 'Survives the most damage']];
+const minHp = () => ui.minhp ?? Math.floor(Calc.evaluate(G, worn(), setup.o).ehp / 1000) * 1000;   // to start with: what the setup has now
+const GOALS = [['balance', 'Balanced', 'Damage, with skills, and survival'], ['dps', 'Most damage', 'Normal attacks only'], ['skills', 'Skill spam', 'Your two best skills whenever they are ready'], ['nuke', 'Biggest hit', 'One charged-up skill (nuke)'], ['gs', 'Gear score', 'The number on your profile'], ['ehp', 'Tank', 'Survives the most damage']];
 const GEAR = ['weapon', ...Calc.ARMOR];
 const imageOf = i => i.kind === 'weapon' ? (D.weapons[i.name] || {}).image : (D.armor.find(a => a.name === i.name) || D.accessories.accessories.find(a => a.name === i.name) || {}).image;
 function namesFor(kind) {
@@ -140,7 +140,7 @@ const view = {
         Object.values(worn()).some(i => i.ores?.length) && h('div', { class: 'card' }, needed(worn())),
         h('div', { class: 'card' }, h('h3', {}, 'You'), h('div', { class: 'row' },
           h('label', {}, 'Race ', select(o.race, ['', ...D.races.map(r => r.name)], v => { o.race = v; save(); results(); })),
-          h('label', {}, 'Achievement ', select(o.achievement, D.calc.achievements.achievements.map(a => [a.name === 'None' ? '' : a.name, a.name]), v => { o.achievement = v; save(); results(); })),
+          h('label', {}, 'Achievement ', select(o.achievement, G.achievements.map(a => [a === 'None' ? '' : a, a]), v => { o.achievement = v; save(); results(); })),
           h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: o.night !== false, onchange: e => { o.night = e.target.checked; save(); results(); } }), 'At night'),
           h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!o.with_skills, onchange: e => { o.with_skills = e.target.checked; save(); results(); } }), 'Count skills'),
           h('label', {}, 'Weapon mastery ', number(o.mastery, v => { o.mastery = v; }, { min: 0, max: 100 }))),
@@ -161,16 +161,16 @@ const view = {
         h('div', { class: 'row', style: 'margin-top:14px;gap:9px 18px' }, seg([[false, 'Any ores'], [true, own ? `My ores (${fmt(own)})` : 'My ores: none filled in', !own]], b.mine && own > 0, v => { b.mine = v; }), !own && h('button', { class: 'flat', onclick: () => { ui.gear = 'ores'; go('gear'); } }, 'Fill in my ores'),
           h('label', {}, 'Weapon ', select(b.weapon, [['', 'Any'], ...(w ? [[w.name, `Mine (${w.name})`]] : []), ...Object.keys(D.mastery)], v => { b.weapon = v; })),
           h('label', {}, 'Enhanced ', select(b.enhance, Array.from({ length: 10 }, (_, n) => [n, '+' + n]), v => { b.enhance = +v; })),
-          h('label', { title: 'Without this, the most damage can mean almost no health' }, 'Health at least ', h('input', { type: 'number', min: 0, step: 1000, value: leastHp(), onchange: e => { b.hp = Math.max(0, +e.target.value || 0); } })),
-          (b.goal === 'balance' || b.goal === 'dps') && h('label', { title: 'With full Shogun armor, 3 of them make your next attack deal 150% more, a skill too. 0: Shogun\'s effect is not counted.' }, 'Blocks or parries a second ', number(o.blocks, v => { o.blocks = v; }, { min: 0, step: 0.1 })),
-          (o.race || o.achievement) && check('race', 'Keep my race and achievement'), extras && check('keep', 'Keep my accessories and Golemites'),
-          h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: !!o.with_skills, onchange: e => { o.with_skills = e.target.checked; save(); } }), 'Count skills')),
+          h('label', { title: 'Effective health: health with damage reduction, shields and dodging counted. Without this, the most damage can mean almost no health' }, 'Survives at least ', h('input', { type: 'number', min: 0, step: 1000, value: leastHp(), onchange: e => { b.hp = Math.max(0, +e.target.value || 0); } })),
+          ['balance', 'dps', 'skills'].includes(b.goal) && h('label', { title: 'With full Shogun armor, 3 of them make your next attack deal 150% more, a skill too. 0: Shogun\'s effect is not counted.' }, 'Blocks or parries a second ', number(o.blocks, v => { o.blocks = v; }, { min: 0, step: 0.1 })),
+          h('label', { title: 'Achievable: two useful traits on each piece, average rolls. Good: three, average rolls. Perfect: three, the best rolls. The main stat is not luck: it only depends on the upgrade.' }, 'Accessory traits ', select(b.traits, [['achievable', 'Achievable'], ['good', 'Good'], ['perfect', 'Perfect']], v => { b.traits = v; })),
+          (o.race || o.achievement) && check('race', 'Keep my race and achievement'), extras && check('keep', 'Keep my accessories and Golemites')),
         h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'go', id: 'buildgo', onclick: act(findBuild) }, 'Find the best build'), h('span', { class: 'dim small' }, `Weapon mastery ${fmt(+o.mastery || 0)}, ${o.night === false ? 'by day' : 'at night'} (from the calculator). Takes about 10 to 20 seconds.`))),
       h('div', { id: 'best' }, best()),
       h('details', { class: 'card', open: ui.one, ontoggle: e => { ui.one = e.target.open; } }, h('summary', {}, 'Only better ores, race or armor for the gear in this setup'),
         h('div', { class: 'row', style: 'margin-top:12px' }, can.map(s => h('button', { class: s === slot ? 'on' : '', onclick: () => { slot = s; ui.found = null; ui.count = 0; if (s !== 'weapon' && ui.objective === 'dps') ui.objective = 'ehp'; if (s === 'weapon') ui.objective = 'dps'; render(); } }, SLOT_NAMES[s]))),
         it ? h('div', { class: 'row', style: 'margin-top:12px' }, h('b', {}, it.name), h('label', {}, 'Ores to use ', h('input', { type: 'number', min: 3, max: 200, value: count, id: 'optcount', onchange: e => { ui.count = +e.target.value; } })), h('span', { class: 'dim' }, `${least} lock the type`),
-          h('label', {}, 'Best for ', select(ui.objective, GOALS.map(g => [g[0], g[1]]), v => { ui.objective = v; })), h('label', {}, 'Health at least ', h('input', { type: 'number', min: 0, step: 1000, id: 'minhp', value: minHp(), onchange: e => { ui.minhp = Math.max(0, +e.target.value || 0); } })), h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ui.owned, onchange: e => { ui.owned = e.target.checked; } }), 'Only ores I have'),
+          h('label', {}, 'Best for ', select(ui.objective, GOALS.filter(g => g[0] !== 'skills').map(g => [g[0], g[1]]), v => { ui.objective = v; })), h('label', {}, 'Survives at least ', h('input', { type: 'number', min: 0, step: 1000, id: 'minhp', value: minHp(), onchange: e => { ui.minhp = Math.max(0, +e.target.value || 0); } })), h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ui.owned, onchange: e => { ui.owned = e.target.checked; } }), 'Only ores I have'),
           h('button', { id: 'optgo', onclick: act(() => optimise(it)) }, 'Find the best mix'),
           h('button', { onclick: () => { ui.found = { slot, id: it.id, races: Calc.races(G, worn(), setup.o, ui.objective) }; render(); } }, 'Compare all races'),
           slot !== 'weapon' && h('button', { onclick: act(() => compareArmor()) }, 'Compare all armor'))
@@ -301,8 +301,9 @@ function openCode(text) {   // someone else's: only known names and plain number
     made.push(it); slots[s] = it.id;
   }
   if (!made.length) throw new Error('There is no gear in this code.');
-  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: D.calc.achievements.achievements.some(a => a.name === c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true };
+  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true };
   for (const k of ['mastery', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks']) o[k] = num(c.o?.[k]);
+  o.mastery = o.mastery || 100;
   store.items.push(...made);
   store.setups.push({ name: String(c.name || 'Shared').slice(0, 60), slots, o });
   store.current = store.setups.length - 1; setup = store.setups[store.current];
@@ -339,7 +340,7 @@ function results() {
     r.skill_dmg > 0 && line('Skill Damage' + (r.defence.patience && r.skills_dps > 0 ? ' (average)' : ''), '+' + fmt(r.skill_dmg) + '%'),
     r.life_steal > 0 && line('Healed by a hit', fmt(r.heal_per_hit)),
     parts.length > 1 && h('details', {}, h('summary', { class: 'dim' }, 'Where it comes from'), parts.map(([k, v]) => line(k.slice(0, -4).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()), `${fmt(v)} · ${fmt(100 * v / r.total_dps)}%`)))),
-  h('div', { class: 'card', title: 'Players worked this out: the square root of damage a second × damage survived, without effects that trigger on hit. The game may count a little differently.' }, h('h3', {}, 'Gear score (about)'), h('div', { class: 'big num' }, fmt(r.gear_score))),
+  h('div', { class: 'card', title: 'The square root of damage a second × health with damage reduction. Skills, shields, dodging, effects that trigger on hit and what only works at night don\'t count. The game may count a little differently.' }, h('h3', {}, 'Gear score (about)'), h('div', { class: 'big num' }, fmt(r.gear_score))),
   h('div', { class: 'card' }, h('h3', {}, 'Health'), h('div', { class: 'big good num' }, fmt(r.hp)), line('Damage it survives', fmt(r.ehp)), line('Formula', `${fmt(d.flat)} × ${fmt(1 + d.vitality / 100, 2)}` + (d.neg_vitality ? ` × ${fmt(1 - d.neg_vitality / 100, 2)}` : '')),
     d.reduction > 0 && line('Damage reduction', fmt(d.reduction, 1) + '%'), d.shield_chance > 0 && line('Shield', `${fmt(d.shield_chance)}% to take ${fmt(d.shield)}% less`), d.phantom + d.void_phase + d.parry > 0 && line('Dodge, phase, parry', [d.phantom, d.void_phase, d.parry].map(x => fmt(x) + '%').join(' · ')), d.regen > 0 && line('Regeneration a second', fmt(d.regen, 1))),
   h('div', { class: 'card' }, sources(worn(), setup.o)));
@@ -369,16 +370,16 @@ async function optimise(it) {
     ui.found = { slot: where, objective, list: e.data.done || [], id: it.id };
     if (page === 'opt') render();
   };
-  worker.postMessage({ data: D, items: worn(), o: setup.o, want: { slot: where, count, objective, min_hp: +$('#minhp').value || 0, allowed: oreOptions('').map(o => o.name), have: ui.owned ? store.ores : null } });
+  worker.postMessage({ data: D, items: worn(), o: setup.o, want: { slot: where, count, objective, min_ehp: +$('#minhp').value || 0, allowed: oreOptions('').map(o => o.name), have: ui.owned ? store.ores : null } });
 }
-const leastHp = () => ui.build.hp ?? (ui.build.goal === 'dps' || ui.build.goal === 'nuke' ? 20000 : 0);   // (what damage builds in the Discord have at least)
+const leastHp = () => ui.build.hp ?? (['dps', 'skills', 'nuke'].includes(ui.build.goal) ? 30000 : 0);   // (what damage builds in the Discord have at least)
 let builders = [];
 async function findBuild() {   // the same search from a few random starts beside each other: the best one counts
   builders.forEach(w => w.terminate());
   const b = ui.build, mine = b.mine && Object.keys(store.ores).length > 0, button = $('#buildgo'), runs = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), at = Array(runs).fill(0), got = [];
-  const o = Object.assign({}, setup.o, b.race ? {} : { race: '', achievement: '' });
-  const want = { objective: b.goal, min_hp: leastHp(), weapon: b.weapon, enhance: b.enhance, keep: b.keep, allowed: oreOptions('').map(x => x.name), have: mine ? store.ores : null };
-  const now = Calc.evaluate(G, worn(), setup.o), before = itemIn('weapon')?.ores.length ? now : null, home = setup;
+  const o = Object.assign({}, setup.o, b.race ? {} : { race: '', achievement: '' }, { with_skills: b.goal !== 'dps' });
+  const want = { goal: b.goal, objective: b.goal === 'skills' ? 'dps' : b.goal, min_ehp: leastHp(), weapon: b.weapon, enhance: b.enhance, keep: b.keep, traits: b.traits, allowed: oreOptions('').map(x => x.name), have: mine ? store.ores : null };
+  const now = Calc.evaluate(G, worn(), Object.assign({}, setup.o, { with_skills: o.with_skills })), before = itemIn('weapon')?.ores.length ? now : null, home = setup;
   button.disabled = true;
   const stop = text => { builders.forEach(w => w.terminate()); if (button.isConnected) { button.disabled = false; button.textContent = 'Find the best build'; } toast(text); };
   builders = at.map((_, i) => {
@@ -403,7 +404,7 @@ const statName = k => Calc.STATS.find(s => s[0] === k)[1];
 function wearBuild(r, from) {   // as a new setup, so nothing you had changes
   const n = store.setups.length;
   store.setups.push(Object.assign(JSON.parse(JSON.stringify(from)), { name: `Build ${n + 1}: ${r.items.weapon.name}` }));
-  store.current = n; setup = store.setups[n]; setup.o = Object.assign({}, setup.o, { race: r.o.race, achievement: r.o.achievement });
+  store.current = n; setup = store.setups[n]; setup.o = Object.assign({}, setup.o, { race: r.o.race, achievement: r.o.achievement, with_skills: r.o.with_skills });
   for (const s of Calc.SLOTS) {
     const i = r.items[s];
     if (!i) { delete setup.slots[s]; continue; }
@@ -421,10 +422,10 @@ function best() {
   const about = s => { const i = r.items[s], x = s === 'weapon' ? D.weapons[i.name] : D.armor.find(a => a.name === i.name), n = i.ores.reduce((t, m) => t + m[1], 0), type = s === 'weapon' ? G.game._weapon_index.get(i.name).type : `${x.category} ${SLOT_NAMES[s].toLowerCase()}`;
     return n < x.lock ? `${n} ores of 1 each: a gamble on the type (${x.lock} would lock it)` : `${n} ores lock the type (${type}), then ${x.molds ? x.molds + ' molds' : 'molds'} for this one`; };
   const shogun = ['balance', 'dps'].includes(want.objective) && set !== 'Shogun' && !(r.o.blocks > 0);
-  return h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, `Best build found: ${GOALS.find(g => g[0] === want.objective)[1].toLowerCase()}${want.have ? ', from your ores' : ''}`), h('button', { class: 'go', onclick: () => wearBuild(r, setup) }, 'Open as a new setup')),
-    e.hp < want.min_hp * 0.995 && h('p', { class: 'bad' }, `It can't reach ${fmt(want.min_hp)} health with these choices: this is the closest.`),
+  return h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, `Best build found: ${GOALS.find(g => g[0] === want.goal)[1].toLowerCase()}${want.have ? ', from your ores' : ''}`), h('button', { class: 'go', onclick: () => wearBuild(r, setup) }, 'Open as a new setup')),
+    e.ehp < want.min_ehp * 0.995 && h('p', { class: 'bad' }, `It can't survive ${fmt(want.min_ehp)} damage with these choices: this is the closest.`),
     r.left.length > 0 && h('p', { class: 'bad' }, `Not enough ores for: ${r.left.map(s => SLOT_NAMES[s].toLowerCase()).join(', ')}.`),
-    h('div', { class: 'figures', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr))' }, figure('total_dps', 'Damage a second'), figure('nuke', 'Biggest hit', 'The strongest skill your mastery has opened, with Ewalkerite charged up and full Shogun\'s bonus, as an average between crit and no crit'), figure('hp', 'Health'), figure('ehp', 'Damage it survives'), figure('gear_score', 'Gear score (about)')),
+    h('div', { class: 'figures', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr))' }, figure('total_dps', e.skills_used.length ? `Damage a second, with ${e.skills_used.join(' and ')}` : r.o.with_skills ? 'Damage a second' : 'Damage a second, no skills'), figure('nuke', 'Biggest hit', 'The strongest skill your mastery has opened, with Ewalkerite charged up and full Shogun\'s bonus, as an average between crit and no crit'), figure('hp', 'Health'), figure('ehp', 'Damage it survives'), figure('gear_score', 'Gear score (about)')),
     h('table', {}, h('tr', {}, ['Forge this', 'Ores', 'Multiplier', 'Runes'].map((x, i) => h('th', { class: i === 2 ? 'num' : '' }, x))),
       GEAR.filter(s => r.items[s]).map(s => { const i = r.items[s]; return h('tr', {}, h('td', {}, h('div', { class: 'row', style: 'flex-wrap:nowrap' }, pic(imageOf(Object.assign({ kind: s }, i)), i.name), h('div', {}, h('b', {}, i.name), i.enhance ? ` +${i.enhance}` : '', h('div', { class: 'dim small' }, about(s))))), h('td', {}, oreRow(i.ores)), h('td', { class: 'num' }, '×' + fmt(Calc.multiplier(G, i.ores), 2)),
         h('td', { class: 'small' }, s === 'weapon' ? r.runes.map((l, k) => h('div', {}, `${k + 1}. ` + l.map(([n, v]) => `${statName(n)} ${v}%`).join(', '))) : r.runes.length > 0 && `${r.runes.length} × Vitality 10%`)); })),
@@ -432,7 +433,7 @@ function best() {
     h('div', { class: 'cols c2', style: 'margin-top:14px' }, h('div', {},
       h('h3', {}, 'Accessories and Golemites'), Object.keys(Calc.ACCESSORIES).filter(s => r.items[s]).map(s => { const i = r.items[s]; return h('div', { class: 'row', style: 'margin-bottom:7px;flex-wrap:nowrap' }, pic(imageOf(Object.assign({ kind: s }, i)), i.name), h('div', {}, i.name, i.id && h('span', { class: 'dim' }, ' (yours)'), h('div', { class: 'dim small' }, `${s === 'belt' ? statName(i.stat || 'lethality') : MAIN[s].replace(' %', '')} ${i.main}% · ` + i.rows.map(([k, v]) => `${statName(k)} ${v}%`).join(', ')))); }),
       ['golem1', 'golem2'].filter(s => r.items[s]).map(s => h('div', { style: 'margin-bottom:7px' }, h('div', { class: 'dim small' }, `${SLOT_NAMES[s]}, level ${r.items[s].level}`), oreRow(r.items[s].ores))),
-      h('p', { class: 'dim small' }, 'New accessories are counted with an average roll at the highest upgrade.'),
+      h('p', { class: 'dim small' }, { achievable: 'Two useful traits on each new accessory, with average rolls at the highest upgrade: the third can be anything.', good: 'Three useful traits on each new accessory, with average rolls at the highest upgrade.', perfect: 'Three useful traits on each new accessory, all with the best roll, at the highest upgrade.' }[want.traits]),
       h('h3', {}, 'Race and achievement'), h('div', { class: 'row' }, pic((D.races.find(x => x.name === r.o.race) || {}).image, r.o.race), `${r.o.race || 'No race'} · ${r.o.achievement || 'no achievement'}`, set && h('span', { class: 'gold' }, `Full ${set} set`)),
       shogun && h('p', { class: 'dim small' }, 'Full Shogun\'s bonus (150% on the next attack after 3 blocks or parries) is not counted now. If you block a lot, fill in "Blocks or parries a second" above and search again.')),
       h('div', {}, sources(r.items, r.o))),
@@ -612,7 +613,8 @@ function go(p) { page = p; if (p === 'stats') ui.stats = null; if (p === 'loot')
     [D, CAPS, store, ui.setup] = await Promise.all([fetch('/data.json').then(r => r.json()), fetch('/caps.json').then(r => r.json()), api('store'), api('setup')]);
   } catch (e) { $('#page').textContent = 'The app could not start: ' + e.message; return; }
   G = Calc.load(D);
-  if (!store.items) store = { items: [], setups: [{ name: 'My setup', slots: {}, o: { race: '', achievement: '', mastery: 0, hits_taken: 0.5 } }], current: 0, ores: {} };
+  if (!store.items) store = { items: [], setups: [{ name: 'My setup', slots: {}, o: { race: '', achievement: '', mastery: 100, hits_taken: 0.5 } }], current: 0, ores: {} };
+  for (const s of store.setups) s.o.mastery = +s.o.mastery || 100;   // (0 was only what a new setup started with)
   setup = store.setups[store.current] || store.setups[0];
   if (view[location.hash.slice(1)]) page = location.hash.slice(1);   // (http://127.0.0.1:47815/#stats)
   render(); timers(); setInterval(timers, 15000);

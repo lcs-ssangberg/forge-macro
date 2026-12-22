@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-22 - App: it opens again right after its window was closed, and mastery 100
+- With the app still running in the background (up to 3 minutes after closing its window, or as long as a macro or test runs), opening it again could show nothing: it took an unseen Windows window with the same name for its own. Now it opens its window.
+- Weapon mastery starts at 100 instead of 0, also in the setups you have, so skills and mastery bonuses count in the Optimizer. Lower? Fill yours in under **You** in the Calculator.
+- **Gear score was far too high** (about double for builds with shields): it now counts the weapon's own hits and health with damage reduction, not shields, dodging, stacks that build up in a fight, or what only works at night.
+- **Optimizer:** "Health at least" is now **Survives at least**: effective health, 30,000 for the damage goals. A **Skill spam** goal, and Balanced counts skills. **Accessory traits** can be achievable (two useful ones, average rolls; the default), good or perfect. Echotite's second hit counts as base weapon damage, like every other effect, so it is no longer in most weapons. Krampus' shorter cooldowns count. The Armor Smith achievement (+25% Vitality) can be picked, by you and by the Optimizer.
+
 ## 2026-12-22 - App: a new Optimizer page (tested without the game)
 - **Find the best build** picks everything at once: weapon, armor, ores, runes, accessories, Golemites, race and achievement, because the stat caps are shared by all of it. Goals: balanced, most damage, biggest hit (nuke), gear score, tank. It keeps to a weapon type, your own weapon, your ores, an enhance level, a least health, and your race or accessories if you want. About 13 seconds.
 - **Ore amounts fit the item:** as many as lock its type (3 for a dagger, 20 for a gauntlet, 40 for a great axe, 50 for a colossal sword, 60 for a heavy chestplate; the wiki's numbers, rounded up to tens), with the molds for the exact piece. Straight swords: 4 ores, a gamble. New accessories are always the Eclipse set.

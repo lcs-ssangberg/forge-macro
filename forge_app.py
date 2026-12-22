@@ -520,14 +520,23 @@ class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
 
+def own_window():
+    """The app's window that is open now, or None. Not just any with this title: Alt+Tab keeps an unseen one of Explorer's after ours is closed."""
+    find, name, h = user32.FindWindowExW, ctypes.create_unicode_buffer(64), None
+    find.restype, find.argtypes = wintypes.HWND, [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
+    while h := find(None, h, None, "Forge"):
+        user32.GetClassNameW(wintypes.HWND(h), name, 64)
+        if name.value.startswith(("Chrome_WidgetWin", "WindowsForms")) and user32.IsWindowVisible(wintypes.HWND(h)):
+            return h
+
+
 def main():
     global MACRO, SERVER
     url = f"http://127.0.0.1:{PORT}/"
     try:
         server = Server(("127.0.0.1", PORT), Handler)
     except OSError:
-        user32.FindWindowW.restype = wintypes.HWND
-        h = user32.FindWindowW(None, "Forge")
+        h = own_window()
         if h:  # it's running already: just show it
             user32.ShowWindow(wintypes.HWND(h), 9)  # SW_RESTORE
             user32.SetForegroundWindow(wintypes.HWND(h))
