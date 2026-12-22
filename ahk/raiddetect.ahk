@@ -6,6 +6,8 @@
 
 HitEventsMenu(s) => s.Find("Dungeons", [0.18, 0.33, 0.32, 0.52])         ; the F3 menu's left list (y 0.45 at 2880x1800, 0.37 at 1920x1080: the list does not follow the centred-panel rule)
 HitDailyClaim(s) => s.Find("CLAIM", [0.25, 0.50, 0.55, 0.75])          ; the Daily Rewards page's CLAIM button (gone once claimed)
+HitMailbox(s) => s.Find("Mailbox", [0.20, 0.20, 0.40, 0.34])               ; the Mailbox window's title: it opens by itself on joining while there is an unclaimed gift, and hides the HUD
+HitClaimAll(s) => s.Find("Claim All", [0.52, 0.20, 0.72, 0.34])          ; the Mailbox window's own button (left of its X)
 HitAnyMenu(s) => HitEventsMenu(s) ? HitEventsMenu(s) : (HitTowerCard(s) ? HitTowerCard(s) : HitFindMatch(s))   ; the F3 window is open, whichever page it shows (its left list can be missed while it opens)
 HitTowerCard(s) => s.Find("Tower of Hell", [0.40, 0.58, 0.74, 0.70])     ; the Dungeons page's card (3rd of 4 cards since the Frostbound Workshop dungeon, 12-19; it was 2nd of 3 before: 0.60 cut its text)
 HitFindMatch(s) => s.Find("FIND MATCH", [0.62, 0.64, 0.82, 0.74])        ; the Tower of Hell page
@@ -80,10 +82,11 @@ NO_TICKETS_RE := "i)\b(not enough|insufficient|don't have|do not have|no)\b[^|]{
 
 SQUAD_ARROW_DY := 44 / 2880   ; the squad "<" arrow: this far (of the game WIDTH: the UI scales with width) under the word SQUAD
 DIFF_ARROW_DX := 181 / 2880   ; the difficulty ">" arrow: this far (of the game width) to the right of its name
+MAILBOX_X_DX := 657 / 1440    ; the Mailbox window's X: this far (of the game width) to the right of its title
 MAP_ICON := [1118 / 2880, 800 / 1800]   ; Asura's Temple on the open map (the map window always opens in the same place)
 
 DETECTORS := [
-    ["EventsMenu", HitEventsMenu], ["DailyClaim", HitDailyClaim], ["TowerCard", HitTowerCard], ["FindMatch", HitFindMatch],
+    ["Mailbox", HitMailbox], ["ClaimAll", HitClaimAll], ["EventsMenu", HitEventsMenu], ["DailyClaim", HitDailyClaim], ["TowerCard", HitTowerCard], ["FindMatch", HitFindMatch],
     ["SoloRun", HitSoloRun], ["SquadLabel", HitSquadLabel], ["EnemiesLeft", HitEnemiesLeft],
     ["Victory", HitVictory], ["Failed", HitFailed], ["Disconnected", HitDisconnected], ["BossHp", HitBossHp], ["RevealAll", HitRevealAll], ["Retry", HitRetry], ["NoTicket", HitNoTicket], ["StashFull", HitStashFull],
     ["GoToIsland", HitGoToIsland], ["MapOpen", HitMapOpen], ["TeleportAsk", HitTeleportAsk],

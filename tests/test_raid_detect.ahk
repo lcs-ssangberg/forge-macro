@@ -13,6 +13,7 @@ SHOT_W := EnvGet("FORGE_SHOT_W") ? Integer(EnvGet("FORGE_SHOT_W")) : 2880
 SHOT_H := EnvGet("FORGE_SHOT_H") ? Integer(EnvGet("FORGE_SHOT_H")) : 1800
 ; shot -> the detectors that must fire. Everything not listed must be silent.
 EXPECT := Map(
+    "33_mailbox_synth.png", ["Mailbox", "ClaimAll"],
     "01_spawn.png", [], "02_map_open.png", ["MapOpen"],
     "03_travel_spot_on_map.png", ["MapOpen", "TeleportAsk", "TeleportTarget", "Yes"],
     "04_travel_confirm.png", ["MapOpen", "TeleportAsk", "TeleportTarget", "Yes"],

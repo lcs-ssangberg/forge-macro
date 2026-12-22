@@ -10,7 +10,25 @@ What's new: see the [update log](CHANGELOG.md).
 
 Discord for logs and updates: https://discord.gg/sQjpr2Apt8 
 
-## Quick start
+## The Forge app (easiest: nothing to install)
+
+**1.** Download **`Forge.zip`** from the [newest release](https://github.com/lcs-ssangberg/forge-macro/releases/latest), right-click it, choose **Extract All**, and open **`Forge.exe`** in the new folder. Windows may warn about an unknown app: **More info > Run anyway**.
+**2.** Set up the game as in [Game setup](#game-setup).
+**3.** On the **Macro** page pick mining or raids and press **Start**.
+
+| Page | What it does |
+|---|---|
+| **Macro** | Starts and stops mining and boss + raids, and shows what the macro is doing |
+| **Calculator** | Damage and health of your weapon, armor, accessories and Golemites, and where every stat comes from |
+| **Optimizer** | The best ore mix, armor, race or whole build, from every ore or only the ones you have |
+| **Gear**, **Loot**, **Stats** | Your setups, what every raid gave, and charts by day |
+| **Guide**, **Settings** | Ores, races, runes, skills and stat caps; settings, messages, logs and updates |
+
+The raids need Windows text recognition (OCR) for English (Settings > Time & language > Language & region). The calculator's numbers are estimates: they come from the wiki and from players, not from the game itself.
+
+Prefer the source folder? Do the steps below, then open **`Forge app.bat`** or use the old launcher.
+
+## Quick start (source folder)
 
 **1. Download it.** On GitHub, click the green **Code** button, then **Download ZIP**. Right-click the ZIP and choose **Extract All**. Use the folder that has `Start.bat` in it (Windows sometimes puts a second folder of the same name inside the first).
 
@@ -265,6 +283,7 @@ Most settings don't need changing. Useful ones:
 | `example_view.jpg` | What your screen should look like. |
 | `docs/` | Pictures for this page. |
 | `update.py` | The updater behind `Update.bat`. |
+| `Forge app.bat` | The app: run the macro, calculator, optimizer, gear, loot, stats, settings and updates. `tools/build_app.py` makes the download with `Forge.exe`, which needs nothing installed (`forge_app.py`, `loot.py`, `app/`; the game data in `app/` is from forgewiki.org, CC BY-SA 4.0). |
 | `launcher.pyw` | The launcher window (`Forge Macro launcher.bat` opens it too). |
 | `notify.json` | Your phone-message settings (private, not shared). |
 | `runs.csv` | Your stats, one line per run. |

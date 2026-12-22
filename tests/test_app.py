@@ -1,0 +1,174 @@
+"""The app's Python side, without the game: python tests/test_app.py   (the calculator has its own: node tests/test_engine.js)"""
+import json
+import os
+import shutil
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.request
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, HERE)
+os.environ["FORGE_APP_PORT"] = "47817"
+import cv2  # noqa: E402
+import numpy as np  # noqa: E402
+
+import forge_app  # noqa: E402
+import loot  # noqa: E402
+
+tmp = tempfile.mkdtemp()
+loot.DATA, loot.PICS, loot.STORE = tmp, os.path.join(tmp, "loot"), os.path.join(tmp, "loot.json")
+forge_app.DATA, forge_app.STORE = tmp, os.path.join(tmp, "app.json")
+os.makedirs(loot.PICS)
+
+# --- the text of a panel
+line = ("2026-12-20 10:00:30  raid 3: page 1: RAID VICTORY! | TIER 15 CLEARED IN 03:39 | + $75,399 | Nanegos MYTHIC Thunder Shard 11 RARE | "
+        "Rage Mark I RARE Blast Chip III EPIC | Armor Mold LEGENDARY Gold Health Potion II | 16/16 REVEALED")
+r = loot.parse_win(line)
+assert (r["won"], r["tier"], r["gold"], r["secs"], r["cards"]) == (True, 15, 75399, 219, 16), r
+assert [i[0] for i in r["items"]] == ["Vanegos", "Thunder Shard II", "Rage Mark II", "Blast Chip III", "Armor Mold"], r["items"]
+assert loot.parse_win("2026-12-20 10:00:30  raid 1: FAILED DEFEAT")["won"] is False
+assert loot.parse_win("nonsense") is None
+
+# --- amounts: every digit template reads as itself
+strip = cv2.imread(os.path.join(HERE, "templates", "loot_digits.png"), 0)
+
+
+def drawn(text):
+    img = np.zeros((40, 30 + 22 * len(text)), np.uint8)
+    for i, c in enumerate(text):
+        k = "0123456789x".index(c)
+        g = strip[:, k * 16:(k + 1) * 16]
+        w = 7 if c == "1" else 14
+        img[8:32, 12 + 22 * i:12 + 22 * i + w] = cv2.resize(g, (w, 24))
+    return cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
+
+
+for n in (2, 10, 13, 45, 67, 89):
+    assert loot.amount(drawn(f"x{n}")) == n, n
+assert loot.amount(np.zeros((40, 80, 3), np.uint8)) == 1
+assert (loot.item_name("Nooite"), loot.item_name("Nanegos")) == ("Vooite", "Vanegos")
+won = os.path.join(HERE, "research", "won_three_rewards.jpg")  # (a live one: the cards' coloured corners were read as 1s)
+if os.path.exists(won):
+    assert loot.read_raid(cv2.imread(won)) == [["Flame Spark II", 3], ["Rot Stitch II", 6], ["Frost Star", 2]]
+
+# --- a saved picture meets its raid, and is deleted (needs the pictures in research/, which only the maker has, and AutoHotkey)
+with open(os.path.join(tmp, "raid_wins.log"), "w", encoding="utf-8") as f:
+    f.write(line + "\nhalf a li")
+panel = os.path.join(HERE, "research", "raids", "27_won_screen_revealed.png")
+if os.path.exists(panel):
+    pic = os.path.join(loot.PICS, "raid_20261220_100020.jpg")
+    cv2.imwrite(pic, cv2.imread(panel))
+    os.utime(pic, (time.time() - 60,) * 2)
+s = loot.update()
+assert len(s["raids"]) == 1
+if os.path.exists(panel):
+    got = dict(map(tuple, s["raids"][0]["items"]))
+    assert (got["Weapon Mold"], got["Armor Mold"], got["Rune Enhancer"], got["Galaxite"]) == (12, 9, 1, 2), got
+    assert "Vanegos" in got and not os.path.exists(pic)  # (only in the text: kept)
+assert len(loot.update()["raids"]) == 1  # reading again adds nothing
+
+# --- no AutoHotkey on this PC: the raids still show, the picture waits, and it says why
+broken, loot.ocr = loot.ocr, lambda *a: (_ for _ in ()).throw(RuntimeError("no AutoHotkey"))
+wait = os.path.join(loot.PICS, "eclipse_20261220_110000.jpg")
+cv2.imwrite(wait, np.zeros((774, 720, 3), np.uint8))
+os.utime(wait, (time.time() - 60,) * 2)
+s = loot.update()
+assert len(s["raids"]) == 1 and "no AutoHotkey" in s["problem"] and os.path.exists(wait)
+loot.ocr = broken
+os.remove(wait)
+assert "problem" not in loot.update()
+
+# --- the mining macro's side: the picture is the bottom-left corner, taken without its screen grabber
+import forge_topdown as ft  # noqa: E402
+
+ft.DATA_DIR = tmp
+seen = {}
+
+
+class FakeGrab:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        pass
+
+    def grab(self, box):
+        seen.update(box)
+        img = np.full((box["height"], box["width"], 4), 120, np.uint8)
+        img[100:180] = 10  # one item row: a near-black panel
+        return img
+
+
+ft.fm.mss = type("m", (), {"MSS": FakeGrab, "mss": FakeGrab})
+ft.fm.roblox_in_front = lambda: True
+ft.loot_shot({"left": 100, "top": 50, "width": 2880, "height": 1800})
+assert seen == {"left": 100, "top": 950, "width": 720, "height": 774}, seen
+assert [p for p in os.listdir(loot.PICS) if p.startswith("eclipse_")]
+
+# --- the stats from raids.log: bosses and resurrection stones
+forge_app.RAIDLOG = os.path.join(tmp, "raids_test.log")
+with open(forge_app.RAIDLOG, "w", encoding="utf-8") as f:
+    f.write("2026-12-22 12:12:15  boss: dead after 27 s (the ticket loot showed)\n2026-12-22 12:16:13  click resurrection stone at 1440,1491\n2026-12-22 12:16:14  raid 1: wave 3\n")
+assert forge_app.boss_log() == {"bosses": [["2026-12-22 12:12:15", 27]], "revives": ["2026-12-22 12:16:13"]}
+
+# --- the server: only our own page gets in, and a setting changes only its value
+cfg = os.path.join(tmp, "config.json")
+shutil.copy(os.path.join(HERE, "config.json"), cfg)
+forge_app.launcher.CONFIG = cfg
+forge_app.launcher.load_config.__defaults__ = (cfg,)
+forge_app.launcher.save_config.__defaults__ = (cfg,)
+forge_app.NOTIFY = os.path.join(tmp, "notify.json")
+forge_app.launcher.PREFS = os.path.join(tmp, "launcher.json")
+forge_app.MACRO = type("M", (), {"job": None, "updated": False, "state": "stopped", "label": "", "lines": []})()
+srv = forge_app.Server(("127.0.0.1", forge_app.PORT), forge_app.Handler)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+
+def ask(path, body=None, token=forge_app.TOKEN, host=None):
+    req = urllib.request.Request(f"http://127.0.0.1:{forge_app.PORT}{path}", data=None if body is None else json.dumps(body).encode(),
+                                 headers={"X-Forge": token, **({"Host": host} if host else {})})
+    try:
+        with urllib.request.urlopen(req) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+
+
+assert ask("/api/state")[0] == 200
+assert ask("/api/state", token="x")[0] == 403 and ask("/", host="evil.example")[0] == 403
+assert ask("/../config.json")[0] == 404 and ask("/icon/..%5C..%5Cconfig.json")[0] == 404
+gear = {"items": [], "setups": [{"name": "é"}]}
+assert ask("/api/store", gear)[0] == 200 and json.loads(ask("/api/store")[1]) == gear
+assert ask("/api/store", {"items": 1})[0] == 400 and json.loads(ask("/api/store")[1]) == gear
+before = json.load(open(cfg, encoding="utf-8-sig"))
+assert ask("/api/setting", {"id": "topdown.stats_every_min", "value": 17})[0] == 200
+after = json.load(open(cfg, encoding="utf-8-sig"))
+assert after["topdown"].pop("stats_every_min") == 17
+before["topdown"].pop("stats_every_min", None)
+assert after == before
+assert ask("/api/setting", {"id": "topdown.nope", "value": 1})[0] == 400 and ask("/api/setting", {"id": "hotkeys.quit", "value": "a"})[0] == 400
+
+# --- what the old launcher could do: raid hours, Discord messages (the link is never given back), and no update over a git folder
+assert ask("/api/setting", {"id": "raid_hours", "value": 5})[0] == 200 and ask("/api/setting", {"id": "raid_hours", "value": 99})[0] == 400
+hook = "https://discord.com/api/webhooks/1/test-only"
+assert ask("/api/discord", {"url": "https://evil.example/api/webhooks/1/x"})[0] == 400 and ask("/api/discord", {"url": hook})[0] == 200
+code, body = ask("/api/setup")
+setup = json.loads(body)
+assert (setup["raid_hours"], setup["discord"]) == (5, True) and b"test-only" not in body, setup
+assert json.load(open(forge_app.NOTIFY))["discord_webhook"] == hook
+assert ask("/api/discord", {"url": ""})[0] == 200 and "discord_webhook" not in json.load(open(forge_app.NOTIFY))
+forge_app.is_git = lambda: True
+macro = forge_app.Macro.__new__(forge_app.Macro)
+macro.lock, macro.job, macro.run = threading.Lock(), None, type("R", (), {"running": lambda s: False})()
+forge_app.raids_window = lambda: None
+try:
+    macro.start("tool", "Update")
+    raise SystemExit("an update over a git folder must be refused")
+except ValueError as ex:
+    assert "git" in str(ex)
+srv.shutdown()
+shutil.rmtree(tmp, ignore_errors=True)
+print("all good")

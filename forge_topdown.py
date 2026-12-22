@@ -1993,6 +1993,33 @@ def ore_popup_shot(scr):
         log(f"[ore] couldn't save the pop-up picture: {ex}")
 
 
+def loot_shot(area):
+    """For the app's loot page: a picture of the pick-up pop-up of the rock that just broke (loot.py reads
+    and deletes it). Runs beside the mining, with its own screen grabber, so the walk to the next rock starts as before."""
+    try:
+        where = os.path.join(DATA_DIR, "loot")
+        os.makedirs(where, exist_ok=True)
+        if len(os.listdir(where)) > 400:
+            return  # nobody opens the app: stop collecting
+        path = os.path.join(where, time.strftime("eclipse_%Y%m%d_%H%M%S.jpg"))
+        box = {"left": area["left"], "top": area["top"] + int(0.5 * area["height"]),
+               "width": int(0.25 * area["width"]), "height": int(0.93 * area["height"]) - int(0.5 * area["height"])}
+        best, best_n = None, 0
+        with (getattr(fm.mss, "MSS", None) or fm.mss.mss)() as sct:
+            for _ in range(5):
+                time.sleep(0.5)
+                if not fm.roblox_in_front():
+                    break
+                crop = cv2.cvtColor(np.array(sct.grab(box)), cv2.COLOR_BGRA2BGR)
+                n = popup_rows(crop)
+                if n >= max(best_n, 1):  # (the newest of the fullest: its text has faded in)
+                    best, best_n = crop, n
+        if best is not None:
+            cv2.imwrite(path, best, [cv2.IMWRITE_JPEG_QUALITY, 95])
+    except Exception as ex:  # a missing picture must never stop the mining
+        log(f"[loot] couldn't save the pop-up picture: {ex}")
+
+
 def popup_crop(bgr):
     """The bottom-left corner, where the pick-up pop-up shows what was picked up."""
     H, W = bgr.shape[:2]
@@ -3072,6 +3099,7 @@ def mine(scr, target):
     finally:
         ore_record_done(None, result)
     if result == "mined":
+        threading.Thread(target=loot_shot, args=(dict(scr.mon),), daemon=True).start()
         ore_popup_shot(scr)
         hunt_verdict()
     return result

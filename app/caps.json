@@ -1,0 +1,462 @@
+{
+ "source": "The Forge Discord, guides channel: trait caps sheet by Dr. S. Möller and Ore Synergies, 2026-12-16",
+ "caps": [
+  [
+   "Offense",
+   "Attack Speed",
+   "stacks to 150%"
+  ],
+  [
+   "Offense",
+   "Critical Chance",
+   "stacks to 100%"
+  ],
+  [
+   "Offense",
+   "Critical Damage",
+   "stacks to 150%"
+  ],
+  [
+   "Offense",
+   "Lethality",
+   "stacks to 300%"
+  ],
+  [
+   "Offense",
+   "Life Steal",
+   "stacks to 100%; heals at most 8% of max HP a hit"
+  ],
+  [
+   "Offense",
+   "Moon Knight",
+   "stacks to 150%"
+  ],
+  [
+   "Offense",
+   "Berserker",
+   "damage to 200%, movement to 150%, 18 s, cooldown 18 s; below 50% HP"
+  ],
+  [
+   "Offense",
+   "Aether Reach",
+   "weapon range stacks to 50%"
+  ],
+  [
+   "Offense",
+   "Constellation",
+   "a star every 15 s, lost after 20 s; Cassiopeia 25%, Orion 14%, Ursa Major 21%, Lyra 20%, Leo 24%, Perseus 12%, Draco 28% / 21%"
+  ],
+  [
+   "Offense",
+   "Graven Might",
+   "attack speed 150%, Lethality 300%"
+  ],
+  [
+   "Offense",
+   "Hellfire Frenzy",
+   "attack speed 150%, Lethality 300%"
+  ],
+  [
+   "Offense",
+   "Sanctified Edge",
+   "attack speed 150%, Lethality 300%"
+  ],
+  [
+   "Offense",
+   "Hopes & Dreams",
+   "30 studs, 3.5% speed and 0.05% healing per ally, 4 allies"
+  ],
+  [
+   "Offense",
+   "Patience & Integrity",
+   "4% skill damage a second, up to 140%"
+  ],
+  [
+   "Offense",
+   "Sacred Mastery",
+   "skill damage stacks without a cap"
+  ],
+  [
+   "On hit",
+   "Ancient Poison",
+   "chance 50% (highest), 1 target, damage 50% (highest), 5 s"
+  ],
+  [
+   "On hit",
+   "Angel Smite",
+   "chance 50% (highest), damage stacks to 250%"
+  ],
+  [
+   "On hit",
+   "Backfire",
+   "chance 25%"
+  ],
+  [
+   "On hit",
+   "Black Hole",
+   "chance 30% (highest), 65 studs, damage stacks to 250%, cooldown 1 s"
+  ],
+  [
+   "On hit",
+   "Burn",
+   "chance 75% (highest), damage stacks without a cap, 5 s"
+  ],
+  [
+   "On hit",
+   "Echoes of Decay",
+   "5 s, 2 charges, 3 marks, cooldown 0.08 s"
+  ],
+  [
+   "On hit",
+   "Explosion",
+   "chance 50% (highest), 15 studs, damage stacks to 250%, cooldown 0.05 s"
+  ],
+  [
+   "On hit",
+   "Fracture",
+   "stun damage stacks without a cap"
+  ],
+  [
+   "On hit",
+   "Frost Slash",
+   "chance 30% (highest), 12 studs, damage stacks to 100%, slow 30%, 8 s"
+  ],
+  [
+   "On hit",
+   "Glacier Explosion",
+   "chance 50% (highest), 12 studs, damage stacks to 250%"
+  ],
+  [
+   "On hit",
+   "Ice",
+   "chance 60% (highest), 1 target, 5 s, cooldown 8 s (lowest)"
+  ],
+  [
+   "On hit",
+   "Lightning",
+   "chance 60% (highest), 30 studs, 5 targets, damage stacks to 250%, cooldown 2 s (lowest)"
+  ],
+  [
+   "On hit",
+   "Poison",
+   "chance 95% (highest), damage stacks without a cap, 14 s"
+  ],
+  [
+   "On hit",
+   "Polar Shift",
+   "10% (highest), 10 s"
+  ],
+  [
+   "On hit",
+   "Prismatic Shift",
+   "a tier 3 rune's average stats, 10 s"
+  ],
+  [
+   "On hit",
+   "Resonance",
+   "damage stacks to 200%, the Black Hole's range"
+  ],
+  [
+   "On hit",
+   "Reverberation",
+   "chance 20% (highest)"
+  ],
+  [
+   "On hit",
+   "Snow",
+   "chance 95% (highest), slow stacks to 60%, 10 s"
+  ],
+  [
+   "On hit",
+   "Starfall",
+   "chance 20% (highest), 14 studs, damage 225% (highest), cooldown 10 s"
+  ],
+  [
+   "On hit",
+   "Stellar Mark",
+   "every 5 hits (lowest), 14 studs, damage 150% (highest), 15 s"
+  ],
+  [
+   "On hit",
+   "Vital Power",
+   "1% per 500 health, up to 20%"
+  ],
+  [
+   "On hit",
+   "Arcane Missile",
+   "chance 35% (highest), 3 missiles, damage stacks without a cap"
+  ],
+  [
+   "On hit",
+   "Forbidden Grimoire",
+   "10 studs, 8 s, cooldown 15 s"
+  ],
+  [
+   "On hit",
+   "Meteor Shower",
+   "chance 20% (highest), 3 to 5 meteors, 9 studs, damage 500% (highest), cooldown 10 s"
+  ],
+  [
+   "On hit",
+   "Soul Burn",
+   "damage 35% (highest), heals 1% of max HP, 5 s"
+  ],
+  [
+   "On hit",
+   "Supernova",
+   "chance 60% (highest), pulls 65 studs, explodes 18 studs, damage 130% (highest), cooldown 1 s"
+  ],
+  [
+   "On hit",
+   "Trick or Treat",
+   "every 12 hits, x1.25 / x1.5, slow 30% 3 s, burn 25% 3 s, poison 20% 4 s"
+  ],
+  [
+   "Defense",
+   "Damage Reduction",
+   "stacks to 75%"
+  ],
+  [
+   "Defense",
+   "Vitality",
+   "stacks without a cap"
+  ],
+  [
+   "Defense",
+   "Shield",
+   "chance 70% (highest), reduction 80%"
+  ],
+  [
+   "Defense",
+   "Phantom Step",
+   "chance 25% (highest), +50% movement for 0.5 s"
+  ],
+  [
+   "Defense",
+   "Void Phase",
+   "chance 15% (highest)"
+  ],
+  [
+   "Defense",
+   "Void Mark",
+   "chance 30%, 5 marks, 22.5% (30% with 2 or more players), 5 s"
+  ],
+  [
+   "Defense",
+   "Cat Reflexes",
+   "chance 20% (highest)"
+  ],
+  [
+   "Defense",
+   "Flat Regen",
+   "stacks to 1,000"
+  ],
+  [
+   "Defense",
+   "Harmonic Restoration",
+   "2.5%"
+  ],
+  [
+   "Defense",
+   "Second Wind",
+   "below 10% HP, 25% back over 5 s, cooldown 90 s"
+  ],
+  [
+   "Defense",
+   "Determination",
+   "below 5% HP, heals 65%, 1 s untouchable, cooldown 240 s"
+  ],
+  [
+   "Defense",
+   "Thorn",
+   "stacks without a cap; at most 5% of max HP, every 0.05 s"
+  ],
+  [
+   "Defense",
+   "Endless Hoarfrost",
+   "chance 30%, damage 100%, 12 studs, 6 s, cooldown 12 s"
+  ],
+  [
+   "Defense",
+   "Radioactive",
+   "stacks without a cap, 12 studs"
+  ],
+  [
+   "Defense",
+   "Time Stop",
+   "after 75 hits, 20 studs, 1.5 s, slow 15% for 5 s, cooldown 45 s"
+  ],
+  [
+   "Defense",
+   "Toxic Veins",
+   "below 35% HP, 15 studs, 125%, 20 s, cooldown 20 s"
+  ],
+  [
+   "Defense",
+   "Bad Smell",
+   "below 35% HP, 15 studs, no cap, 5 s, cooldown 10 s"
+  ],
+  [
+   "Defense",
+   "Unshaken",
+   "stun buildup 45%, stun duration 50%"
+  ],
+  [
+   "Defense",
+   "Armor of Fortitude",
+   "5% every 15 s, 5 stacks, 25%"
+  ],
+  [
+   "Defense",
+   "Bravery & Justice",
+   "reflects 30% (at most 5% of max HP), 3.5% damage per 10% health missing, up to 35%"
+  ],
+  [
+   "Defense",
+   "Goblin Summon",
+   "chance 15%, 10% of max HP, 5% damage, 30 s"
+  ],
+  [
+   "Defense",
+   "Goblin's Protection",
+   "5% within 20 studs"
+  ],
+  [
+   "Defense",
+   "Kindness & Perseverance",
+   "1.5% a second, 12 stacks, 18%"
+  ],
+  [
+   "Defense",
+   "Lucky Cyan",
+   "chance 30%, 40% of max HP (65% with 10% Kitsunite), 8 studs, 3 s, 1 cloud"
+  ],
+  [
+   "Defense",
+   "Sacred Protection",
+   "8% with 2 or more enemies within 15 studs"
+  ],
+  [
+   "Mobility",
+   "Swiftness",
+   "stacks without a cap"
+  ],
+  [
+   "Mobility",
+   "Endurance",
+   "stamina stacks to 200%"
+  ],
+  [
+   "Mobility",
+   "Heaven's Ascent",
+   "0.5% a second, up to 12.5%, 8 s"
+  ],
+  [
+   "Mobility",
+   "Jump Boost",
+   "stacks to 200%"
+  ],
+  [
+   "Mobility",
+   "Phase",
+   "dodge time stacks to 90%"
+  ],
+  [
+   "Mobility",
+   "Stride",
+   "dash distance stacks to 75%"
+  ],
+  [
+   "Mobility",
+   "Surge",
+   "dash cooldown stacks to 75%"
+  ],
+  [
+   "Mobility",
+   "Sakura Sanctuary",
+   "below 35% HP, movement 25%, damage 50%, 15 s, cooldown 30 s"
+  ],
+  [
+   "Mining and other",
+   "Luck",
+   "stacks to 1,000%"
+  ],
+  [
+   "Mining and other",
+   "Mine Power",
+   "stacks without a cap"
+  ],
+  [
+   "Mining and other",
+   "Swift Mining",
+   "stacks without a cap"
+  ],
+  [
+   "Mining and other",
+   "XP Boost",
+   "stacks to 1,000%"
+  ],
+  [
+   "Mining and other",
+   "Yield",
+   "chance stacks to 100%, 1 extra ore"
+  ],
+  [
+   "Mining and other",
+   "Bargain",
+   "12.5% (highest), 50% in all"
+  ],
+  [
+   "Drawbacks",
+   "Negative Endurance",
+   "stacks to -200%"
+  ],
+  [
+   "Drawbacks",
+   "Negative Swiftness",
+   "stacks to -99%"
+  ],
+  [
+   "Drawbacks",
+   "Negative Vitality",
+   "stacks to -75%"
+  ]
+ ],
+ "synergies": [
+  [
+   "Frost Star",
+   "1 Galaxite in the same weapon",
+   "stronger Starfall"
+  ],
+  [
+   "Bizzarite",
+   "1 Galaxite in any armor piece",
+   "stronger Void Mark and Void Phase"
+  ],
+  [
+   "Frost Core",
+   "1 Bismuth in the same armor piece",
+   "stronger Endless Hoarfrost"
+  ],
+  [
+   "Bismuth",
+   "1 Galaxite in any armor piece",
+   "stronger Unshaken"
+  ],
+  [
+   "Bismuth",
+   "10% Galaxite in the weapon or a Golemite",
+   "Resonance and Harmonic Restoration"
+  ],
+  [
+   "Aidaite",
+   "10% Kitsunite in any armor piece",
+   "stronger Lucky Cyan"
+  ],
+  [
+   "Fireatacckite",
+   "10% Galaxite in the weapon or armor",
+   "Supernova"
+  ]
+ ]
+}

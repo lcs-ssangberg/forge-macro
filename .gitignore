@@ -24,3 +24,7 @@ pity.json
 
 # the rock-spot map, rebuilt from each PC's own looks at every start
 rock_spots.json
+
+# the download made by tools/build_app.py
+dist/
+build/

@@ -478,6 +478,22 @@ StartFromMenu() {   ; a full stash (the game says so when FIND MATCH is clicked)
 
 CloseEvents(wait := Nap) {   ; true if the Events (F3) window was open. The game opens it by itself on EVERY new server (joining, entering a raid, back on the island) while the daily reward is unclaimed: claim it, then close the window
     s := Scan.Screen()
+    if mail := HitMailbox(s) {   ; (2026-12-22)
+        ReleaseAll()
+        if claim := HitClaimAll(s) {
+            p := s.Pt(claim)
+            Log("the Mailbox window: Claim All at " p.x "," p.y)
+            RealClick(p.x, p.y)
+            wait(2500)
+        }
+        p := s.Pt(mail)
+        Log("the Mailbox window is open: closing it")
+        RealClick(p.x + Round(MAILBOX_X_DX * s.gw), p.y)
+        wait(1500)
+        s := Scan.Screen()   ; (the Events window can be open too)
+        if !HitAnyMenu(s)
+            return true
+    }
     if !HitAnyMenu(s)
         return false
     ReleaseAll()
@@ -1076,7 +1092,8 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 castWave := wave
         }
         if now >= nextEvents {                       ; the Events window hides RAID VICTORY: the fight never ended and the watchdog restarted it (2026-12-21, 12:07-19:27, every raid)
-            if HitEventsMenu(Scan.Screen([0.18, 0.33, 0.32, 0.52]))
+            ev := Scan.Screen([0.18, 0.20, 0.40, 0.52])
+            if HitEventsMenu(ev) || HitMailbox(ev)
                 CloseEvents()
             nextEvents := A_TickCount + 5000
         }
@@ -1161,9 +1178,20 @@ Collect(n, res) {   ; returns "ok", or "noTickets" when the panel shows No Ticke
         }
     }
     Log("raid " n ": drops revealed")
+    LootShot()
     pages := ReadDrops(r.s.text)
     try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": " pages "`n", WINSFILE, "UTF-8")
     return HitNoTicket(r.s) ? "noTickets" : "ok"
+}
+
+LootShot() {   ; a picture of the revealed panel for the app's loot page (loot.py reads the amounts from it, the OCR text has none, and deletes it)
+    if gMode != "live"
+        return
+    kept := 0
+    Loop Files LOGDIR "\loot\raid_*.jpg"
+        kept++
+    if kept < 100   ; (nobody opens the app: stop collecting)
+        try RunWait(Format('"python" "{1}\capture_shot.py" "{2}\loot\raid_{3}.jpg"', ROOT, LOGDIR, FormatTime(, "yyyyMMdd_HHmmss")), ROOT, "Hide")
 }
 
 ReadDrops(firstText) {   ; a long list of drops is cut off at the bottom of the panel: scroll the rewards and read each page, then scroll back up. Returns all the pages as one line
