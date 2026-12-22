@@ -6,7 +6,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
-## 2026-12-22 - The Forge app: macro, calculator, optimizer, gear, loot and stats in one window (dev; raids tried live through Forge.exe, mining from the app not yet)
+## 2026-12-22 - The Forge app: macro, calculator, optimizer, gear, loot and stats in one window (raids tried live through Forge.exe; mining from the app not yet)
 - **`Forge.exe`**: one download (82 MB zip) with everything in it. Python, AutoHotkey and the packages don't have to be installed; updating is a button in Settings. In the source folder `Forge app.bat` opens the same app. It starts and stops mining and boss + raids the way the launchers do; the old launchers still work.
 - **Calculator, gear and setups:** weapon, armor, accessories and Golemites with their ores, runes and enhance level; damage, health, and where each stat comes from against its cap. Damage is the wiki's own calculator (forgewiki.org, CC BY-SA 4.0) with corrections from the Discord: Critical Damage cap 150%, ore synergies, Moon Knight on top of Lethality at night, every effect (burn, meteors, explosions...) from the weapon's damage before enhancing, without Lethality or crit, Ewalkerite left out of the multiplier, Golemites' armor traits. It gives the health and armor numbers of one published forge-legends build, and the damage a second of another within 3%.
 - **Optimizer:** the best ore mix for one piece or for weapon and armor together, from every ore you can get in World 4, or only the ones you have. It also compares every combination of armor pieces, with their set bonuses, and every race. **What should I build?** picks the weapon, armor, ores and accessories, from the ores you have or from all of them; "Health at least" keeps it from trading all your health for damage.
@@ -18,7 +18,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **Look:** sharper pictures (256 pixels instead of 96), icons, and a light that shows whether the macro runs.
 - Also a guide (ores, weapons, armor, races, runes, synergies, stat caps), stats per day, all settings of the old launcher (Discord and phone messages, logs, update, shortcut), and timers for Comet Star, Fungi Shop and World Event.
 
-## 2026-12-22 - Raids: the Mailbox gifts are claimed and the window closed (dev)
+## 2026-12-22 - Raids: the Mailbox gifts are claimed and the window closed
 - With an unclaimed gift the game opens the Mailbox on joining. It hides the screen the macro waits for after a rejoin. The macro now clicks Claim All and closes it. Tested on a screenshot, not live yet.
 
 ## 2026-12-22 - Raids: the daily reward window no longer freezes a raid
