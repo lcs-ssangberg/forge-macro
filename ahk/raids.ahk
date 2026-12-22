@@ -1175,6 +1175,8 @@ ReadDrops(firstText) {   ; a long list of drops is cut off at the bottom of the 
     g := GameRect()
     MouseMove(g.x + g.w // 2, g.y + Round(g.h * 0.62), 0)   ; over the reward cards
     Sleep(300)
+    RealClick(g.x + g.w // 2, g.y + Round(g.h * 0.62))      ; (a click first: the wheel did nothing until the list was clicked, per the user, 2026-12-21)
+    Sleep(300)
     prev := firstText, scrolls := 0
     Loop 6 {
         Send("{WheelDown 3}")

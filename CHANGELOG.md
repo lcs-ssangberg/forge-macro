@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-21 - Raids: click the rewards list before scrolling it
+- On a win with more reward cards than the panel shows, the macro moves the mouse over the cards and now clicks once before it scrolls the list. Not seen working live yet (needs a win with more than 18 rewards).
+
 ## 2026-12-21 - Raids: claim the daily reward when the Events window opens on joining
 - The Events window that opens by itself when you join (daily reward not claimed) is now used: the macro clicks CLAIM first, then closes the window with F3. Claiming makes the window stop coming back for the day. Not seen working live yet (the macro has not rejoined since).
 
