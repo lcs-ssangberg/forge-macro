@@ -8,7 +8,7 @@ Details load by themselves when you open the files they are about: `.claude/rule
 Read the matching one yourself if you work on those files through the shell. What is in progress is in memory (HANDOFF), not here.
 
 ## Rules
-- Work on `dev`. Never push to `main` unless I say so.
+- Work on `dev`. Push to `main` without asking only when the tests pass AND the change has worked in a live run (say which run); otherwise ask first (the user, 2026-12-25).
 - AutoHotkey code is v2 only (`#Requires AutoHotkey v2.0` at the top of every file). Never use v1 syntax.
 - Log notable changes in CHANGELOG.md, newest first.
 - Don't read or print notify.json (private ntfy topic / Discord webhook).
@@ -38,7 +38,7 @@ Read the matching one yourself if you work on those files through the shell. Wha
 
 ## Testers
 - **Testers:** `main` is what they get and the repo is **public** (`update.py` downloads the branch zip; `notify.json` is gitignored). Push `dev` first, then
-  `git push origin dev:main`, only when the user says so. **After every push to `main`, announce it in Discord `#updates` with @everyone**
+  `git push origin dev:main`, under the rule above. **After every push to `main`, announce it in Discord `#updates` with @everyone**
   (the user, 2026-12-16; how: memory `discord-update-log`). `ahk/main.ahk` has a "Raids" mode (Stop posts window message 0x5555 to raids.ahk: never kill raids.ahk,
   the watchdog restarts it and a kill leaves keys held); `Start raids.bat`, `Test what raids sees.bat` (`raids.ahk --check`). They need AutoHotkey v2 and English
   Windows OCR. Their logs: `Send logs - *.bat`, fetched with `python fetch_logs.py N` (needs `%LOCALAPPDATA%\ForgeMacro\discord_bot_token.txt`, never commit or print it).
