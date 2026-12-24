@@ -14,6 +14,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **Gear** is cards with pictures, a search and a filter by kind; one "Add gear" button. What you wear in the calculator is pictures too, with the enhance level on them. Ores show as a coloured bar, and an ore under 10% says that it gives no traits.
 - **Checked in the game (2026-12-24):** gear score with the belt off, belt and ring off, and another weapon: all within 0.1%. Corrected from it: an earring's main stat only counts for its own weapon type ("+24.7% Gauntlet Damage": pick the type in its editor); Eclipse's explosion bonus starts at 2 pieces and multiplies (50% becomes 60%, not 70%); a Golemite with Bismuth passes on 30% of Vital Power (+6% burn).
 - **Echotite's second hit** counts as a full second swing, with crit and Lethality but without effects. The Optimizer can pick 10% Echotite again.
+- "Damage it survives" is now called **EHP** (effective HP) everywhere.
 - A build from the Optimizer opens with its runes in the sockets, and shared codes carry runes.
 
 ## 2026-12-24 - App: health, gear score, burn and skills checked against the game
