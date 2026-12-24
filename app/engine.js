@@ -1490,7 +1490,7 @@ var ForgeEngine = (function () {
     var fox_claws_dps = unforged * procs.fox_claws_dmg
       * Math.min(procs.fox_claws_chance * atkRate, FOX_CLAWS_SPIRITS / FOX_CLAWS_SPIRIT_TIME);
     var foxfire_dps = atkRate
-      ? unforged * procs.foxfire_dmg * (1 - Math.exp(-procs.foxfire_chance * atkRate * procs.foxfire_duration))
+      ? unforged * procs.foxfire_dmg * dotTickRate(procs.foxfire_chance, atkRate, procs.foxfire_duration, 0)
       : 0.0;
     var archangel_smite_dps = race === 'Archangel' && atkRate > 0
       ? ARCHANGEL_SMITE_DMG * unforged * cooldownRate(ARCHANGEL_SMITE_CHANCE, atkRate, ARCHANGEL_SMITE_COOLDOWN)

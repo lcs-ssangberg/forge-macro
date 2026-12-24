@@ -132,6 +132,8 @@ near(Calc.evaluate(G, post, Object.assign({ mastery: 100 }, night)).lethality, a
 // Kitsune's bonuses come on top of the caps
 const over = Object.assign({}, legend, { ring: { rows: [['lethality', 900], ['atk_speed', 900], ['crit_dmg', 900]] } }), kit = Calc.evaluate(G, over, { race: 'Kitsune' });
 near(kit.lethality, 3.2); near(kit.atk_speed, 1.7); near(kit.crit_dmg, 1.65);
+// Foxfire set off again while it is active does nothing: 3 s on, then the wait for the next one (a build maker, 2026-12-24)
+near(kit.foxfire_dps, kit.unforged_damage * 0.3 * 3 / (3 + 1 / (0.5 * kit.attack_rate)));
 const list = Calc.races(G, legend, {}, 'dps');
 assert(list.length === data.races.length && list.every((r, i) => !i || r.value <= list[i - 1].value));
 console.log('races', list.slice(0, 5).map(r => `${r.name} ${Math.round(r.dps)}`).join(', '));

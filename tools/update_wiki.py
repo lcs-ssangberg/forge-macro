@@ -92,7 +92,9 @@ PATCHES = [
     ("? hit * procs.fire_dmg", "? unforged * procs.fire_dmg"),
     ("? hit * procs.poison_dmg", "? unforged * procs.poison_dmg"),
     ("? hit * procs.lightning_dmg", "? unforged * procs.lightning_dmg"),
-    ("? unforged * (1 + totals.lethality) * procs.foxfire_dmg", "? unforged * procs.foxfire_dmg"),
+    # (Foxfire that is set off again while it is active does nothing: a build maker in the Discord, 2026-12-24)
+    ("? unforged * (1 + totals.lethality) * procs.foxfire_dmg * (1 - Math.exp(-procs.foxfire_chance * atkRate * procs.foxfire_duration))",
+     "? unforged * procs.foxfire_dmg * dotTickRate(procs.foxfire_chance, atkRate, procs.foxfire_duration, 0)"),
     ("prismaticShiftDps(hit, atkRate, tdm)\n      :", "prismaticShiftDps(unforged, atkRate, tdm)\n      :"),
     ("? baseHit * critMult * procs.meteor_dmg", "? unforged * procs.meteor_dmg"),
     ("? hit * procs.arcane_dmg", "? unforged * procs.arcane_dmg"),

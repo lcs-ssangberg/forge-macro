@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - App: Foxfire no longer counts too high
+- Foxfire (Kitsune) that is set off again while it is active does nothing, like burn and poison. The app counted it as if the time started over, which made Foxfire's own damage about 25 to 30% too high at normal attack speeds. Other races are not affected.
+
 ## 2026-12-24 - Raids: no rejoin at the start (not yet tried in the game)
 - The raids macro no longer leaves and rejoins the game when you start it, which saves about 25 s. It was there to reset the camera, which the race menu step now does. In the maker's logs since 2026-12-16, 18 starts without a rejoin all found the boss door. It still rejoins after a missed door, after 2 errors in a row and after a disconnect. The option `--no-rejoin` is gone.
 
