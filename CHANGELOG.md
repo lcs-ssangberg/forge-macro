@@ -6,6 +6,13 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - App: five mistakes in the calculator
+- **Glacier Explosion** (Frost Star) has a 50% chance on a crit, as the ore's text says. The wiki's calculator uses 30%.
+- **Gear score** leaves out what only works in a fight for Golemites too (Polar Shift, sigils), and what depends on your health, hits and allies.
+- **Dryad's Vital Power** counts: burn, poison, black hole and lightning +5% per 1,000 health, up to 50%.
+- **Orc Lord** and **Minotaur** get their extra damage at low health ("Health you are missing").
+- A Golemite's Starfall no longer gets the Galaxite bonus twice.
+
 ## 2026-12-24 - App: Echotite, Foxfire and Fireatacckite's sigils
 - **Fireatacckite's sigils** (Forbidden Grimoire) count now, as an average: 8 of every 15 seconds one of its random buffs, if you stand in it. Its health buff is not counted, and gear score leaves the sigils out.
 - **Echotite's second hit** only comes on normal swings, not on skills. The app let it double skills too, so the Optimizer picked 10% Echotite for builds that use skills.

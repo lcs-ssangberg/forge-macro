@@ -1149,7 +1149,7 @@ var ForgeEngine = (function () {
       lethality: Math.min(lethality, CAPS.lethality)
         + raceValue(UNCAPPED_RACE_LETHALITY, race)
         + raceValue(UNCAPPED_CLASS_LETHALITY, cls)
-        + warbringer,
+        + warbringer + (race === 'Minotaur' && build.hp_missing > 0.5 ? RACE_BERSERK.Minotaur : 0.0),
       crit_chance: Math.min(crit_chance, CAPS.crit_chance) + (inGrove ? DRYAD_GROVE_CRIT_CHANCE : 0.0),
       crit_dmg: Math.min(crit_dmg, CAPS.crit_dmg)
         + raceValue(UNCAPPED_RACE_CRIT_DMG, race)
@@ -1244,7 +1244,7 @@ var ForgeEngine = (function () {
         reverberation = Math.max(reverberation, chance);
       }
     });
-    var starfallDmg = maxOf([slotMax(build.slots, shares, game, 'starfall_dmg')].concat(golemiteValues(build, 'starfall_dmg')));
+    var starfallDmg = maxOf([slotMax(build.slots, shares, game, 'starfall_dmg') * (galaxiteAmount > 0 ? STARFALL_GALAXITE_MULT : 1.0)].concat(golemiteValues(build, 'starfall_dmg')));
     var starfallCooldowns = [];
     build.slots.forEach(function (slot, i) {
       if (slot.name === STARFALL_ORE && shares[i] >= SHARE_GATE) { starfallCooldowns.push(STARFALL_COOLDOWN); }
@@ -1519,7 +1519,7 @@ var ForgeEngine = (function () {
       * gameChance(procs.glacier_chance, procs.glacier_dmg > 0) * critShare * atkRate;
     var galaxiteAmount = 0.0;
     build.slots.forEach(function (s) { if (s.name === 'Galaxite') { galaxiteAmount += s.amount; } });
-    var starfallMult = galaxiteAmount > 0 ? STARFALL_GALAXITE_MULT : 1.0;
+    var starfallMult = 1.0;
     var starfall_dps = atkRate && procs.starfall_dmg > 0
       ? unforged * procs.starfall_dmg * starfallMult
         * cooldownRate(gameChance(procs.starfall_chance, true), atkRate, procs.starfall_cooldown)

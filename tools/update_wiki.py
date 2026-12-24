@@ -113,7 +113,11 @@ PATCHES = [
     ("    var lightningDmg = slotSum(build.slots, shares, game, 'lightning_dmg') + ab.lightning_dmg\n      + golemiteSum(build, 'lightning_dmg');",
      "    var lightningDmg = Math.min(2.5, slotSum(build.slots, shares, game, 'lightning_dmg') + ab.lightning_dmg\n      + golemiteSum(build, 'lightning_dmg'));"),
     ("slotSum(build.slots, shares, game, 'starfall_dmg') + golemiteSum(build, 'starfall_dmg')",
-     "maxOf([slotMax(build.slots, shares, game, 'starfall_dmg')].concat(golemiteValues(build, 'starfall_dmg')))"),
+     "maxOf([slotMax(build.slots, shares, game, 'starfall_dmg') * (galaxiteAmount > 0 ? STARFALL_GALAXITE_MULT : 1.0)].concat(golemiteValues(build, 'starfall_dmg')))"),
+    # ... and Galaxite in the weapon only makes the weapon's own Starfall stronger (a Golemite's has its own Galaxite in it already)
+    ("    var starfallMult = galaxiteAmount > 0 ? STARFALL_GALAXITE_MULT : 1.0;\n", "    var starfallMult = 1.0;\n"),
+    # Minotaur's Bull's Fury (under half health) counts; the wiki only shows it as a separate number
+    ("        + warbringer,\n", "        + warbringer + (race === 'Minotaur' && build.hp_missing > 0.5 ? RACE_BERSERK.Minotaur : 0.0),\n"),
     ("slotSum(build.slots, shares, game, 'stellar_mark_dmg') + golemiteSum(build, 'stellar_mark_dmg')",
      "maxOf([slotMax(build.slots, shares, game, 'stellar_mark_dmg')].concat(golemiteValues(build, 'stellar_mark_dmg')))"),
     ("slotSum(build.slots, shares, game, 'ancient_poison_dmg') + golemiteSum(build, 'ancient_poison_dmg')",
@@ -265,6 +269,8 @@ def main():
     pages = get([f"Data:{n}.json" for n in JSON_PAGES] + [f"Module:{n}/Data" for n in MODULES.values()]
                 + ["Module:TowerOfHell/Rewards", "Module:Accessories/SubStats/Data", "MediaWiki:ForgeCalculator.js", "Weapon Mastery"])
     calc = {n[0].lower() + n[1:]: json.loads(pages[f"Data:{n}.json"]) for n in JSON_PAGES}
+    # (the wiki's calculator says 30%, its page of the ore and the ore's text at 10% and 30% of the mix say 50%)
+    next(o for o in calc["ores"]["ores"] if o["name"] == "Frost Star")["stats"]["glacier_chance"] = {"base": 50.0, "max": 50.0, "divisor": 100}
     mods = {k: lua_table(pages[f"Module:{n}/Data"]) for k, n in MODULES.items()}
     names = [o["name"] for o in calc["ores"]["ores"]]
     # (some are spelled differently in the wiki's two lists: Blue Crystal / Blue Crystal Ore, Aurelia-no-Ki / Aurelia-No-Ki)

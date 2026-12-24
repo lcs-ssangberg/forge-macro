@@ -80,7 +80,7 @@ var Calc = (function (E) {
      o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), night (true unless it's false)} */
   function evaluate(G, items, o) {
     o = o || {};
-    var add = {}, golems = [], weapon = items.weapon || {}, wslots = slots(weapon);
+    var add = {}, golems = [], calmGolems = [], weapon = items.weapon || {}, wslots = slots(weapon);
     function put(k, v) {
       var how = (STATS.filter(function (s) { return s[0] === k; })[0] || [])[2];
       if (!(v > 0 || v < 0)) { return; }
@@ -106,7 +106,7 @@ var Calc = (function (E) {
     ['golem1', 'golem2'].forEach(function (s) {
       var g = items[s];
       if (!g || !slots(g).length) { return; }
-      var key = slots(g).map(function (x) { return x.name + x.amount; }).join(), made = G.golems[key] || (G.golems[key] = E.golem(slots(g), G.game)), st = Object.assign({}, made.stats), list = E.mergeSlots(slots(g), G.game.select_ore), shares = E.slotShares(list);
+      var key = slots(g).map(function (x) { return x.name + x.amount; }).join(), made = G.golems[key] || (G.golems[key] = Object.assign(E.golem(slots(g), G.game), { calm: E.golem(slots(g), G.calm).stats })), st = Object.assign({}, made.stats), list = E.mergeSlots(slots(g), G.game.select_ore), shares = E.slotShares(list);
       list.forEach(function (x, i) {   // a Golemite has its ores' armor traits as well as their weapon traits
         if (x.name === 'Bismuth' && shares[i] >= 0.1 - 1e-9) { vital = Math.max(vital, made.scaling); }   // (the best one counts: burns of +6% with two of them, the game 2026-12-24)
         var ore = G.game._ore_index.get(x.name) || {}, d = (G.data.ores[x.name] || {}).defence || {}, k = strength(shares[i]) * made.scaling;
@@ -116,7 +116,7 @@ var Calc = (function (E) {
         });
       });
       st.level = +g.level || 0;
-      golems.push(st);
+      golems.push(st); calmGolems.push(made.calm);
     });
     var hp = health(G, items, o, add, wslots);
     var ab = {};
@@ -131,7 +131,7 @@ var Calc = (function (E) {
       armor_atk_speed: (add.atk_speed || 0) / 100, weapon_damage: (add.weapon_damage || 0) / 100, abilities: ab, golemites: golems,
       armor_helmet: setName((items.helmet || {}).name || ''), armor_chestplate: setName((items.chestplate || {}).name || ''),
       armor_leggings: setName((items.leggings || {}).name || ''), armor_ores: ARMOR.map(function (s) { return slots(items[s]); }),
-      hits_taken: +o.hits_taken || 0, damage_taken: +o.damage_taken || 0, hp_missing: (+o.hp_missing || 0) / 100, allies: +o.allies || 0, max_hp: hp.hp
+      hits_taken: +o.hits_taken || 0, damage_taken: +o.damage_taken || 0, hp_missing: (+o.hp_missing || 0) / 100, orc_lord_hp_missing: (+o.hp_missing || 0) / 100, allies: +o.allies || 0, max_hp: hp.hp
     }, b = E.calculate(build, G.game);
     // skills: at most two (there are two slots), only when they add damage. While one is being used nothing is swung, but every hit of it can set
     // off effects as a swing does, and those then take that hit's damage: chance x effect x weapon x skill (build makers in the game's Discord, 2026-12-22)
@@ -174,8 +174,10 @@ var Calc = (function (E) {
     list.forEach(function (x, i) { if (x.name === 'Fireatacckite') { blast *= 1 + SIGIL_BLAST * SIGIL_TIME * strength(shares[i]); } });
     if (blast > 1) { b.total_dps += b.explosion_dps * (blast - 1); b.explosion_dps *= blast; }
     if (hp.vital) { vital = 1; }
-    if (vital) {   // Vital Power (Bismuth in armor, whole from 10% on; a Golemite gives its part): 1% per 500 health, up to 20%
-      ['fire_dps', 'poison_dps', 'blackhole_dps', 'lightning_dps'].forEach(function (k) { var more = b[k] * vital * Math.min(20, Math.floor(hp.hp / 500)) / 100; b[k] += more; b.total_dps += more; });
+    // Vital Power (Bismuth in armor, whole from 10% on; a Golemite gives its part): 1% per 500 health, up to 20%. A Dryad's own: 5% per 1,000, up to 50%
+    var stronger = vital * Math.min(20, Math.floor(hp.hp / 500)) + (o.race === 'Dryad' ? Math.min(50, 5 * Math.floor(hp.hp / 1000)) : 0);
+    if (stronger) {
+      ['fire_dps', 'poison_dps', 'blackhole_dps', 'lightning_dps'].forEach(function (k) { var more = b[k] * stronger / 100; b[k] += more; b.total_dps += more; });
     }
     b.hp = hp.hp; b.ehp = hp.ehp; b.defence = hp;
     // Full Shogun: 3 blocks or parries, and the next attack deals 150% more, a skill too (the wiki; "it works on skills": nuke builds in the Discord, 2026-12-20)
@@ -195,7 +197,7 @@ var Calc = (function (E) {
     // or timed ones (theforge.gg/gear-score; players in the Discord 2026-12-14). Kitsune's bonuses come after it, those of the other races are in it (the user,
     // 2026-12-22). It is the same by day and at night (the user, in the game)
     Object.defineProperty(b, 'gear_score', { enumerable: true, get: function () {
-      var dps = E.calculate(Object.assign({}, build, { race: build.race === 'Kitsune' ? '' : build.race, night: false,
+      var dps = E.calculate(Object.assign({}, build, { race: build.race === 'Kitsune' ? '' : build.race, night: false, golemites: calmGolems, hp_missing: 0, orc_lord_hp_missing: 0, hits_taken: 0, allies: 0,
         weapon_damage: build.weapon_damage - (set === 'Dusk' && night ? 0.2 : 0) }), G.calm).weapon_dps;
       return Math.sqrt(Math.max(0, dps) * Math.max(0, hp.hp / (1 - hp.lasting / 100)));
     } });

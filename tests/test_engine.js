@@ -154,6 +154,23 @@ const sigil = n => { const r = Calc.evaluate(G, { weapon: { name: 'Excalibur', o
 assert.deepStrictEqual([0, 5, 15].map(sigil), [[0, 0, 0], [0.21, 0.16, 0.16], [2.13, 1.6, 1.6]]);
 const bang = n => { const r = Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Fireatacckite', 15 * n], ['Aidaite', 35 - 15 * n], ['Kitsunite', 15]] } }, {}); return r.explosion_dps / r.unforged_damage / r.attack_rate; }; near(bang(1) / bang(0), 1 + 0.5 * 8 / 75);
 
+{
+// what only works in a fight stays out of gear score, a Golemite's part of it and a race's too
+const sword = { name: 'Excalibur', ores: [['Aidaite', 35], ['Galaxite', 15]] }, withGolem = n => ({ weapon: sword, golem1: { ores: n, level: 25 } }), bare = Calc.evaluate(G, { weapon: sword }, {});
+['Fireatacckite', 'Frost Star'].forEach(n => near(Calc.evaluate(G, withGolem([[n, 10]]), {}).gear_score, bare.gear_score));
+near(Calc.evaluate(G, { weapon: sword }, { race: 'Orc Lord', hp_missing: 60 }).gear_score, Calc.evaluate(G, { weapon: sword }, { race: 'Orc Lord' }).gear_score);
+// low health: Orc Lord +7.5% Lethality for every 10% missing, Minotaur +30% under half
+[['Orc Lord', 60, 0.45], ['Minotaur', 60, 0.3], ['Minotaur', 40, 0], ['Human', 60, 0]].forEach(([race, hp_missing, more]) =>
+  near(Calc.evaluate(G, { weapon: sword }, { race, hp_missing }).lethality - Calc.evaluate(G, { weapon: sword }, { race }).lethality, more));
+// Dryad's Vital Power: 5% per 1,000 health on burn, poison, black hole and lightning
+const wood = { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Kitsunite', 15], ['Aidaite', 20]] }, chestplate: { name: 'Dark Knight Chestplate', ores: [['Aidaite', 20]], enhance: 9 } }, tree = Calc.evaluate(G, wood, { race: 'Dryad' }), man = Calc.evaluate(G, wood, { race: 'Human' });
+assert(tree.hp >= 1000); ['fire_dps', 'blackhole_dps', 'lightning_dps'].forEach(k => near(tree[k] / man[k], 1 + 0.05 * Math.min(10, Math.floor(tree.hp / 1000)))); near(tree.explosion_dps, man.explosion_dps);
+// Glacier Explosion: 50% on a crit (the ore's text); a Golemite's Starfall doesn't get the weapon's Galaxite on top
+near(G.game._ore_index.get('Frost Star').stats.glacier_chance.max, 50);
+const falls = w => { const r = Calc.evaluate(G, { weapon: w, golem1: { ores: [['Frost Star', 5], ['Galaxite', 5]], level: 25 } }, {}); return r.starfall_dps / r.unforged_damage; };
+near(falls(sword), falls({ name: 'Excalibur', ores: [['Aidaite', 50]] }));
+}
+
 // Echotite's echo is a full second swing, crit and Lethality too (the user, 2026-12-24), more often with a Dagger; getting hit makes a Krampus' skills come back sooner
 const echo = (name, rows) => { const r = Calc.evaluate(G, { weapon: { name, ores: [['Aidaite', 45], ['Echotite', 5]], rows } }, {}); return r.reverberation_dps / r.weapon_dps; }; near(echo('Excalibur', []), 9 / 101); near(echo('Excalibur', [['lethality', 100]]), 9 / 101); near(echo('Dagger', []), 21 / 101);   // (the engine's rolls are 0 to 100)
 // ... and only of a swing, never of a skill (the user, 2026-12-24)
