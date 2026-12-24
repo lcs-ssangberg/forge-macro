@@ -164,7 +164,7 @@ near(belt().lethality, m0.lethality + 0.2); near(belt().crit_dmg, m0.crit_dmg); 
 near(Calc.evaluate(G, legend, { race: 'Kitsune' }).gear_score, m0.gear_score); assert(Calc.evaluate(G, legend, { race: 'Frost Wyrm' }).gear_score > m0.gear_score * 1.02);
 // Bismuth in armor: its regeneration and Vital Power are whole from 10% on, its damage stats a tenth
 const bis = n => Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Aidaite', 50]], rows: [['fire_dmg', 30], ['fire_chance', 50], ['fire_time', 3]] }, chestplate: { name: "Juggernaut's Chestplate", ores: [['Aidaite', 60 - n], ['Bismuth', n]], enhance: 9 } }, {});
-near(bis(6).defence.regen, 6); near(bis(18).defence.regen, 6); near(bis(6).lethality - bis(0).lethality, 0.015);
+const fromOres = r => (r.defence.regen - r.hp / 100) / (1 + r.defence.vitality / 100); near(fromOres(bis(6)), 6); near(fromOres(bis(18)), 6); near(bis(6).lethality - bis(0).lethality, 0.015);
 const vital = Math.floor(bis(6).hp / 500) / 100; assert(vital > 0.05 && bis(6).fire_dps > 0); near(bis(6).fire_dps / bis(0).fire_dps, 1 + vital);
 // full Shogun: three blocks make the next attack deal 150% more; nothing without blocks or with a piece missing
 const shogun = Calc.evaluate(G, post, { blocks: 0.3 }), still = Calc.evaluate(G, post, {}); near(shogun.total_dps - still.total_dps, 0.1 * 1.5 * still.weapon_dps / still.attack_rate); near(Calc.evaluate(G, legend, { blocks: 0.3 }).total_dps, m0.total_dps);
