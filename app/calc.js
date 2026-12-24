@@ -179,7 +179,9 @@ var Calc = (function (E) {
       b.total_dps += b.focus_dps;
     }
     b.life_steal = hp.life_steal;
-    b.heal_per_hit = Math.min(b.forged_damage * hp.life_steal / 100, hp.hp * 0.08);
+    b.heal_limit = hp.hp * 0.08;
+    b.heal_per_hit = Math.min(b.forged_damage * hp.life_steal / 100, b.heal_limit);
+    b.steal_ps = b.heal_per_hit * b.attack_rate * (1 - b.skills_busy); b.heal_ps = b.steal_ps + hp.regen;   // (a second; what skills heal is not known, so not counted)
     // √(DPS × effective health): the weapon's own hits, and health with only damage reduction. No shields, dodges, parries, effects that trigger on hit
     // or timed ones (theforge.gg/gear-score; players in the Discord 2026-12-14). Kitsune's bonuses come after it, those of the other races are in it (the user,
     // 2026-12-22). It is the same by day and at night (the user, in the game)
@@ -250,11 +252,12 @@ var Calc = (function (E) {
 
   /* Where each stat comes from: what goes missing without one source, with the caps lifted. In %. */
   function breakdown(G, items, o) {
-    var keep = {}, out = {}, stats = ['lethality', 'moon', 'crit_chance', 'crit_dmg', 'atk_speed', 'vitality'];
+    var keep = {}, out = {}, stats = ['lethality', 'moon', 'crit_chance', 'crit_dmg', 'atk_speed', 'vitality', 'life_steal'], most = CAP.life_steal;
     Object.keys(E.CAPS).forEach(function (k) { keep[k] = E.CAPS[k]; E.CAPS[k] = 1e9; });
+    CAP.life_steal = 1e9;
     function read(i, opt) {
       var r = evaluate(G, i, opt);
-      return stats.map(function (s) { return s === 'vitality' ? r.defence.vitality : r[s] * 100; });
+      return stats.map(function (s) { return s === 'vitality' ? r.defence.vitality : s === 'life_steal' ? r.life_steal : r[s] * 100; });
     }
     function without(keys, field) {
       var c = Object.assign({}, items);
@@ -270,7 +273,7 @@ var Calc = (function (E) {
         ['Armor set', without(ARMOR, ['name']), o], ['Runes', without(['weapon'].concat(ARMOR), ['rows', 'runes']), o],
         ['Accessories', without(Object.keys(ACCESSORIES)), o], ['Golemites', without(['golem1', 'golem2']), o],
         ['Mastery', items, Object.assign({}, o, { mastery: 0 })], ['Race', items, Object.assign({}, o, { race: '' })], ['Achievement', items, Object.assign({}, o, { achievement: '' })]];
-      stats.forEach(function (s, i) { out[s] = { total: all[i], cap: s === 'vitality' ? null : s === 'moon' ? CAP.moon : keep[s] * 100, from: [] }; });
+      stats.forEach(function (s, i) { out[s] = { total: all[i], cap: s === 'vitality' ? null : s === 'moon' ? CAP.moon : s === 'life_steal' ? most : keep[s] * 100, from: [] }; });
       src.forEach(function (x) {
         read(x[1], x[2]).forEach(function (v, i) {
           var d = all[i] - v;
@@ -279,6 +282,7 @@ var Calc = (function (E) {
       });
     } finally {
       Object.keys(keep).forEach(function (k) { E.CAPS[k] = keep[k]; });
+      CAP.life_steal = most;
     }
     return out;
   }
@@ -459,7 +463,7 @@ var Calc = (function (E) {
       s.runes.forEach(function (out) { RUNE_LINES.forEach(function (l, i) { if (i !== out) { r[l[0]] = (r[l[0]] || 0) + l[1]; } }); });
       Object.keys(s.mix).forEach(function (k) {
         it[k] = k.indexOf('golem') === 0 ? { name: 'Golemite', ores: s.mix[k], rows: [], level: 25 }
-          : { name: s.names[k], ores: s.mix[k], quality: 100, enhance: enhance, rows: k === 'weapon' ? Object.keys(r).map(function (n) { return [n, r[n]]; }) : [['vitality', ARMOR_RUNE * runes]].concat(bestRoll('Ward Patch').map(function (m) { return [m[0], m[0] === 'shield' ? m[1] * runes : runes && m[1]]; })) };   // (Ward Patch in armor)
+          : { name: s.names[k], ores: s.mix[k], quality: 100, enhance: enhance, rows: k === 'weapon' ? Object.keys(r).map(function (n) { return [n, r[n]]; }).concat(bestRoll('Drain Edge').map(function (m) { return [m[0], m[1] * runes]; })) : [['vitality', ARMOR_RUNE * runes]].concat(bestRoll('Ward Patch').map(function (m) { return [m[0], m[0] === 'shield' ? m[1] * runes : runes && m[1]]; })) };   // (Drain Edge in the weapon, Ward Patch in armor)
       });
       if (wears) {
         KEYS.forEach(function (k) {

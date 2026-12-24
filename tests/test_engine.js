@@ -241,6 +241,10 @@ assert.deepStrictEqual(Calc.traits(G, { kind: 'belt', name: 'Eclipse Belt' }).fi
   const all = Object.fromEntries(Object.entries(worn).map(([k, v]) => [k, Calc.ARMOR.includes(k) ? { ...v, runes: [patch(28, 33), patch(28, 33)] } : v])), a = Calc.evaluate(G, all, you); near(a.defence.shield, 80); near(a.ehp / base.ehp, (1 - 0.7 * base.defence.shield / 100) / (1 - 0.7 * 0.8));
   const lone = Calc.evaluate(G, { helmet: { ...worn.helmet, ores: [['Invertite', 10]], runes: [patch(18, 20), patch(28, 33)] } }, you).defence; near(lone.shield_chance, 33); near(lone.shield, 46);
   const ward = Calc.upgrades(G, worn, you, 'ehp', []).find(u => u.slot === 'helmet' && /^Ward Patch in all 2/.test(u.text)); assert(ward.ehp > 50); assert.deepStrictEqual(ward.item.rows, worn.helmet.rows);
+  // healing: Life Steal of each normal hit (at most 8% of health a hit) and regeneration; where the Life Steal comes from
+  near(base.heal_per_hit, Math.min(base.forged_damage * base.life_steal / 100, base.hp * 0.08)); near(base.heal_ps, base.heal_per_hit * base.attack_rate + base.defence.regen); assert(base.heal_per_hit > 1000 && base.defence.regen > 0);
+  const drain = n => ({ ...worn, weapon: { ...worn.weapon, enhance: 9, rows: [], runes: Array.from({ length: n }, () => ({ name: 'Drain Edge', main: Calc.bestRoll('Drain Edge'), rows: [] })) } }), steal = n => Calc.breakdown(G, drain(n), you).life_steal;
+  near(steal(3).total - steal(2).total, 28); near(steal(3).from.find(f => f[0] === 'Runes')[1], 84); assert(Calc.evaluate(G, drain(3), you).heal_ps > Calc.evaluate(G, drain(2), you).heal_ps); near(Calc.CAP.life_steal, 100);
   assert.deepStrictEqual(Calc.bestRoll('Thunder Shard'), [['lightning_dmg', 100], ['lightning_chance', 60], ['lightning_cooldown', 2]]);   // (a short cooldown is the good roll)
   assert(data.runes.every(r => !/\?/.test(r.text) && !/ I+:/.test(r.text)) && Object.keys(Calc.RUNES).every(n => data.runes.some(r => r.name === n)));
 }
