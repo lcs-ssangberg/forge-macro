@@ -85,13 +85,15 @@ var Calc = (function (E) {
     mastery.bonuses.forEach(function (b) { if (b[0] <= (+o.mastery || 0) && MASTERY[b[1]]) { put(MASTERY[b[1]], b[2]); } });
     Object.keys(ACCESSORIES).forEach(function (s) {
       var main = +(items[s] || {}).main || 0;
+      if (s === 'earring' && items[s] && items[s].stat && items[s].stat !== type) { return; }   // ("+24.7% Gauntlet Damage": only for that weapon type; the game, 2026-12-24)
       put(s === 'belt' ? (items[s] || {}).stat || 'lethality' : ACCESSORIES[s], main);   // (a belt has one of BELT)
     });
     if (ARMOR_SMITH.indexOf(o.achievement) >= 0) { put('vitality', parseFloat(o.achievement.slice(10))); }
     var extra = RACE_EXTRA[o.race] || {};
     Object.keys(extra).forEach(function (k) { put(k, extra[k]); });
     var set = accessorySet(items);
-    if (set === 'Eclipse') { put('blast_dmg', 20); }
+    // Eclipse: explosions x1.2 from 2 pieces on (the game, 2026-12-24: 615.2 a hit from 1,025.38 with a 50% explosion)
+    var blast = Object.keys(ACCESSORIES).filter(function (s) { return /^Eclipse/.test((items[s] || {}).name); }).length >= 2 ? 1.2 : 1, vital = 0;
     var night = o.night !== false;
     if (set === 'Dusk') { put('atk_speed', 10); put('weapon_damage', night ? 20 : 0); }
     ['golem1', 'golem2'].forEach(function (s) {
@@ -99,6 +101,7 @@ var Calc = (function (E) {
       if (!g || !slots(g).length) { return; }
       var key = slots(g).map(function (x) { return x.name + x.amount; }).join(), made = G.golems[key] || (G.golems[key] = E.golem(slots(g), G.game)), st = Object.assign({}, made.stats), list = E.mergeSlots(slots(g), G.game.select_ore), shares = E.slotShares(list);
       list.forEach(function (x, i) {   // a Golemite has its ores' armor traits as well as their weapon traits
+        if (x.name === 'Bismuth' && shares[i] >= 0.1 - 1e-9) { vital = Math.max(vital, made.scaling); }   // (the best one counts: burns of +6% with two of them, the game 2026-12-24)
         var ore = G.game._ore_index.get(x.name) || {}, d = (G.data.ores[x.name] || {}).defence || {}, k = strength(shares[i]) * made.scaling;
         put('vitality', (d.vitality || 0) * k); put('skill_dmg', (d.skill_dmg || 0) * k); put('neg_vitality', (d.neg_vitality || 0) * k);
         ['lethality', 'crit_chance', 'crit_dmg', 'atk_speed'].forEach(function (s) {
@@ -160,8 +163,10 @@ var Calc = (function (E) {
         b = r;
       }
     }
-    if (hp.vital) {   // Vital Power (Bismuth in armor, whole from 10% on): 1% per 500 health, up to 20%
-      ['fire_dps', 'poison_dps', 'blackhole_dps', 'lightning_dps'].forEach(function (k) { var more = b[k] * Math.min(20, Math.floor(hp.hp / 500)) / 100; b[k] += more; b.total_dps += more; });
+    if (blast > 1) { b.total_dps += b.explosion_dps * (blast - 1); b.explosion_dps *= blast; }
+    if (hp.vital) { vital = 1; }
+    if (vital) {   // Vital Power (Bismuth in armor, whole from 10% on; a Golemite gives its part): 1% per 500 health, up to 20%
+      ['fire_dps', 'poison_dps', 'blackhole_dps', 'lightning_dps'].forEach(function (k) { var more = b[k] * vital * Math.min(20, Math.floor(hp.hp / 500)) / 100; b[k] += more; b.total_dps += more; });
     }
     b.hp = hp.hp; b.ehp = hp.ehp; b.defence = hp;
     // Full Shogun: 3 blocks or parries, and the next attack deals 150% more, a skill too (the wiki; "it works on skills": nuke builds in the Discord, 2026-12-20)

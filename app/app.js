@@ -100,13 +100,16 @@ function namesFor(kind) {
 function newItem(kind, name) {
   const i = { id: uid(), kind, name, ores: [], rows: [], quality: 100, enhance: 0 };
   if (kind === 'golem') i.level = 1;
+  if (kind === 'earring') i.stat = weaponType() || undefined;
   if (kind in Calc.ACCESSORIES) i.main = parseFloat(D.accessories.accessories.find(a => a.name === name).min) || 0;
   store.items.push(i);
   return i;
 }
+const weaponType = () => (G.game._weapon_index.get(itemIn('weapon')?.name) || {}).type;
+const mainName = i => i.kind === 'belt' ? statName(i.stat || 'lethality') : i.kind === 'earring' ? `${i.stat || 'Weapon'} Damage` : MAIN[i.kind].replace(' %', '');
 const unit = k => /_time$|_cooldown$/.test(k) ? 's' : '%';
 const inRunes = i => (i.runes || []).slice(0, Calc.sockets(i)).filter(Boolean);
-const statsOf = i => [i.main ? `${i.kind === 'belt' ? statName(i.stat || 'lethality') : MAIN[i.kind].replace(' %', '')} ${i.main}%` : '', ...(i.rows || []).filter(r => r[1]).map(r => `${statName(r[0])} ${r[1]}${unit(r[0])}`)].filter(Boolean).join(', ');
+const statsOf = i => [i.main ? `${mainName(i)} ${i.main}%` : '', ...(i.rows || []).filter(r => r[1]).map(r => `${statName(r[0])} ${r[1]}${unit(r[0])}`)].filter(Boolean).join(', ');
 function describe(i) { return [i.ores.map(o => `${o[1]} ${o[0]}`).join(', '), i.enhance ? '+' + i.enhance : '', inRunes(i).map(r => r.name).join(', '), statsOf(i), i.note].filter(Boolean).join(' · '); }
 
 function pick(title, options, done, group = '') {   // options with a group get a row of buttons to filter by it
@@ -334,7 +337,7 @@ function openCode(text) {   // someone else's: only known names and plain number
       return { name: r.name, main: list(r.main, n => own.includes(n)), rows: list(r.rows, n => can.includes(n)).slice(0, 3) };
     });
     if (kind === 'golem') it.level = num(i.level);
-    if (kind === 'belt' && Calc.BELT.includes(i.stat)) it.stat = i.stat;
+    if (kind === 'belt' && Calc.BELT.includes(i.stat) || kind === 'earring' && D.mastery[i.stat]) it.stat = i.stat;
     made.push(it); slots[s] = it.id;
   }
   if (!made.length) throw new Error('There is no gear in this code.');
@@ -397,7 +400,8 @@ function editor(i) {
       i.kind !== 'golem' && h('button', { class: 'flat', title: 'Another piece with the same ores and stats', onclick: () => pick('Change to', namesFor(i.kind), n => { i.name = n; again(); }) }, 'Change'), slotButtons(), h('button', { class: 'flat', onclick: () => { delete setup.slots[slot]; again(); } }, 'Take off')),
     extra ? [
       h('h3', {}, 'Main stat'), i.kind === 'belt' && h('div', { class: 'row chips' }, Calc.BELT.map(k => h('button', { class: 'chip' + ((i.stat || 'lethality') === k ? ' on' : ''), 'aria-pressed': String((i.stat || 'lethality') === k), onclick: () => { i.stat = k; again(); } }, statName(k)))),
-      roll(i.kind === 'belt' ? statName(i.stat || 'lethality') : MAIN[i.kind].replace(' %', ''), i.main || 0, parseFloat(a.min), parseFloat(a.max), v => { i.main = v; }), !i.main && h('p', { class: 'bad small' }, 'It is 0 now: fill in what yours has.'),
+      i.kind === 'earring' && h('div', { class: 'row chips' }, Object.keys(D.mastery).map(k => h('button', { class: 'chip' + (i.stat === k ? ' on' : ''), 'aria-pressed': String(i.stat === k), onclick: () => { i.stat = k; again(); } }, k))),
+      roll(mainName(i), i.main || 0, parseFloat(a.min), parseFloat(a.max), v => { i.main = v; }), i.kind === 'earring' && (i.stat ? weaponType() && i.stat !== weaponType() && h('p', { class: 'bad small' }, `Not counted: it is for a ${i.stat} and you wear a ${weaponType()}.`) : h('p', { class: 'dim small' }, 'Pick the weapon type it says in the game: its main stat only works with that. Until then it counts for any weapon.')),
       h('h3', { style: 'margin-top:18px' }, 'Traits'), h('p', { class: 'dim small', style: 'margin:0 0 8px' }, `The ones ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind.toLowerCase()} can have that count for damage or health, at most three. A new one starts at the best roll at the highest upgrade: set what yours has.`), traitPicker(can, i.rows, again)]
     : [h('h3', {}, 'Ores'), i.ores.length > 0 && mixBar(i.ores), i.ores.map((o, k) => { const x = D.ores[o[0]]; return h('div', { class: 'orerow' }, pic(x.image, o[0]), h('span', { title: (i.kind === 'weapon' || i.kind === 'golem' ? x.weapon : x.armor).join('\n'), style: `color:${colour(x.rarity)}` }, h('span', { class: 'legend', style: `background:${PARTS[k]}` }), o[0]),
         number(o[1], v => { o[1] = Math.max(0, Math.floor(v)); shares(); }, { min: 0, step: 1, 'aria-label': 'How many ' + o[0] }), h('span', { class: 'share dim num' }, share(o)), h('button', { class: 'flat', 'aria-label': 'Remove ' + o[0], onclick: () => { i.ores.splice(k, 1); again(); } }, '×')); }),
@@ -492,6 +496,7 @@ function wearBuild(r, from) {   // as a new setup, so nothing you had changes
     if (i.id) continue;   // (kept from the setup)
     const c = Object.assign(newItem(kindOf(s), i.name), JSON.parse(JSON.stringify(i)), { note: 'from the optimizer' });
     if (GEAR.includes(s)) { const name = s === 'weapon' ? 'Drain Edge' : 'Rage Mark'; c.rows = []; c.runes = r.runes.map(l => ({ name, main: (Calc.RUNES[name] || []).map(m => [m[0], m[2]]), rows: s === 'weapon' ? l.map(x => x.slice()) : [['vitality', 10]] })); }
+    if (s === 'earring') c.stat = G.game._weapon_index.get(r.items.weapon.name)?.type;   // (the search assumes the right one)
     setup.slots[s] = c.id;
   }
   save(); go('calc');
