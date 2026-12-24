@@ -632,6 +632,72 @@ var Calc = (function (E) {
     return out.length ? Object.assign(out[0], { others: out.slice(1) }) : null;
   }
 
+  /* What to improve first: every single change to what is worn, the best one of each sort, the biggest gain first: [{slot, text, item (the changed piece) or
+     o (changed settings), gain: % of the objective, dps, ehp, gs: % too}]. allowed: ore names. A swap of ores keeps the amounts. */
+  function upgrades(G, items, o, objective, allowed) {
+    var field = OBJECTIVES[objective], now = evaluate(G, items, o), best = {}, type = (G.game._weapon_index.get((items.weapon || {}).name) || {}).type;
+    function stat(k) { return STATS.filter(function (s) { return s[0] === k; })[0][1]; }
+    function tryIt(sort, slot, text, change, use) {
+      var i = slot && Object.assign({}, items[slot], change), set = Object.assign({}, items);
+      if (i) { set[slot] = i; }
+      var r = evaluate(G, set, use || o), key = sort + slot;
+      if (r[field] > now[field] * 1.001 && (!best[key] || r[field] > best[key].r[field])) { best[key] = { slot: slot, text: text, item: i, o: use, r: r }; }
+    }
+    var ores = allowed.filter(function (n) { return G.game._ore_index.has(n); });
+    ['weapon'].concat(ARMOR, ['golem1', 'golem2']).forEach(function (s) {
+      var i = items[s];
+      if (!i || !slots(i).length) { return; }
+      i.ores.forEach(function (m, k) { ores.forEach(function (n) {
+        if (i.ores.some(function (x) { return x[0] === n; }) || s === 'weapon' && n === 'Ewalkerite') { return; }
+        var mix = i.ores.slice(); mix[k] = [n, m[1]];
+        if (plainEnough(mix)) { tryIt('ores', s, 'Forge it with ' + m[1] + ' ' + n + ' in place of ' + m[1] + ' ' + m[0], { ores: mix }); }
+      }); });
+      if (s.indexOf('golem') === 0) { if (+i.level < 25) { tryIt('level', s, 'Level ' + (+i.level || 0) + ' to 25', { level: 25 }); } return; }
+      if (i.quality != null && +i.quality < 100) { tryIt('quality', s, 'Quality ' + i.quality + '% to 100%', { quality: 100 }); }
+      var rolls = s === 'weapon' ? RUNE_LINES.map(function (l) { return RUNE_LINES.filter(function (x) { return x !== l; }); }) : [[['vitality', ARMOR_RUNE]]], open = sockets(i), typed = (i.rows || []).length > 0, runes = i.runes || [];
+      var up = (+i.enhance || 0) < 9 && Object.assign({}, i, { enhance: 9 });
+      if (up) { tryIt('enhance', s, 'Enhance +' + (+i.enhance || 0) + ' to +9', { enhance: 9 }); }
+      rolls.forEach(function (rows) {
+        var line = rows.map(function (l) { return stat(l[0]) + ' ' + l[1] + '%'; }).join(', '), name = s === 'weapon' ? 'Drain Edge' : 'Rage Mark';
+        function put(from, to) {
+          var l = [0, 1, 2].map(function (n) { return runes[n] || null; });
+          for (var n = from; n < to; n++) { l[n] = { name: l[n] ? l[n].name : name, main: l[n] ? l[n].main : (RUNES[name] || []).map(function (m) { return [m[0], m[2]]; }), rows: rows }; }
+          return l;
+        }
+        for (var n = 0; n < open; n++) {   // (stats typed in by hand are most likely the runes: nothing to add then)
+          if (runes[n]) { tryIt('rune', s, runes[n].name + ' with the best rolls: ' + line, { runes: put(n, n + 1) }); } else if (!typed) { tryIt('rune', s, 'A rune in the empty socket: ' + line, { runes: put(n, n + 1) }); }
+        }
+        if (up && sockets(up) > open) { tryIt('enhance', s, 'Enhance +' + (+i.enhance || 0) + ' to +9, with ' + (sockets(up) - open === 1 ? 'a rune in the new socket' : 'runes in the new sockets') + ': ' + line, { enhance: 9, runes: put(open, sockets(up)) }); }
+      });
+    });
+    var suit = Object.keys(ACCESSORIES).map(function (s) { return (items[s] || {}).name; }).filter(Boolean)[0], known = G.data.accessories.accessories;
+    Object.keys(ACCESSORIES).forEach(function (s) {
+      var i = items[s], a = known.filter(function (x) { return i ? x.name === i.name : x.name.toLowerCase() === (suit || 'Eclipse').split(' ')[0].toLowerCase() + ' ' + s; })[0], most = a && parseFloat(a.max);
+      if (!a) { return; }
+      if (!i) {
+        (s === 'belt' ? BELT : [type]).forEach(function (k) { tryIt('new', s, 'Wear a ' + a.name + (s === 'belt' ? ' with ' + stat(k) : s === 'earring' ? ' for a ' + type : '') + ', fully upgraded', { kind: s, name: a.name, ores: [], rows: [], main: most, stat: s === 'belt' || s === 'earring' ? k : undefined }); });
+        return;
+      }
+      var main = +i.main || 0, wrong = s === 'earring' && type && (i.stat ? i.stat !== type : !main);
+      if (wrong) { tryIt('main', s, 'One for a ' + type + ', ' + (main || most) + '%', { stat: type, main: main || most }); } else if (main < most) { tryIt('main', s, 'Main stat ' + main + '% to ' + most + '%', { main: most }); }
+      if (s === 'belt') { BELT.forEach(function (k) { if (k !== (i.stat || 'lethality') && !(i.rows || []).some(function (r) { return r[0] === k; })) { tryIt('belt', s, 'One with ' + stat(k) + ' as its main stat', { stat: k }); } }); }
+      var can = traits(G, i), rows = i.rows || [], mine = rows.filter(function (r) { return +r[1] > 0 && can.some(function (t) { return t[0] === r[0]; }); }), rest = rows.filter(function (r) { return mine.indexOf(r) < 0 && +r[1] > 0; });
+      can.forEach(function (t) {
+        if (s === 'belt' && t[0] === (i.stat || 'lethality')) { return; }
+        var had = mine.filter(function (r) { return r[0] === t[0]; })[0];
+        (had ? [had] : mine.length < 3 ? [null] : mine).forEach(function (r) {
+          if (r && r[0] === t[0] && +r[1] >= t[2]) { return; }
+          tryIt('trait', s, r ? stat(r[0]) + ' ' + r[1] + '% to ' + (r === had ? '' : stat(t[0]) + ' ') + t[2] + '%' : 'A trait more: ' + stat(t[0]) + ' ' + t[2] + '%', { rows: mine.filter(function (x) { return x !== r; }).concat([[t[0], t[2]]], rest) });
+        });
+      });
+    });
+    ['Damage Boost +20%', 'Attack Speed +20%', 'Crit Chance +35%', 'Vitality +25%'].forEach(function (n) { if (n !== o.achievement) { tryIt('achievement', '', 'Achievement ' + n + (o.achievement ? ' in place of ' + o.achievement : ''), null, Object.assign({}, o, { achievement: n })); } });
+    if ((+o.mastery || 0) < 100) { tryIt('mastery', '', 'Weapon mastery ' + (+o.mastery || 0) + ' to 100', null, Object.assign({}, o, { mastery: 100 })); }
+    function more(r, k) { return now[k] > 0 ? 100 * (r[k] / now[k] - 1) : 0; }
+    return Object.keys(best).map(function (k) { var b = best[k]; return { slot: b.slot, text: b.text, item: b.item, o: b.o, gain: more(b.r, field), dps: more(b.r, 'total_dps'), ehp: more(b.r, 'ehp'), gs: more(b.r, 'gear_score') }; })
+      .sort(function (a, b) { return b.gain - a.gain; });
+  }
+
   /* The setup with every race, by the objective. partial: the wiki's calculator doesn't know it, only its always-on stats count. */
   function races(G, items, o, objective) {
     var known = G.data.calc.races.races.map(function (r) { return r.name.toLowerCase(); });
@@ -680,7 +746,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

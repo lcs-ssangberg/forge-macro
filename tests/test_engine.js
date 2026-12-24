@@ -224,6 +224,19 @@ assert.strictEqual(dpsOf({ runes: [null, inlaid[1]] }), dpsOf({ rows: [['atk_spe
 assert(!Calc.traits(G, { kind: 'ring', name: 'Eclipse Ring' }).some(t => t[0] === 'lethality'));
 assert(!Calc.traits(G, { kind: 'necklace', name: 'Eclipse Necklace' }).some(t => t[0] === 'vitality'));
 assert.deepStrictEqual(Calc.traits(G, { kind: 'belt', name: 'Eclipse Belt' }).find(t => t[0] === 'lethality'), ['lethality', 5, 14.3]);
+// what to upgrade next: every line is one change that really gives what it says, the biggest gain first
+{
+  const you = { race: 'Dragon', achievement: 'Attack Speed +16%', mastery: 100 }, ores = ['Bismuth', 'Galaxite', 'Aidaite', 'Ewalkerite'], worn = Object.fromEntries(Object.entries(real).map(([k, v]) => [k, { kind: k.replace(/\d/, ''), ...v }])), base = Calc.evaluate(G, worn, you), up = Calc.upgrades(G, worn, you, 'dps', ores);
+  assert(up.length > 5 && up.every((u, i) => u.gain > 0 && (!i || up[i - 1].gain >= u.gain)));
+  up.forEach(u => near(100 * (Calc.evaluate(G, u.item ? { ...worn, [u.slot]: u.item } : worn, u.o || you).total_dps / base.total_dps - 1), u.gain));
+  const nine = up.find(u => u.slot === 'weapon' && /^Enhance \+8 to \+9, with a rune in the new socket/.test(u.text)); assert(nine && nine.item.enhance === 9 && nine.item.runes.filter(Boolean).length === 1);
+  assert(up.every(u => !(u.slot === 'weapon' && /Ewalkerite/.test(u.text)) && !/Forge it with/.test(u.text) || u.item.ores.every(m => ores.includes(m[0]) || worn[u.slot].ores.some(x => x[0] === m[0]))));
+  const wrong = { ...worn, earring: { name: 'Eclipse Earring', kind: 'earring', ores: [], rows: [], main: 24.7, stat: 'Gauntlet' } }, right = Calc.upgrades(G, wrong, you, 'dps', []).find(u => u.slot === 'earring' && /^One for a Colossal Sword/.test(u.text)); assert(right.gain > 15 && right.item.stat === 'Colossal Sword');
+  const bare = { weapon: { ...worn.weapon, rows: [], runes: [], enhance: 6 } }, list = Calc.upgrades(G, bare, you, 'dps', []); assert(list.some(u => /^A rune in the empty socket/.test(u.text)) && list.some(u => /^Wear an? .*(Ring|Belt|Earring)/.test(u.text)));
+  assert(!Calc.upgrades(G, worn, you, 'dps', []).some(u => /empty socket/.test(u.text)));   // (its runes were typed in by hand)
+  assert.strictEqual(Calc.evaluate(G, worn, you).total_dps, base.total_dps);   // (nothing you wear was changed)
+}
+
 // the slow searches
 part(3, () => {
 const best = Calc.optimize(G, items, {}, { slot: 'weapon', count: 22, objective: 'dps', allowed });

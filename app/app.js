@@ -81,7 +81,7 @@ function thing(name) {   // picture and rarity of anything that can drop
 /* ---- gear: every piece you own is an item; a setup says which item is in which slot */
 const kindOf = s => s.startsWith('golem') ? 'golem' : s;
 const itemIn = s => store.items.find(i => i.id === setup.slots[s]);
-const worn = () => Object.fromEntries(Calc.SLOTS.map(s => [s, itemIn(s)]).filter(x => x[1]));
+const worn = (of = setup) => Object.fromEntries(Calc.SLOTS.map(s => [s, store.items.find(i => i.id === of.slots[s])]).filter(x => x[1]));
 const minHp = () => ui.minhp ?? Math.floor(Calc.evaluate(G, worn(), setup.o).ehp / 1000) * 1000;   // to start with: what the setup has now
 const GOALS = [['balance', 'Balanced', 'Damage, with skills, and survival'], ['dps', 'Most damage', 'Normal attacks only'], ['skills', 'Skill spam', 'Your two best skills whenever they are ready'], ['nuke', 'Biggest hit', 'One charged-up skill (nuke)'], ['gs', 'Gear score', 'The number on your profile'], ['ehp', 'Tank', 'The highest EHP (effective HP)']];
 const GEAR = ['weapon', ...Calc.ARMOR], KINDS = [...GEAR, ...Object.keys(Calc.ACCESSORIES), 'golem'], kindName = k => SLOT_NAMES[k] || 'Golemite';
@@ -168,7 +168,7 @@ const view = {
           skillBox(o),
           h('details', { style: 'margin-top:10px', open: true }, h('summary', { class: 'dim' }, 'In a fight (armor effects like Frost Core\'s blizzard only happen when you are hit)'), h('div', { class: 'row', style: 'margin-top:8px' },
             [['hits_taken', 'Hits taken a second'], ['damage_taken', 'Damage of a hit'], ['hp_missing', 'Health missing %'], ['allies', 'Allies near'], ['blocks', 'Blocks or parries a second (full Shogun)']].map(([k, t]) => h('label', {}, t + ' ', number(o[k], v => { o[k] = v; }, { min: 0 }))))))),
-      h('div', { id: 'results' }))];
+      h('div', { id: 'results' })), h('div', { class: 'card', id: 'compare' })];
   },
   opt() {
     const it = itemIn(slot), can = GEAR;
@@ -188,6 +188,7 @@ const view = {
           (o.race || o.achievement) && check('race', 'Keep my race and achievement'), extras && check('keep', 'Keep my accessories and Golemites')),
         h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'go', id: 'buildgo', onclick: act(findBuild) }, 'Find the best build'), h('span', { class: 'dim small' }, `Weapon mastery ${fmt(+o.mastery || 0)}, ${o.night === false ? 'by day' : 'at night'} (from the calculator). Takes about 10 to 20 seconds.`))),
       h('div', { id: 'best' }, best()),
+      h('div', { id: 'next' }, nextUp()),
       h('details', { class: 'card', open: ui.one, ontoggle: e => { ui.one = e.target.open; } }, h('summary', {}, 'Only better ores, race or armor for the gear in this setup'),
         h('div', { class: 'row', style: 'margin-top:12px' }, can.map(s => h('button', { class: s === slot ? 'on' : '', onclick: () => { slot = s; ui.found = null; ui.count = 0; if (s !== 'weapon' && ui.objective === 'dps') ui.objective = 'ehp'; if (s === 'weapon') ui.objective = 'dps'; render(); } }, SLOT_NAMES[s]))),
         it ? h('div', { class: 'row', style: 'margin-top:12px' }, h('b', {}, it.name), h('label', {}, 'Ores to use ', h('input', { type: 'number', min: 3, max: 200, value: count, id: 'optcount', onchange: e => { ui.count = +e.target.value; } })), h('span', { class: 'dim' }, `${least} lock the type`),
@@ -429,6 +430,22 @@ function results() {
   h('div', { class: 'card' }, h('h3', {}, 'Health'), h('div', { class: 'big good num' }, fmt(r.hp)), line('EHP (effective HP)', fmt(r.ehp)), line('Formula', `${fmt(d.flat)} × ${fmt(1 + d.vitality / 100, 2)}` + (d.neg_vitality ? ` × ${fmt(1 - d.neg_vitality / 100, 2)}` : '')),
     d.reduction > 0 && line('Damage reduction', fmt(d.reduction, 1) + '%'), d.shield_chance > 0 && line('Shield', `${fmt(d.shield_chance)}% to take ${fmt(d.shield)}% less`), d.phantom + d.void_phase + d.parry > 0 && line('Dodge, phase, parry', [d.phantom, d.void_phase, d.parry].map(x => fmt(x) + '%').join(' · ')), d.regen > 0 && line('Regeneration a second', fmt(d.regen, 1))),
   h('div', { class: 'card' }, sources(worn(), setup.o)));
+  compare(r);
+}
+function compare(r) {   // this setup beside another one, in the same fight
+  const box = $('#compare'), others = store.setups.filter(s => s !== setup), head = h('h3', { style: 'margin:0' }, 'Compare with another setup');
+  if (!others.length) { box.replaceChildren(head, h('p', { class: 'dim', style: 'margin-bottom:0' }, 'You have one setup. Press "Copy setup" above, change something in the copy, and see here what it does.')); return; }
+  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
+  const x = Calc.evaluate(G, worn(b), Object.assign({}, b.o, same)), pc = k => e => 100 * e[k], mine = worn(), theirs = worn(b);
+  const rows = [['Damage a second', e => e.total_dps], ['Biggest hit', e => e.nuke], ['Gear score (about)', e => e.gear_score], ['Health', e => e.hp], ['EHP (effective HP)', e => e.ehp], ['Hits a second', e => e.attack_rate, 2], ['Lethality', pc('lethality'), 1, '%'], ['Critical Chance', pc('crit_chance'), 1, '%'],
+    ['Critical Damage', pc('crit_dmg'), 1, '%'], ['Attack Speed', pc('atk_speed'), 1, '%'], ['Vitality', e => e.defence.vitality, 1, '%'], ['Damage reduction', e => e.defence.reduction, 1, '%'], ['Life Steal', e => e.life_steal, 1, '%'], ['Skill Damage', e => e.skill_dmg, 1, '%']];
+  const text = i => i ? [h('b', {}, i.name), h('div', { class: 'dim small' }, describe(i))] : h('span', { class: 'dim' }, 'Nothing'), plain = i => i && JSON.stringify([i.name, i.ores, i.rows, inRunes(i), i.quality, i.enhance, i.main, i.stat, i.level]);
+  const gear = Calc.SLOTS.filter(s => plain(mine[s]) !== plain(theirs[s])), you = [['Race', 'race'], ['Achievement', 'achievement'], ['Weapon mastery', 'mastery']].filter(([, k]) => (setup.o[k] || '') !== (b.o[k] || ''));
+  box.replaceChildren(h('div', { class: 'row', style: 'margin-bottom:10px' }, head, select(others.indexOf(b), others.map((s, i) => [i, s.name]), v => { ui.other = others[v]; results(); }, { 'aria-label': 'The other setup' })),
+    h('table', {}, h('tr', {}, ['', setup.name, b.name, 'This one has'].map((t, i) => h('th', { class: i ? 'num' : '' }, t))), rows.map(([t, f, n = 0, u = '']) => { const p = f(r) || 0, q = f(x) || 0, d = p - q, more = u ? fmt(d, n) + u : q ? fmt(100 * (p / q - 1), 1) + '%' : fmt(d, n);
+      return (p || q) && h('tr', {}, h('td', {}, t), h('td', { class: 'num' }, fmt(p, n) + u), h('td', { class: 'num dim' }, fmt(q, n) + u), h('td', { class: 'num ' + (/^-?0%?$/.test(more) ? 'dim' : d > 0 ? 'good' : 'bad') }, /^-?0%?$/.test(more) ? 'the same' : (d > 0 ? '+' : '') + more)); }).filter(Boolean)),
+    h('h3', { style: 'margin-top:18px' }, 'What is different'), gear.length + you.length ? h('table', {}, h('tr', {}, ['', setup.name, b.name].map((t, i) => h('th', { style: i ? 'width:43%' : '' }, t))), gear.map(s => h('tr', {}, h('td', { class: 'dim' }, SLOT_NAMES[s]), h('td', {}, text(mine[s])), h('td', {}, text(theirs[s])))), you.map(([t, k]) => h('tr', {}, h('td', { class: 'dim' }, t), h('td', {}, String(setup.o[k] || 'None')), h('td', {}, String(b.o[k] || 'None'))))) : h('p', { class: 'dim' }, 'Nothing: they wear the same.'),
+    h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'Both are in the same fight: skills, night and what happens to you come from the setup you have open.'));
 }
 function sources(items, o) {   // each stat against its cap, and what gives it
   const b = Calc.breakdown(G, items, o), names = { lethality: 'Lethality', moon: 'Moon Knight (at night, on top of Lethality)', crit_chance: 'Critical Chance', crit_dmg: 'Critical Damage', atk_speed: 'Attack Speed', vitality: 'Vitality' };
@@ -528,6 +545,32 @@ function best() {
     r.others.length > 0 && h('details', { style: 'margin-top:12px' }, h('summary', {}, 'With another weapon type (about)'), h('table', {}, h('tr', {}, ['Weapon', 'Damage a second', 'Biggest hit', 'Health', 'EHP', ''].map((x, i) => h('th', { class: i ? 'num' : '' }, x))),
       r.others.map(x => h('tr', {}, h('td', {}, h('span', { class: 'row', style: 'gap:7px' }, pic(D.weapons[x.items.weapon.name].image, x.items.weapon.name), h('span', {}, x.items.weapon.name, h('div', { class: 'dim small' }, x.type)))), [x.dps, x.nuke, x.hp, x.ehp].map(v => h('td', { class: 'num' }, fmt(v))), h('td', { class: 'num' }, h('button', { onclick: act(async () => { ui.build.weapon = x.type; render(); await findBuild(); }) }, 'Work this one out')))))),
     h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'Found by trying about a hundred thousand builds: a very good one, not provably the best. Only ores you can get in World 4 are used.'));
+}
+let planner;
+function nextUp() {   // what to upgrade first, worked out again when the build or the goal changed
+  const head = h('h3', {}, 'What should I upgrade next?'), goal = ui.build.goal, items = worn();
+  if (!items.weapon?.ores.length) return h('div', { class: 'card' }, head, h('p', { class: 'dim', style: 'margin-bottom:0' }, 'Put a weapon with its ores in this setup first (Calculator).'));
+  const o = Object.assign({}, setup.o, { with_skills: goal !== 'dps' }), key = JSON.stringify([items, o, goal]);
+  if (ui.next?.key !== key) {
+    ui.next = { key };
+    planner?.terminate();
+    planner = new Worker('/worker.js');
+    const done = x => { if (ui.next.key !== key) return; Object.assign(ui.next, x); $('#next')?.replaceChildren(nextUp()); };
+    planner.onerror = () => done({ failed: true });
+    planner.onmessage = e => done(e.data.error ? { failed: true } : { list: e.data.done });
+    planner.postMessage({ data: D, items, o, want: { objective: goal === 'skills' ? 'dps' : goal, allowed: oreOptions('').map(x => x.name) }, upgrades: true });
+  }
+  const { list, failed } = ui.next, main = { dps: 'dps', skills: 'dps', ehp: 'ehp', gs: 'gs' }[goal], cell = (v, on) => h('td', { class: 'num ' + (Math.abs(v) < 0.05 ? 'dim' : v > 0 ? 'good' : 'bad') }, on ? h('b', {}, change(v)) : change(v)), change = v => Math.abs(v) < 0.05 ? '–' : (v > 0 ? '+' : '') + fmt(v, 1) + '%';
+  if (failed || !list || !list.length) return h('div', { class: 'card' }, head, h('p', { class: 'dim', style: 'margin-bottom:0' }, failed ? 'This could not be worked out.' : list ? 'No single change makes this build better at this goal.' : 'Trying every single change…'));
+  const own = !main, row = x => h('tr', {}, h('td', {}, h('div', { class: 'row', style: 'flex-wrap:nowrap' }, x.slot && pic(imageOf(Object.assign({ kind: kindOf(x.slot) }, x.item)), x.item.name), h('div', {}, h('b', {}, x.slot ? x.slot.startsWith('golem') ? SLOT_NAMES[x.slot] : x.item.name : 'You'), h('div', { class: 'dim small' }, x.text)))),
+    own && cell(x.gain, true), cell(x.dps, main === 'dps'), cell(x.ehp, main === 'ehp'), cell(x.gs, main === 'gs'), h('td', { class: 'num' }, h('button', { onclick: () => {
+      if (x.o) Object.assign(setup.o, { achievement: x.o.achievement, mastery: x.o.mastery });
+      else { const c = Object.assign({ quality: 100, enhance: 0 }, JSON.parse(JSON.stringify(x.item)), { id: uid(), note: 'tried from the upgrade list' }); store.items.push(c); setup.slots[x.slot] = c.id; }
+      save(); render(); } }, 'Try it')));
+  const table = l => h('table', {}, h('tr', {}, ['Upgrade', own && GOALS.find(g => g[0] === goal)[1], 'Damage', 'EHP', 'Gear score', ''].filter(t => t !== false).map((t, i) => h('th', { class: i ? 'num' : '' }, t))), l.map(row));
+  return h('div', { class: 'card' }, head, h('p', { class: 'dim small' }, `For the goal "${GOALS.find(g => g[0] === goal)[1]}" above: the setup you have open with one change at a time, the biggest gain first. The gains don't add up exactly.`), table(list.slice(0, 8)),
+    list.length > 8 && h('details', { style: 'margin-top:8px' }, h('summary', { class: 'dim' }, `${list.length - 8} smaller ones`), table(list.slice(8))),
+    h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'New ores mean forging the piece again: it is counted at the enhance level, quality and runes you have now. Rolls are the best ones possible. "Try it" puts a copy in this setup and keeps the piece you had.'));
 }
 async function compareArmor() {
   if (!Calc.ARMOR.some(s => itemIn(s) && itemIn(s).ores.length)) throw new Error('Put ores in one of your armor pieces first.');
