@@ -97,6 +97,16 @@ PATCHES = [
     ("hit * TRICK_OR_TREAT_BURN[0]", "unforged * TRICK_OR_TREAT_BURN[0]"),
     ("hit * TRICK_OR_TREAT_POISON[0]", "unforged * TRICK_OR_TREAT_POISON[0]"),
     ("var weaponDamage = forged * (1 + totals.lethality);", "var weaponDamage = unforged;"),
+    # Lightning's damage caps at 250%, and of Ancient Poison, Starfall and Stellar Mark the highest counts, so a Golemite's doesn't add to the
+    # weapon's (trait caps sheet, Discord guides, 2026-12-16)
+    ("    var lightningDmg = slotSum(build.slots, shares, game, 'lightning_dmg') + ab.lightning_dmg\n      + golemiteSum(build, 'lightning_dmg');",
+     "    var lightningDmg = Math.min(2.5, slotSum(build.slots, shares, game, 'lightning_dmg') + ab.lightning_dmg\n      + golemiteSum(build, 'lightning_dmg'));"),
+    ("slotSum(build.slots, shares, game, 'starfall_dmg') + golemiteSum(build, 'starfall_dmg')",
+     "maxOf([slotMax(build.slots, shares, game, 'starfall_dmg')].concat(golemiteValues(build, 'starfall_dmg')))"),
+    ("slotSum(build.slots, shares, game, 'stellar_mark_dmg') + golemiteSum(build, 'stellar_mark_dmg')",
+     "maxOf([slotMax(build.slots, shares, game, 'stellar_mark_dmg')].concat(golemiteValues(build, 'stellar_mark_dmg')))"),
+    ("slotSum(build.slots, shares, game, 'ancient_poison_dmg') + golemiteSum(build, 'ancient_poison_dmg')",
+     "maxOf([slotMax(build.slots, shares, game, 'ancient_poison_dmg')].concat(golemiteValues(build, 'ancient_poison_dmg')))"),
 ]
 
 

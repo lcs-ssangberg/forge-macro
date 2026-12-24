@@ -195,6 +195,13 @@ near(boom(1), boom(0)); near(boom(2), boom(0) * 1.2); near(boom(3), boom(2));
 // a Golemite with 10% Bismuth passes on 30% of Vital Power, two of them no more than one (the burn of the boss fight on 2026-12-24: 489 a tick from 1,025.38 and Dragon's 45%)
 const lid = x => Calc.evaluate(G, Object.assign({}, real, { weapon: { name: 'Coffin Lid', ores: [['Echotite', 50]], quality: 98, rows: [['atk_speed', 900]] } }, x), dragon).fire_dps, plainG = { ores: [['Aidaite', 10]], level: 1 };
 near(lid({}) / lid({ golem1: plainG, golem2: plainG }), 489 / (1025.38 * 0.45), 0.01);
+// Lightning stops at 250%; a Golemite's Ancient Poison, Starfall or Stellar Mark doesn't add to the weapon's (trait caps sheet)
+const bolt = { ores: [['Marblite', 4], ['Kitsunite', 3], ['Tetrinite', 3]], level: 1 }, bolts = (n, x) => Calc.evaluate(G, Object.assign({ weapon: { name: 'Excalibur', ores: [['Marblite', 17], ['Kitsunite', 17], ['Tetrinite', 16]], rows: [['lightning_dmg', n]] } }, x), {}).lightning_dmg;
+near(bolts(10), 2.2); near(bolts(100), 2.5); near(bolts(30, { golem1: bolt, golem2: bolt }), 2.5);
+[['Tetrinite', 'ancient_poison_dmg', 0.5], ['Frost Star', 'starfall_dmg', 1.25], ['Frost Star', 'stellar_mark_dmg', 1.5]].forEach(([ore, stat, most]) => {
+  const g = { ores: [[ore, 10]], level: 1 }, of = (w, x) => Calc.evaluate(G, Object.assign({ weapon: { name: 'Excalibur', ores: [[w, 50]] } }, x), {})[stat];
+  near(of(ore, { golem1: g, golem2: g }), most); assert(of('Echotite', { golem1: g }) > 0); near(of('Echotite', { golem1: g, golem2: g }), of('Echotite', { golem1: g }));
+});
 // a burn doesn't start again while it burns: 5 s of it, then the wait for the next
 const burn = Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Kitsunite', 10]] } }, {}); near(burn.fire_dps, burn.unforged_damage * 0.4 * 5.5 / (5 + 1 / (0.5 * burn.attack_rate)), 0.01);
 // accessory traits: two on each piece when they only have to be achievable, better rolls when perfect

@@ -1224,8 +1224,8 @@ var ForgeEngine = (function () {
     var fireDmg = slotSum(build.slots, shares, game, 'fire_dmg') + raceValue(RACE_FIRE_DMG, race) + ab.fire_dmg
       + golemiteSum(build, 'fire_dmg') + (armorStats.fire_dmg || 0.0);
     var poisonDmg = slotSum(build.slots, shares, game, 'poison_dmg') + ab.poison_dmg + golemiteSum(build, 'poison_dmg');
-    var lightningDmg = slotSum(build.slots, shares, game, 'lightning_dmg') + ab.lightning_dmg
-      + golemiteSum(build, 'lightning_dmg');
+    var lightningDmg = Math.min(2.5, slotSum(build.slots, shares, game, 'lightning_dmg') + ab.lightning_dmg
+      + golemiteSum(build, 'lightning_dmg'));
     var cooldowns = slotVals(build.slots, shares, game, 'lightning_cooldown');
     if (ab.lightning_cooldown) { cooldowns.push(ab.lightning_cooldown); }
     var golemiteCooldowns = golemiteValues(build, 'lightning_cooldown').filter(function (cd) { return cd; });
@@ -1244,13 +1244,13 @@ var ForgeEngine = (function () {
         reverberation = Math.max(reverberation, chance);
       }
     });
-    var starfallDmg = slotSum(build.slots, shares, game, 'starfall_dmg') + golemiteSum(build, 'starfall_dmg');
+    var starfallDmg = maxOf([slotMax(build.slots, shares, game, 'starfall_dmg')].concat(golemiteValues(build, 'starfall_dmg')));
     var starfallCooldowns = [];
     build.slots.forEach(function (slot, i) {
       if (slot.name === STARFALL_ORE && shares[i] >= SHARE_GATE) { starfallCooldowns.push(STARFALL_COOLDOWN); }
     });
     golemiteValues(build, 'starfall_cooldown').forEach(function (cd) { if (cd) { starfallCooldowns.push(cd); } });
-    var stellarMarkDmg = slotSum(build.slots, shares, game, 'stellar_mark_dmg') + golemiteSum(build, 'stellar_mark_dmg');
+    var stellarMarkDmg = maxOf([slotMax(build.slots, shares, game, 'stellar_mark_dmg')].concat(golemiteValues(build, 'stellar_mark_dmg')));
 
     return {
       moon: Math.min(MOON_CAP, slotSum(build.slots, shares, game, 'moon') + (armorStats.moon || 0.0)) + golemiteSum(build, 'moon'),
@@ -1302,7 +1302,7 @@ var ForgeEngine = (function () {
       starfall_cooldown: starfallDmg > 0 && starfallCooldowns.length ? Math.min.apply(null, starfallCooldowns) : 0.0,
       stellar_mark_dmg: stellarMarkDmg,
       stellar_mark_hits: stellarMarkDmg > 0 ? STELLAR_MARK_HITS : 0.0,
-      ancient_poison_dmg: slotSum(build.slots, shares, game, 'ancient_poison_dmg') + golemiteSum(build, 'ancient_poison_dmg'),
+      ancient_poison_dmg: maxOf([slotMax(build.slots, shares, game, 'ancient_poison_dmg')].concat(golemiteValues(build, 'ancient_poison_dmg'))),
       ancient_poison_chance: Math.max.apply(null, [slotMax(build.slots, shares, game, 'ancient_poison_chance')].concat(golemiteValues(build, 'ancient_poison_chance'))),
       ancient_poison_duration: Math.max.apply(null, [slotMax(build.slots, shares, game, 'ancient_poison_duration')].concat(golemiteValues(build, 'ancient_poison_duration'))),
       meteor_dmg: slotSum(build.slots, shares, game, 'meteor_dmg'),

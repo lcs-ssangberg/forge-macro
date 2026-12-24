@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - App: more caps from the guide (tested without the game)
+- **Caps from the guide:** Lightning damage stops at 250%, and a Golemite's Ancient Poison, Starfall or Stellar Mark no longer adds to the weapon's: the highest counts.
+
 ## 2026-12-24 - App: a new homepage, runes you just add, and gear as pictures (tested without the game)
 - **Runes:** "Add a rune" on a weapon or armor piece, one for each socket (+3, +6, +9). A weapon only offers weapon runes, armor only armor runes. Then click the traits yours has and slide them to its rolls. Runes whose own effect the calculator can't count say so; their traits do count.
 - **Accessories:** only the traits that piece can really have, at most three, with sliders from the lowest to the highest roll, for the main stat too. A new accessory starts without traits.
