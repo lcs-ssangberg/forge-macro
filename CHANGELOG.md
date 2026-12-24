@@ -6,7 +6,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
-## 2026-12-24 - App: Echotite and Foxfire no longer count too high
+## 2026-12-24 - App: Echotite, Foxfire and Fireatacckite's sigils
+- **Fireatacckite's sigils** (Forbidden Grimoire) count now, as an average: 8 of every 15 seconds one of its random buffs, if you stand in it. Its health buff is not counted, and gear score leaves the sigils out.
 - **Echotite's second hit** only comes on normal swings, not on skills. The app let it double skills too, so the Optimizer picked 10% Echotite for builds that use skills.
 - Foxfire (Kitsune) that is set off again while it is active does nothing, like burn and poison. The app counted it as if the time started over, which made Foxfire's own damage about 25 to 30% too high at normal attack speeds. Other races are not affected.
 

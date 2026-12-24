@@ -40,10 +40,17 @@ var Calc = (function (E) {
   // trait caps sheet, Discord guides, 2026-12-16
   var CAP = { reduction: 75, patience: 140, shield_chance: 70, shield: 80, phantom: 25, void_phase: 15, parry: 20, life_steal: 100, neg_vitality: 75, moon: 150 };
   var MAX_ORES = 4, BASE_HP = 100;
+  // Fireatacckite's sigil (Forbidden Grimoire): 8 of every 15 s one of five buffs, so each one is there this much of the time, if you stand in it. In %, whole from 30% of the mix
+  // shortcut: its +15% max Health is left out, like Aidaite's (Ursa Major): add both when health in a fight matters
+  var SIGIL_TIME = 8 / 15 / 5, SIGIL = { lethality: 20, atk_speed: 15, crit_dmg: 15 }, SIGIL_BLAST = 0.5;
 
   function load(data) {
-    var game = E.buildGameData(data.calc);
-    // the same without what only builds up in a fight (Polar Shift, Constellation, Heaven's Ascent): the game's gear score leaves it out
+    var fight = JSON.parse(JSON.stringify(data.calc));
+    fight.ores.ores.filter(function (o) { return o.name === 'Fireatacckite'; }).forEach(function (o) {
+      Object.keys(SIGIL).forEach(function (k) { o.stats[k] = { base: SIGIL[k] * SIGIL_TIME / 10, max: SIGIL[k] * SIGIL_TIME, divisor: 100 }; });
+    });
+    var game = E.buildGameData(fight);
+    // the same without what only builds up in a fight (sigils, Polar Shift, Constellation, Heaven's Ascent): the game's gear score leaves it out
     var calm = JSON.parse(JSON.stringify(data.calc));
     calm.ores.ores.forEach(function (o) {
       if (o.name === 'Frost Star') { ['lethality', 'crit_dmg', 'atk_speed'].forEach(function (k) { delete o.stats[k]; }); }
@@ -163,6 +170,8 @@ var Calc = (function (E) {
         b = r;
       }
     }
+    var list = E.mergeSlots(wslots, G.game.select_ore), shares = E.slotShares(list);
+    list.forEach(function (x, i) { if (x.name === 'Fireatacckite') { blast *= 1 + SIGIL_BLAST * SIGIL_TIME * strength(shares[i]); } });
     if (blast > 1) { b.total_dps += b.explosion_dps * (blast - 1); b.explosion_dps *= blast; }
     if (hp.vital) { vital = 1; }
     if (vital) {   // Vital Power (Bismuth in armor, whole from 10% on; a Golemite gives its part): 1% per 500 health, up to 20%
