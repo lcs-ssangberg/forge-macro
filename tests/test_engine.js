@@ -188,6 +188,7 @@ const dragon = { race: 'Dragon', achievement: 'Attack Speed +16%', mastery: 100 
 near(Calc.evaluate(G, noBelt, dragon).gear_score, 30483); near(Calc.evaluate(G, noBelt, dragon).hp, 28647); near(Calc.evaluate(G, Object.assign({}, noBelt, { ring: undefined }), dragon).gear_score, 26065);
 near(Calc.evaluate(G, Object.assign({}, real, { earring: Object.assign({}, real.earring, { main: 24.7, stat: 'Gauntlet' }) }), dragon).gear_score, 32673);
 near(Calc.evaluate(G, Object.assign({}, real, { weapon: { name: 'Coffin Lid', ores: [['Echotite', 50]], quality: 98 } }), dragon).gear_score, 18772);
+near(Calc.evaluate(G, real, { race: 'Dragon', achievement: '', mastery: 100 }).gear_score, 31494);   // (no achievement)
 // Eclipse's +20% explosion damage starts at two pieces
 const boom = n => Calc.evaluate(G, Object.assign({ weapon: { name: 'Excalibur', ores: [['Echotite', 50]] } }, Object.fromEntries(['necklace', 'ring', 'belt'].slice(0, n).map(s => [s, { name: 'Eclipse ' + s, main: 0 }]))), {}).explosion_dps;
 near(boom(1), boom(0)); near(boom(2), boom(0) * 1.2); near(boom(3), boom(2));
