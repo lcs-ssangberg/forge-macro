@@ -23,6 +23,23 @@ MODULES = {"ores": "Ore", "weapons": "Weapon", "armors": "Armor", "runes": "Rune
 OLD_WORLDS = {"Stonewake", "ForgottenKingdom", "GoblinCave", "FrostspireExpanse", "ThePeak", "ravencave", "halloween"}
 STILL_USED = {"Moon Stone"}  # (in the Golemites of the best builds)
 
+# runes at tier 3, the only tier worth wearing (the user, 2026-12-24); the wiki's own table has tier 1 and 2: [what it does, where in the Tower of Hell].
+# From theforge.gg, the same as the wiki's page of each rune. The calculator's numbers are RUNES in app/calc.js.
+TIER3 = {
+    "Miner Shard": ["Two or three of: Luck, Yield, Swift Mining, Mine Power.", "wave 10"],
+    "Frost Speck": ["Ice: 35–60% chance on hit to freeze enemies for 3–5 seconds (8–13s cooldown).", "wave 7"],
+    "Flame Spark": ["Burn: 45–75% chance on hit to deal 18–35% of weapon damage as fire per second for 3–5 seconds.", "wave 7"],
+    "Venom Crumb": ["Poison: 60–95% chance on hit to deal 13–20% of weapon damage as poison per second for 10–14 seconds.", "wave 9"],
+    "Chill Dust": ["Snow: 50–95% chance on hit to slow the enemy's attacks and movement by 28–45% for 7–10 seconds.", "wave 8"],
+    "Blast Chip": ["Explosion: 35–50% chance on hit to deal 60–80% of weapon damage around the enemy.", "wave 10"],
+    "Drain Edge": ["Life Steal: heals 19–28% of the damage of each hit, at most 8% of your max health a hit.", "wave 9"],
+    "Thunder Shard": ["Lightning: 35–60% chance on hit to chain to 3–5 enemies within 18–25 studs for 60–100% of weapon damage (2–4s cooldown).", "wave 10"],
+    "Briar Notch": ["Thorn: reflects 20–35% of physical damage taken, at most 5% of your max health (0.05s cooldown).", "wave 7"],
+    "Rage Mark": ["Berserker: 35–60% more physical damage and movement speed for 10–18 seconds when your health is below 35% (18–30s cooldown).", "wave 8"],
+    "Ward Patch": ["Shield: 20–33% chance to take 18–28% less damage from a hit.", "wave 8"],
+    "Rot Stitch": ["Toxic Veins: 20–40% poison damage around you for 10–20 seconds when your health is below 35% (20–30s cooldown).", "wave 9"],
+}
+
 # (old, new): each must be in the wiki's script exactly once
 PATCHES = [
     # a cooldown takes its time plus half a swing on average; the wiki rounds up to whole swings, so a little more attack speed could cost a third
@@ -273,7 +290,7 @@ def main():
               "health": sum(float(x) for t in r["traits"] for x in re.findall(r"([+-][\d.]+)% (?:Max )?Health\b(?! regen)", plain(t), re.I))}
              for r in mods["races"]]
     runes = [{"name": r["name"], "image": r.get("image", ""), "rarity": r.get("rarity", ""), "kind": r.get("category", "").title(),
-              "text": plain(r.get("ability", "")), "from": plain(r.get("obtainment", ""))} for r in mods["runes"]["runes"]]
+              "text": TIER3[r["name"]][0], "from": f"Tower of Hell, tier 5 and up, {TIER3[r['name']][1]}"} for r in mods["runes"]["runes"]]
     items = {}
     groups = mods["items"]
     for group in (list(groups.values()) if isinstance(groups, dict) else [groups]) + [mods["essence"]["essence"]]:

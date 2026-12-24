@@ -13,7 +13,7 @@ var Calc = (function (E) {
     ['poison_dmg', 'Poison damage'], ['poison_chance', 'Poison chance', 'max'], ['poison_time', 'Poison time (s)', 'max', 1],
     ['lightning_dmg', 'Lightning damage'], ['lightning_chance', 'Lightning chance', 'max'], ['lightning_cooldown', 'Lightning cooldown (s)', 'min', 1],
     ['blast_dmg', 'Explosion damage'], ['blast_chance', 'Explosion chance', 'max'],
-    ['skill_dmg', 'Skill Damage'], ['skill_cdr', 'Skill cooldown reduction']];
+    ['skill_dmg', 'Skill Damage'], ['skill_cdr', 'Skill cooldown reduction'], ['shield_chance', 'Block chance', 'max'], ['shield', 'Blocked damage']];
   var ARMOR_SMITH = [5, 10, 15, 20, 25].map(function (n) { return 'Vitality +' + n + '%'; });   // (an achievement the wiki's calculator leaves out)
   var ABILITIES = ['blast_dmg', 'blast_chance', 'fire_dmg', 'fire_chance', 'fire_time', 'poison_dmg', 'poison_chance', 'poison_time',
     'lightning_dmg', 'lightning_chance', 'lightning_cooldown'];
@@ -194,12 +194,13 @@ var Calc = (function (E) {
 
   function health(G, items, o, add, wslots) {
     var flat = BASE_HP, vit = add.vitality || 0, neg = add.neg_vitality || 0, red = add.reduction || 0, regen = 0, steal = add.life_steal || 0;
-    var best = { shield_chance: 0, phantom: 0, void_phase: 0, parry: 0, kindness: 0, sacred: 0, patience: 0 }, vital = false, shield = 0, skill = add.skill_dmg || 0, galaxite = false, pieces = {};
+    var best = { shield_chance: 0, phantom: 0, void_phase: 0, parry: 0, kindness: 0, sacred: 0, patience: 0 }, vital = false, shield = add.shield || 0, skill = add.skill_dmg || 0, galaxite = false, pieces = {};
     var r = race(G, o.race);
     if (r.health > 0) { vit += r.health; } else { neg -= r.health || 0; }   // (what takes health away works on the total, after all Vitality)
     if (o.race === 'Wendigo') { ARMOR.forEach(function (s) { if ((G.pieces[(items[s] || {}).name] || {}).category === 'Light') { vit += 40; } }); }
     steal += r.life_steal || 0;
     ARMOR.forEach(function (s) { slots(items[s]).forEach(function (x) { if (x.name === 'Galaxite') { galaxite = true; } }); });
+    best.shield_chance = add.shield_chance || 0;   // (Shield, ores and Ward Patch runes together: the highest chance counts, the reduction adds up: the user, 2026-12-24)
     function traits(list, field) {
       var shares = E.slotShares(list);
       list.forEach(function (x, i) {
@@ -385,9 +386,12 @@ var Calc = (function (E) {
 
   // the best roll of a rune's lines: three different ones on a weapon rune, Vitality on an armor rune (nothing else there matters: the user, 2026-12-22)
   var RUNE_LINES = [['lethality', 15], ['atk_speed', 18], ['crit_dmg', 15], ['crit_chance', 15]], ARMOR_RUNE = 10;
-  /* What each rune itself does: [stat, lowest, highest] (the wiki's Runes page, the better of its tiers). A rune that is not here adds nothing the calculator counts. */
-  var RUNES = { 'Drain Edge': [['life_steal', 4, 11]], 'Flame Spark': [['fire_dmg', 5, 22], ['fire_chance', 15, 50], ['fire_time', 1, 3]],
-    'Venom Crumb': [['poison_dmg', 4, 7], ['poison_chance', 25, 35], ['poison_time', 3, 6]], 'Blast Chip': [['blast_dmg', 20, 40], ['blast_chance', 8, 20]] };
+  /* What each rune itself does at tier 3, the only tier worth wearing (the user, 2026-12-24): [stat, lowest, highest] (theforge.gg and the wiki's page of each rune). Its extra
+     traits still roll at tier 1 (theforge.gg; the user's runes). A rune that is not here adds nothing the calculator counts. */
+  var RUNES = { 'Drain Edge': [['life_steal', 19, 28]], 'Flame Spark': [['fire_dmg', 18, 35], ['fire_chance', 45, 75], ['fire_time', 3, 5]],
+    'Venom Crumb': [['poison_dmg', 13, 20], ['poison_chance', 60, 95], ['poison_time', 10, 14]], 'Blast Chip': [['blast_dmg', 60, 80], ['blast_chance', 35, 50]],
+    'Thunder Shard': [['lightning_dmg', 60, 100], ['lightning_chance', 35, 60], ['lightning_cooldown', 2, 4]], 'Ward Patch': [['shield_chance', 20, 33], ['shield', 18, 28]] };
+  function bestRoll(name) { return (RUNES[name] || []).map(function (m) { return [m[0], /_cooldown$/.test(m[0]) ? m[1] : m[2]]; }); }
   function sockets(i) { return i && (i.kind === 'weapon' || ARMOR.indexOf(i.kind) >= 0) ? Math.min(3, Math.floor((+i.enhance || 0) / 3)) : 0; }   // one at +3, +6 and +9
   function lines(i) {   // every stat line of a piece: its own, and those of the runes in open sockets
     return i ? (i.runes || []).slice(0, sockets(i)).reduce(function (l, r) { return r ? l.concat(r.main, r.rows) : l; }, i.rows || []) : [];
@@ -455,7 +459,7 @@ var Calc = (function (E) {
       s.runes.forEach(function (out) { RUNE_LINES.forEach(function (l, i) { if (i !== out) { r[l[0]] = (r[l[0]] || 0) + l[1]; } }); });
       Object.keys(s.mix).forEach(function (k) {
         it[k] = k.indexOf('golem') === 0 ? { name: 'Golemite', ores: s.mix[k], rows: [], level: 25 }
-          : { name: s.names[k], ores: s.mix[k], quality: 100, enhance: enhance, rows: k === 'weapon' ? Object.keys(r).map(function (n) { return [n, r[n]]; }) : [['vitality', ARMOR_RUNE * runes]] };
+          : { name: s.names[k], ores: s.mix[k], quality: 100, enhance: enhance, rows: k === 'weapon' ? Object.keys(r).map(function (n) { return [n, r[n]]; }) : [['vitality', ARMOR_RUNE * runes]].concat(bestRoll('Ward Patch').map(function (m) { return [m[0], m[0] === 'shield' ? m[1] * runes : runes && m[1]]; })) };   // (Ward Patch in armor)
       });
       if (wears) {
         KEYS.forEach(function (k) {
@@ -649,25 +653,29 @@ var Calc = (function (E) {
       if (!i || !slots(i).length) { return; }
       i.ores.forEach(function (m, k) { ores.forEach(function (n) {
         if (i.ores.some(function (x) { return x[0] === n; }) || s === 'weapon' && n === 'Ewalkerite') { return; }
-        var mix = i.ores.slice(); mix[k] = [n, m[1]];
-        if (plainEnough(mix)) { tryIt('ores', s, 'Forge it with ' + m[1] + ' ' + n + ' in place of ' + m[1] + ' ' + m[0], { ores: mix }); }
+        var mix = i.ores.slice(), part = Math.round(100 * m[1] / i.ores.reduce(function (t, x) { return t + x[1]; }, 0)) + '% '; mix[k] = [n, m[1]];
+        if (plainEnough(mix)) { tryIt('ores', s, 'Forge it with ' + part + n + ' in place of ' + part + m[0], { ores: mix }); }
       }); });
       if (s.indexOf('golem') === 0) { if (+i.level < 25) { tryIt('level', s, 'Level ' + (+i.level || 0) + ' to 25', { level: 25 }); } return; }
       if (i.quality != null && +i.quality < 100) { tryIt('quality', s, 'Quality ' + i.quality + '% to 100%', { quality: 100 }); }
       var rolls = s === 'weapon' ? RUNE_LINES.map(function (l) { return RUNE_LINES.filter(function (x) { return x !== l; }); }) : [[['vitality', ARMOR_RUNE]]], open = sockets(i), typed = (i.rows || []).length > 0, runes = i.runes || [];
       var up = (+i.enhance || 0) < 9 && Object.assign({}, i, { enhance: 9 });
       if (up) { tryIt('enhance', s, 'Enhance +' + (+i.enhance || 0) + ' to +9', { enhance: 9 }); }
-      rolls.forEach(function (rows) {
-        var line = rows.map(function (l) { return stat(l[0]) + ' ' + l[1] + '%'; }).join(', '), name = s === 'weapon' ? 'Drain Edge' : 'Rage Mark';
+      if (s !== 'weapon' && open) {   // (stats typed in by hand stay: they are the traits of the runes that are in there now)
+        var ward = [0, 1, 2].map(function (n) { return n < open ? { name: 'Ward Patch', main: bestRoll('Ward Patch'), rows: runes[n] ? runes[n].rows : typed ? [] : [['vitality', ARMOR_RUNE]] } : runes[n] || null; });
+        tryIt('ward', s, 'Ward Patch in ' + (open === 1 ? 'its socket' : 'all ' + open + ' open sockets') + ', with the traits your runes have now', { runes: ward });
+      }
+      rolls.forEach(function (rows) {   // (Drain Edge is always the best weapon rune, for its healing: the user, 2026-12-24)
+        var name = s === 'weapon' ? 'Drain Edge' : 'Ward Patch', line = rows.map(function (l) { return stat(l[0]) + ' ' + l[1] + '%'; }).join(', '), fresh = name + ' with ' + line;
         function put(from, to) {
           var l = [0, 1, 2].map(function (n) { return runes[n] || null; });
-          for (var n = from; n < to; n++) { l[n] = { name: l[n] ? l[n].name : name, main: l[n] ? l[n].main : (RUNES[name] || []).map(function (m) { return [m[0], m[2]]; }), rows: rows }; }
+          for (var n = from; n < to; n++) { var is = l[n] ? l[n].name : name; l[n] = { name: is, main: bestRoll(is), rows: rows }; }
           return l;
         }
         for (var n = 0; n < open; n++) {   // (stats typed in by hand are most likely the runes: nothing to add then)
-          if (runes[n]) { tryIt('rune', s, runes[n].name + ' with the best rolls: ' + line, { runes: put(n, n + 1) }); } else if (!typed) { tryIt('rune', s, 'A rune in the empty socket: ' + line, { runes: put(n, n + 1) }); }
+          if (runes[n]) { tryIt('rune', s, runes[n].name + ' with the best rolls: ' + line, { runes: put(n, n + 1) }); } else if (!typed) { tryIt('rune', s, 'A rune in the empty socket: ' + fresh, { runes: put(n, n + 1) }); }
         }
-        if (up && sockets(up) > open) { tryIt('enhance', s, 'Enhance +' + (+i.enhance || 0) + ' to +9, with ' + (sockets(up) - open === 1 ? 'a rune in the new socket' : 'runes in the new sockets') + ': ' + line, { enhance: 9, runes: put(open, sockets(up)) }); }
+        if (up && sockets(up) > open) { tryIt('enhance', s, 'Enhance +' + (+i.enhance || 0) + ' to +9, with ' + (sockets(up) - open === 1 ? 'a rune in the new socket' : 'runes in the new sockets') + ': ' + fresh, { enhance: 9, runes: put(open, sockets(up)) }); }
       });
     });
     var suit = Object.keys(ACCESSORIES).map(function (s) { return (items[s] || {}).name; }).filter(Boolean)[0], known = G.data.accessories.accessories;
@@ -746,7 +754,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, bestRoll: bestRoll, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

@@ -229,12 +229,20 @@ assert.deepStrictEqual(Calc.traits(G, { kind: 'belt', name: 'Eclipse Belt' }).fi
   const you = { race: 'Dragon', achievement: 'Attack Speed +16%', mastery: 100 }, ores = ['Bismuth', 'Galaxite', 'Aidaite', 'Ewalkerite'], worn = Object.fromEntries(Object.entries(real).map(([k, v]) => [k, { kind: k.replace(/\d/, ''), ...v }])), base = Calc.evaluate(G, worn, you), up = Calc.upgrades(G, worn, you, 'dps', ores);
   assert(up.length > 5 && up.every((u, i) => u.gain > 0 && (!i || up[i - 1].gain >= u.gain)));
   up.forEach(u => near(100 * (Calc.evaluate(G, u.item ? { ...worn, [u.slot]: u.item } : worn, u.o || you).total_dps / base.total_dps - 1), u.gain));
-  const nine = up.find(u => u.slot === 'weapon' && /^Enhance \+8 to \+9, with a rune in the new socket/.test(u.text)); assert(nine && nine.item.enhance === 9 && nine.item.runes.filter(Boolean).length === 1);
+  const nine = up.find(u => u.slot === 'weapon' && /^Enhance \+8 to \+9, with a rune in the new socket/.test(u.text)); assert(nine && nine.item.enhance === 9 && nine.item.runes.filter(Boolean).map(r => r.name).join() === 'Drain Edge');
   assert(up.every(u => !(u.slot === 'weapon' && /Ewalkerite/.test(u.text)) && !/Forge it with/.test(u.text) || u.item.ores.every(m => ores.includes(m[0]) || worn[u.slot].ores.some(x => x[0] === m[0]))));
   const wrong = { ...worn, earring: { name: 'Eclipse Earring', kind: 'earring', ores: [], rows: [], main: 24.7, stat: 'Gauntlet' } }, right = Calc.upgrades(G, wrong, you, 'dps', []).find(u => u.slot === 'earring' && /^One for a Colossal Sword/.test(u.text)); assert(right.gain > 15 && right.item.stat === 'Colossal Sword');
   const bare = { weapon: { ...worn.weapon, rows: [], runes: [], enhance: 6 } }, list = Calc.upgrades(G, bare, you, 'dps', []); assert(list.some(u => /^A rune in the empty socket/.test(u.text)) && list.some(u => /^Wear an? .*(Ring|Belt|Earring)/.test(u.text)));
   assert(!Calc.upgrades(G, worn, you, 'dps', []).some(u => /empty socket/.test(u.text)));   // (its runes were typed in by hand)
   assert.strictEqual(Calc.evaluate(G, worn, you).total_dps, base.total_dps);   // (nothing you wear was changed)
+  // Ward Patch: blocked damage adds up with the ores' to at most 80%, the highest chance counts; nothing for damage or gear score
+  const patch = (n, chance) => ({ name: 'Ward Patch', main: [['shield_chance', chance], ['shield', n]], rows: [] }), two = { ...worn, helmet: { ...worn.helmet, runes: [patch(20, 33), patch(18, 20)] } }, w = Calc.evaluate(G, two, you);
+  near(w.defence.shield, base.defence.shield + 38); near(w.defence.shield_chance, 70); near(w.gear_score, base.gear_score); near(w.total_dps, base.total_dps);
+  const all = Object.fromEntries(Object.entries(worn).map(([k, v]) => [k, Calc.ARMOR.includes(k) ? { ...v, runes: [patch(28, 33), patch(28, 33)] } : v])), a = Calc.evaluate(G, all, you); near(a.defence.shield, 80); near(a.ehp / base.ehp, (1 - 0.7 * base.defence.shield / 100) / (1 - 0.7 * 0.8));
+  const lone = Calc.evaluate(G, { helmet: { ...worn.helmet, ores: [['Invertite', 10]], runes: [patch(18, 20), patch(28, 33)] } }, you).defence; near(lone.shield_chance, 33); near(lone.shield, 46);
+  const ward = Calc.upgrades(G, worn, you, 'ehp', []).find(u => u.slot === 'helmet' && /^Ward Patch in all 2/.test(u.text)); assert(ward.ehp > 50); assert.deepStrictEqual(ward.item.rows, worn.helmet.rows);
+  assert.deepStrictEqual(Calc.bestRoll('Thunder Shard'), [['lightning_dmg', 100], ['lightning_chance', 60], ['lightning_cooldown', 2]]);   // (a short cooldown is the good roll)
+  assert(data.runes.every(r => !/\?/.test(r.text) && !/ I+:/.test(r.text)) && Object.keys(Calc.RUNES).every(n => data.runes.some(r => r.name === n)));
 }
 
 // the slow searches

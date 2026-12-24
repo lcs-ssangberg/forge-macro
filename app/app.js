@@ -376,9 +376,9 @@ function traitPicker(can, rows, again) {
 }
 function runeBox(i, again) {   // three sockets
   const open = Calc.sockets(i), can = Calc.traits(G, i), list = i.runes ||= [];
-  const choose = (n, r) => pick(r ? 'Change the rune' : 'Add a rune', runesFor(i.kind).map(x => ({ name: x.name, image: x.image, rarity: x.rarity, title: x.text, note: x.text.split(':')[0].replace(/ I+$/, '') + (Calc.RUNES[x.name] ? '' : ' (not counted)') })), name => {
+  const choose = (n, r) => pick((r ? 'Change the rune' : 'Add a rune') + ' (tier 3)', runesFor(i.kind).map(x => ({ name: x.name, image: x.image, rarity: x.rarity, title: x.text, note: x.text.split(':')[0] + (Calc.RUNES[x.name] ? '' : ' (not counted)') })), name => {
     while (list.length < n) list.push(null);
-    list[n] = { name, main: (Calc.RUNES[name] || []).map(m => [m[0], m[2]]), rows: r ? r.rows : i.kind === 'weapon' ? [] : can.map(t => [t[0], t[2]]) };
+    list[n] = { name, main: Calc.bestRoll(name), rows: r ? r.rows : i.kind === 'weapon' ? [] : can.map(t => [t[0], t[2]]) };
     again();
   });
   return [h('h3', { style: 'margin-top:18px' }, 'Runes'), [0, 1, 2].map(n => {
@@ -387,7 +387,7 @@ function runeBox(i, again) {   // three sockets
     return h('div', { class: 'socket full' }, h('div', { class: 'row' }, pic(x?.image, r.name), h('b', { class: 'grow', title: x?.text }, r.name), h('button', { class: 'flat', onclick: () => choose(n, r) }, 'Change'), h('button', { class: 'flat', 'aria-label': 'Remove ' + r.name, onclick: () => { list[n] = null; again(); } }, '×')),
       shut ? h('p', { class: 'bad small' }, `Not counted: this socket opens at +${3 * n + 3}.`) : [
         r.main.map(m => { const t = (Calc.RUNES[r.name] || []).find(q => q[0] === m[0]); return t && roll(statName(m[0]), m[1], t[1], t[2], v => { m[1] = v; }, unit(m[0])); }),
-        !Calc.RUNES[r.name] && h('p', { class: 'dim small' }, `${x?.text.includes('?%') ? 'The wiki has no numbers for what this rune does' : 'What this rune does is not in the calculator'}: only its traits count.`),
+        !Calc.RUNES[r.name] && h('p', { class: 'dim small' }, 'What this rune does is not in the calculator: only its traits count.'),
         h('div', { class: 'dim small', style: 'margin:8px 0 6px' }, can.length > 1 ? 'Its traits, at most three. They start at the best roll: set what yours has.' : 'Its trait. The other ones an armor rune can have do nothing for damage or health.'), traitPicker(can, r.rows, again)]);
   })];
 }
@@ -512,7 +512,7 @@ function wearBuild(r, from) {   // as a new setup, so nothing you had changes
     if (!i) { delete setup.slots[s]; continue; }
     if (i.id) continue;   // (kept from the setup)
     const c = Object.assign(newItem(kindOf(s), i.name), JSON.parse(JSON.stringify(i)), { note: 'from the optimizer' });
-    if (GEAR.includes(s)) { const name = s === 'weapon' ? 'Drain Edge' : 'Rage Mark'; c.rows = []; c.runes = r.runes.map(l => ({ name, main: (Calc.RUNES[name] || []).map(m => [m[0], m[2]]), rows: s === 'weapon' ? l.map(x => x.slice()) : [['vitality', 10]] })); }
+    if (GEAR.includes(s)) { const name = s === 'weapon' ? 'Drain Edge' : 'Ward Patch'; c.rows = []; c.runes = r.runes.map(l => ({ name, main: Calc.bestRoll(name), rows: s === 'weapon' ? l.map(x => x.slice()) : [['vitality', 10]] })); }
     if (s === 'earring') c.stat = G.game._weapon_index.get(r.items.weapon.name)?.type;   // (the search assumes the right one)
     setup.slots[s] = c.id;
   }
@@ -532,8 +532,8 @@ function best() {
     h('div', { class: 'figures', style: 'grid-template-columns:repeat(auto-fit,minmax(165px,1fr))' }, figure('total_dps', e.skills_used.length ? `Damage a second, with ${e.skills_used.join(' and ')}` : r.o.with_skills ? 'Damage a second' : 'Damage a second, no skills'), figure('nuke', 'Biggest hit', 'The strongest skill your mastery has opened, with Ewalkerite charged up and full Shogun\'s bonus, as an average between crit and no crit'), figure('hp', 'Health'), figure('ehp', 'EHP (effective HP)'), figure('gear_score', 'Gear score (about)')),
     h('table', {}, h('tr', {}, ['Forge this', 'Ores', 'Multiplier', 'Runes'].map((x, i) => h('th', { class: i === 2 ? 'num' : '' }, x))),
       GEAR.filter(s => r.items[s]).map(s => { const i = r.items[s]; return h('tr', {}, h('td', {}, h('div', { class: 'row', style: 'flex-wrap:nowrap' }, pic(imageOf(Object.assign({ kind: s }, i)), i.name), h('div', {}, h('b', {}, i.name), i.enhance ? ` +${i.enhance}` : '', h('div', { class: 'dim small' }, about(s))))), h('td', {}, oreRow(i.ores)), h('td', { class: 'num' }, '×' + fmt(Calc.multiplier(G, i.ores), 2)),
-        h('td', { class: 'small' }, s === 'weapon' ? r.runes.map((l, k) => h('div', {}, `${k + 1}. ` + l.map(([n, v]) => `${statName(n)} ${v}%`).join(', '))) : r.runes.length > 0 && `${r.runes.length} × Vitality 10%`)); })),
-    h('p', { class: 'dim small' }, 'Quality 100% and the best roll of every rune line. For the weapon any rune with those lines will do (most players use Drain Edge); in armor only Vitality counts, and Rage Mark is the one worth a look for its Berserker. Bismuth, Ewalkerite and Fichilliumorite do not lower the multiplier, and their effects are whole from 10%.'),
+        h('td', { class: 'small' }, s === 'weapon' ? r.runes.map((l, k) => h('div', {}, `${k + 1}. ` + l.map(([n, v]) => `${statName(n)} ${v}%`).join(', '))) : r.runes.length > 0 && `${r.runes.length} × Ward Patch, Vitality 10%`)); })),
+    h('p', { class: 'dim small' }, 'Quality 100% and the best roll of every rune line. The weapon gets Drain Edge, armor gets Ward Patch, whose blocked damage adds up to 80% with that of the ores, while only the highest block chance counts. Bismuth, Ewalkerite and Fichilliumorite do not lower the multiplier, and their effects are whole from 10%.'),
     h('div', { class: 'cols c2', style: 'margin-top:14px' }, h('div', {},
       h('h3', {}, 'Accessories and Golemites'), Object.keys(Calc.ACCESSORIES).filter(s => r.items[s]).map(s => { const i = r.items[s]; return h('div', { class: 'row', style: 'margin-bottom:7px;flex-wrap:nowrap' }, pic(imageOf(Object.assign({ kind: s }, i)), i.name), h('div', {}, i.name, i.id && h('span', { class: 'dim' }, ' (yours)'), h('div', { class: 'dim small' }, `${s === 'belt' ? statName(i.stat || 'lethality') : MAIN[s].replace(' %', '')} ${i.main}% · ` + i.rows.map(([k, v]) => `${statName(k)} ${v}%`).join(', ')))); }),
       ['golem1', 'golem2'].filter(s => r.items[s]).map(s => h('div', { style: 'margin-bottom:7px' }, h('div', { class: 'dim small' }, `${SLOT_NAMES[s]}, level ${r.items[s].level}`), oreRow(r.items[s].ores))),

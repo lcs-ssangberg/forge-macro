@@ -7,11 +7,13 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 
 ## 2026-12-24 - App: a new homepage, runes you just add, and gear as pictures (tested without the game)
-- **Runes:** "Add a rune" on a weapon or armor piece, one for each socket (+3, +6, +9). A weapon only offers weapon runes, armor only armor runes. Then click the traits yours has and slide them to its rolls. Runes whose own effect the calculator can't count (the wiki has no numbers, or it isn't built in) say so; their traits do count.
+- **Runes:** "Add a rune" on a weapon or armor piece, one for each socket (+3, +6, +9). A weapon only offers weapon runes, armor only armor runes. Then click the traits yours has and slide them to its rolls. Runes whose own effect the calculator can't count say so; their traits do count.
 - **Accessories:** only the traits that piece can really have, at most three, with sliders from the lowest to the highest roll, for the main stat too. A new accessory starts without traits.
 - **Stats you typed in before** are still there and still count, under "Other stats". If they were your runes: add the runes, then remove them there, or they count twice.
 - **What should I upgrade next?** (Optimizer): every single change to the setup you have open, the biggest gain first for your goal: enhancing, a rune, another ore, an accessory's main stat or trait, a Golemite's level, the achievement. "Try it" puts a copy in your setup.
 - **Compare with another setup** (under the Calculator): damage, health, EHP, gear score and every stat side by side, and which gear is different.
+- **Runes are tier 3** now, each with its real numbers (they were tier 1 and 2, much too low), Thunder Shard too. Their extra traits still roll as before: a tier 3 rune rolls those at tier 1.
+- **Ward Patch** runes count: their blocked damage adds up with your ores' shields to at most 80%, and the highest block chance counts. The Optimizer puts them in armor now.
 - **Home** shows what is running or what you can start, today's numbers, your build and your last raid.
 - **Gear** is cards with pictures, a search and a filter by kind; one "Add gear" button. What you wear in the calculator is pictures too, with the enhance level on them. Ores show as a coloured bar, and an ore under 10% says that it gives no traits.
 - **Checked in the game (2026-12-24):** gear score with the belt off, belt and ring off, and another weapon: all within 0.1%. Corrected from it: an earring's main stat only counts for its own weapon type ("+24.7% Gauntlet Damage": pick the type in its editor); Eclipse's explosion bonus starts at 2 pieces and multiplies (50% becomes 60%, not 70%); a Golemite with Bismuth passes on 30% of Vital Power (+6% burn).
