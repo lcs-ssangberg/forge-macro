@@ -77,7 +77,7 @@ var Calc = (function (E) {
   }
 
   /* items: {slot: {name, ores: [[ore, amount]], quality, enhance, rows: [[stat, value]], main, level}};
-     o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), night (true unless it's false)} */
+     o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, cooldowns: [level of the Cooldown upgrade, 0 to 5, of the first, second and third skill, with every weapon type, as mastery], with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), night (true unless it's false)} */
   function evaluate(G, items, o) {
     o = o || {};
     var add = {}, golems = [], calmGolems = [], weapon = items.weapon || {}, wslots = slots(weapon);
@@ -118,6 +118,10 @@ var Calc = (function (E) {
       st.level = +g.level || 0;
       golems.push(st); calmGolems.push(made.calm);
     });
+    // Frost Wyrm: +22% weapon damage against slowed enemies (skills too: a build maker in the Discord, 2026-12-24). Frost Star or a Chill Dust rune keeps them slowed
+    // shortcut: only a slow that is nearly always on counts, not freezes and stuns, nor the +10% against burning or poisoned enemies; add those when their share of the time is known
+    var list = E.mergeSlots(wslots, G.game.select_ore), shares = E.slotShares(list);
+    var prey = o.race === 'Frost Wyrm' && (list.some(function (x, i) { return x.name === 'Frost Star' && strength(shares[i]); }) || (weapon.runes || []).slice(0, sockets(weapon)).some(function (r) { return r && r.name === 'Chill Dust'; })) ? 1.22 : 1;
     var hp = health(G, items, o, add, wslots);
     var ab = {};
     ABILITIES.forEach(function (k) { ab[k] = (add[k] || 0) / (/_time$|_cooldown$/.test(k) ? 1 : 100); });
@@ -128,7 +132,7 @@ var Calc = (function (E) {
       slots: wslots, weapon_name: weapon.name || '', quality: weapon.quality == null ? 100 : +weapon.quality, forge_level: +weapon.enhance || 0,
       race: known ? known.name : '', bonus_weapon_type: w ? w.type : '', achievement: ARMOR_SMITH.indexOf(o.achievement) < 0 && o.achievement || '',
       night: night, armor_lethality: (add.lethality || 0) / 100, armor_crit_chance: (add.crit_chance || 0) / 100, armor_crit_dmg: (add.crit_dmg || 0) / 100,
-      armor_atk_speed: (add.atk_speed || 0) / 100, weapon_damage: (add.weapon_damage || 0) / 100, abilities: ab, golemites: golems,
+      armor_atk_speed: (add.atk_speed || 0) / 100, weapon_damage: (1 + (add.weapon_damage || 0) / 100) * prey - 1, abilities: ab, golemites: golems,
       armor_helmet: setName((items.helmet || {}).name || ''), armor_chestplate: setName((items.chestplate || {}).name || ''),
       armor_leggings: setName((items.leggings || {}).name || ''), armor_ores: ARMOR.map(function (s) { return slots(items[s]); }),
       hits_taken: +o.hits_taken || 0, damage_taken: +o.damage_taken || 0, hp_missing: (+o.hp_missing || 0) / 100, orc_lord_hp_missing: (+o.hp_missing || 0) / 100, allies: +o.allies || 0, max_hp: hp.hp
@@ -142,7 +146,7 @@ var Calc = (function (E) {
     var usable = mastery.skills.map(function (m, i) {
       var typed = ((o.skills || {})[type] || [])[i], known = SKILLS[m[0]];
       var s = typed && typed[0] > 0 ? [typed[0] / 100, +typed[1] || 0]
-        : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = Math.max(m[2] * faster, s[1]);   // (the cooldown starts when the skill is pressed: the user, 2026-12-24)
+        : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = Math.max(m[2] * faster * (1 - 0.06 * Math.min(5, Math.max(0, +(o.cooldowns || [])[i] || 0))), s[1]);   // (an upgrade: -6% a level, the wiki; the cooldown starts when the skill is pressed: the user, 2026-12-24)
       return { name: m[0], swings: s[0] / every, busy: s[1] / every, casts: 1 / every, hits: (known ? known[3] : 1) / every };   // (a second)
     }).filter(function (s) { return s.swings > 0; });
     usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { sets.push([a, c]); }); });
@@ -170,7 +174,6 @@ var Calc = (function (E) {
         b = r;
       }
     }
-    var list = E.mergeSlots(wslots, G.game.select_ore), shares = E.slotShares(list);
     list.forEach(function (x, i) { if (x.name === 'Fireatacckite') { blast *= 1 + SIGIL_BLAST * SIGIL_TIME * strength(shares[i]); } });
     if (blast > 1) { b.total_dps += b.explosion_dps * (blast - 1); b.explosion_dps *= blast; }
     if (hp.vital) { vital = 1; }
@@ -192,13 +195,14 @@ var Calc = (function (E) {
     b.life_steal = hp.life_steal;
     b.heal_limit = hp.hp * 0.08;
     b.heal_per_hit = Math.min(b.forged_damage * hp.life_steal / 100, b.heal_limit);
+    b.forged_damage /= prey;   // (what the weapon itself says)
     b.steal_ps = b.heal_per_hit * b.attack_rate * (1 - b.skills_busy); b.heal_ps = b.steal_ps + hp.regen;   // (a second; what skills heal is not known, so not counted)
     // √(DPS × effective health): the weapon's own hits, and health with only damage reduction. No shields, dodges, parries, effects that trigger on hit
     // or timed ones (theforge.gg/gear-score; players in the Discord 2026-12-14). Kitsune's bonuses come after it, those of the other races are in it (the user,
     // 2026-12-22). It is the same by day and at night (the user, in the game)
     Object.defineProperty(b, 'gear_score', { enumerable: true, get: function () {
       var dps = E.calculate(Object.assign({}, build, { race: build.race === 'Kitsune' ? '' : build.race, night: false, golemites: calmGolems, hp_missing: 0, orc_lord_hp_missing: 0, hits_taken: 0, allies: 0,
-        weapon_damage: build.weapon_damage - (set === 'Dusk' && night ? 0.2 : 0) }), G.calm).weapon_dps;
+        weapon_damage: (add.weapon_damage || 0) / 100 - (set === 'Dusk' && night ? 0.2 : 0) }), G.calm).weapon_dps;
       return Math.sqrt(Math.max(0, dps) * Math.max(0, hp.hp / (1 - hp.lasting / 100)));
     } });
     b.balance = Math.sqrt(Math.max(0, b.total_dps) * Math.max(0, hp.ehp));

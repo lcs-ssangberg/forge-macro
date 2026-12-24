@@ -12,6 +12,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **Dryad's Vital Power** counts: burn, poison, black hole and lightning +5% per 1,000 health, up to 50%.
 - **Orc Lord** and **Minotaur** get their extra damage at low health ("Health you are missing").
 - A Golemite's Starfall no longer gets the Galaxite bonus twice.
+- New: the **Cooldown upgrade** of your skills (Calculator, "Skills of the ..."): 0 to 5 for each, 6% shorter a level. The Optimizer uses it too, for every weapon type.
+- **Frost Wyrm** deals 22% more weapon damage to slowed enemies: counted with Frost Star in the weapon or a Chill Dust rune.
 
 ## 2026-12-24 - App: Echotite, Foxfire and Fireatacckite's sigils
 - **Fireatacckite's sigils** (Forbidden Grimoire) count now, as an average: 8 of every 15 seconds one of its random buffs, if you stand in it. Its health buff is not counted, and gear score leaves the sigils out.

@@ -123,6 +123,13 @@ near(a1.defence.skill_dmg, 72); near(a1.weapon_dps / a1.attack_rate * Calc.SKILL
 const wind = (o, rows) => Calc.evaluate(G, Object.assign({}, post, { belt: { rows } }), Object.assign({ skills: { 'Great Axe': [null, [650, 1.786], null] } }, night, o)), w1 = wind({}, []), free = 7.5 - 1.786;
 assert.deepStrictEqual(w1.skills_used, ['Windcaller']); near(w1.skill_dmg, 100 * (1.72 * (1 + 0.04 * free) - 1)); near(w1.skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * free) / 7.5);
 near(wind({}, [['skill_cdr', 20]]).skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * (6 - 1.786)) / 6); assert(wind({}, [['skill_dmg', 50]]).skills_dps > w1.skills_dps);
+// the Cooldown upgrade of a skill: 6% shorter a level, 30% at most; it goes by the skill's place, and more than 5 levels don't exist
+[[5, 5.25], [2, 6.6], [9, 5.25]].forEach(([level, every]) => near(wind({ cooldowns: [0, level, 0] }, []).skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * (every - 1.786)) / every)); near(wind({ cooldowns: [5, 0, 5] }, []).skills_dps, w1.skills_dps);
+// Frost Wyrm: +22% on swings and skills against slowed enemies (Frost Star, or a Chill Dust rune in an open socket), not on effects, gear score or the weapon's own number
+{ const prey = (n, x, race = 'Frost Wyrm') => Calc.evaluate(G, { weapon: Object.assign({ kind: 'weapon', name: "Executioner's Greataxe", ores: [['Aidaite', 40 - n], ['Frost Star', n]], enhance: 9 }, x) }, { race, mastery: 100, with_skills: true }), chill = { runes: [{ name: 'Chill Dust', main: [], rows: [] }] };
+  const hit = r => r.weapon_dps / r.attack_rate / (1 - r.skills_busy) / r.forged_damage / (1 + r.lethality) / r.crit_blend, slow = prey(12, {}), not = prey(3, {});
+  near(hit(slow), 1.22); near(hit(not), 1); near(hit(prey(12, {}, 'Ice Dwarf')), 1); near(prey(0, chill).skills_dps / prey(0, {}).skills_dps, 1.22); near(prey(0, Object.assign({ enhance: 2 }, chill)).weapon_dps, prey(0, { enhance: 2 }).weapon_dps);
+  near(prey(0, chill).gear_score, prey(0, {}).gear_score); near(prey(0, chill).forged_damage, prey(0, {}).forged_damage); }
 // the pair with the most damage is used, never one that costs more than it adds
 const pairs = [[0, 1], [0, 2], [1, 2], [0], [1], [2]].map(p => Calc.evaluate(G, post, Object.assign({ skills: { 'Great Axe': [[460, 1.55], [650, 1.786], [300, 1]].map((s, i) => p.includes(i) ? s : null) } }, night)).total_dps);
 near(Calc.evaluate(G, post, Object.assign({ skills: { 'Great Axe': [[460, 1.55], [650, 1.786], [300, 1]] } }, night)).total_dps, Math.max(...pairs), 0.005);

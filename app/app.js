@@ -367,9 +367,10 @@ function skillBox(o) {   // the three skills of the weapon: known numbers, or ty
   if (!skills) return null;
   const mine = i => ((o.skills ||= {})[type] ||= [[0, 0], [0, 0], [0, 0]])[i];
   const now = i => o.skills?.[type]?.[i] || [0, 0];
-  return fold('skills', false, `Skills of the ${type}`, h('p', { class: 'dim small' }, 'The two skills that add the most are counted (you have two slots), if your weapon mastery has opened them. While a skill is being used you do not swing: that time is taken off, but every hit of a skill can set off ore effects too, and they get its damage. The grey numbers are from theforge.gg; type your own over them if you measured something else. Skill upgrades and damage boosts are not counted.'),
-    skills.map((s, i) => h('div', { class: 'skill' }, h('div', {}, h('b', {}, s[0]), h('div', { class: 'dim small' }, `${s[1]} Every ${s[2]} s.`)), h('div', { class: 'fields' },
-      field('Damage, % of a normal hit', number(now(i)[0] || '', v => { mine(i)[0] = v; }, { min: 0, placeholder: Math.round(Calc.SKILLS[s[0]]?.[1] * 100) || '' })), field('Time it takes (s)', number(now(i)[1] || '', v => { mine(i)[1] = v; }, { min: 0, placeholder: Calc.SKILLS[s[0]]?.[2] || '' }))))));
+  return fold('skills', false, `Skills of the ${type}`, h('p', { class: 'dim small' }, 'The two skills that add the most are counted (you have two slots), if your weapon mastery has opened them. While a skill is being used you do not swing: that time is taken off, but every hit of a skill can set off ore effects too, and they get its damage. The grey numbers are from theforge.gg; type your own over them if you measured something else. Of the skill upgrades only Cooldown counts; it goes for every weapon type, in the Optimizer too, as your mastery does.'),
+    skills.map((s, i) => h('div', { class: 'skill' }, h('div', {}, h('b', {}, s[0]), h('div', { class: 'dim small' }, `${s[1]} Every ${s[2]} s without upgrades.`)), h('div', { class: 'fields' },
+      field('Damage, % of a normal hit', number(now(i)[0] || '', v => { mine(i)[0] = v; }, { min: 0, placeholder: Math.round(Calc.SKILLS[s[0]]?.[1] * 100) || '' })), field('Time it takes (s)', number(now(i)[1] || '', v => { mine(i)[1] = v; }, { min: 0, placeholder: Calc.SKILLS[s[0]]?.[2] || '' })),
+      field('Cooldown upgrade, 0 to 5', number(o.cooldowns?.[i] || '', v => { (o.cooldowns ||= [0, 0, 0])[i] = v; }, { min: 0, max: 5, placeholder: 0 }), '6% shorter a level.')))));
 }
 function needed(items) {   // the ores still to get for these pieces
   if (!lootData) loadLoot();
@@ -412,6 +413,7 @@ function openCode(text) {   // someone else's: only known names and plain number
   const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true };
   for (const k of ['mastery', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks']) o[k] = num(c.o?.[k]);
   o.mastery = o.mastery || 100;
+  if (Array.isArray(c.o?.cooldowns)) o.cooldowns = [0, 1, 2].map(i => Math.min(5, num(c.o.cooldowns[i])));
   store.items.push(...made);
   store.setups.push({ name: String(c.name || 'Shared').slice(0, 60), slots, o });
   store.current = store.setups.length - 1; setup = store.setups[store.current];
