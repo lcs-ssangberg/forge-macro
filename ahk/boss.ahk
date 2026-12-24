@@ -32,8 +32,6 @@ EquipWeapon() {   ; hotbar slot 2. 1 first (the pickaxe), then 2: the weapon is 
 }
 
 BossHalf() {
-    if REJOIN_BEFORE_BOSS && gMode = "live" && cycleTotal = 0 && !didRejoin
-        RejoinGame()                            ; the first boss run after the start: a fresh game (camera, character, screens). Later cycles come from a raid cycle (Go To Island moves servers: the camera is reset); errors rejoin in RunForever
     if HitMapOpen(Scan.Screen()) {   ; a map left open covers the screen: E at the door does nothing under it
         Log("boss: the map is open: closing it")
         Act("key", "m", "close the map")

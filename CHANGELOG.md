@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - Raids: no rejoin at the start (not yet tried in the game)
+- The raids macro no longer leaves and rejoins the game when you start it, which saves about 25 s. It was there to reset the camera, which the race menu step now does. In the maker's logs since 2026-12-16, 18 starts without a rejoin all found the boss door. It still rejoins after a missed door, after 2 errors in a row and after a disconnect. The option `--no-rejoin` is gone.
+
 ## 2026-12-24 - Raids that recover by themselves, loot in the messages, steadier Optimizer (raid changes only partly tested in the game)
 - **Roblox closed or the connection gone:** the raids macro joins again by itself, and keeps trying every 5 minutes for up to 3 hours. Before, it could wait forever.
 - **Roblox signed out by itself:** you get a message, and the macro presses nothing until you have signed in and joined the game. Then it goes on.

@@ -10,7 +10,7 @@ paths:
 
 # Raids macro: how it works and what not to undo
 
-- It rejoins the game (Esc, L, Enter, `roblox://placeId=76558904092080`, ~25 s) before the first boss run, after 2 errors in a row, and if Reconnect fails.
+- It rejoins the game (Esc, L, Enter, `roblox://placeId=76558904092080`, ~25 s) after 2 errors in a row, after a missed boss door, and if Reconnect fails. Not at the start since 2026-12-24: `FaceNorth` sets the camera, so a start needs no fresh game.
 - Door turn: `FaceNorth` (boss.ahk) presses T, clicks Shop, "Go to Race Menu" and Close, which puts the camera north and level; then `TurnDeg` (arrow key,
   120 degrees a second) turns 35 right of north to the door, and 34 left at the start of the fight. No mouse drag: a drag turns by the camera sensitivity and the
   Windows scaling. Click nothing else in those menus (Robux buttons, Reroll). Never tune a new setup before measuring what the known-good one really does.
@@ -37,7 +37,7 @@ paths:
 ## Traps
 - AHK v2 traps found 2026-12-15: a script that includes only `raidlib.ahk` and uses variables defined in `boss.ahk` gets an "unassigned variable" warning dialog at load, hidden behind fullscreen Roblox, so it looks like a hang (keep functions next to their variables); `ln` is a built-in function (do not use it as a variable); `//` wants integers (`Round` a calibrated distance).
 - Editing the live macro: copy `ahk/raids.ahk` to `ahk/raids_tmp.ahk`, edit the copy, validate it, `mv` it over `raids.ahk`, commit. The running process keeps
-  its old code; restart it at a cycle boundary (`Stop-Process` the raids.ahk pid, the watchdog restarts it in ~15 s; a restart rejoins the game).
+  its old code; restart it at a cycle boundary (`Stop-Process` the raids.ahk pid, the watchdog restarts it in ~15 s).
 - Raids OCR: search text only in tight regions and as whole words (the OCR drops letters from small text, and a short word like
   "Skip" matched the capture tooltip). Never draw anything over the game while it runs (a tooltip is read as game text).
   `ahk/boss.ahk` can't be validated alone (it needs raids.ahk's helpers; the validator hangs): validate `ahk\raids.ahk`.

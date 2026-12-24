@@ -115,8 +115,6 @@ CAPTURE_WAVES := []            ; --capture-waves: take screenshot bursts by itse
 gNoStart := 0                 ; "timed out waiting for the raid to start" errors since a raid last started (3: stop the run and alert)
 failStreak := 0               ; errors since the last finished cycle (2 in a row: leave and rejoin the game)
 PYTHON := "python"
-REJOIN_BEFORE_BOSS := true     ; leave and rejoin the game before the first boss run after the start (--no-rejoin turns it off); later cycles come from a raid cycle: Go To Island moves servers and that resets the camera; errors rejoin in RunForever
-didRejoin := false
 REJOIN_LOAD_MS := 150000        ; a rejoin that has not loaded after this long: leave and join again (60 s was too short for a slow PC: it loaded in 62 s, 2026-12-21, and the macro left each time just before)
 REJOIN_AGAIN_MS := 300000      ; the game did not come back (no internet, Roblox down): try again this often ...
 REJOIN_GIVE_UP_MS := 10800000  ; ... for this long, then the run ends
@@ -140,8 +138,6 @@ while i <= A_Args.Length {
         doSell := true
     else if a = "--rejoin"
         doRejoin := true
-    else if a = "--no-rejoin"
-        REJOIN_BEFORE_BOSS := false
     else if a = "--topdown"
         TOPDOWN := true
     else if a = "--no-topdown"
@@ -429,9 +425,7 @@ RejoinGame() {   ; RejoinTry until the game is back: an internet that is down fo
     }
 }
 
-RejoinTry() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it again by Roblox's link: camera, character and every screen start fresh. Loading for over 1 min: leave and join again (3 tries). true when the game is back
-    global didRejoin
-    didRejoin := true
+RejoinTry() {   ; leave the game (Esc, L, Enter) and join it again by Roblox's link: camera, character and every screen start fresh. Loading for over 1 min: leave and join again (3 tries). true when the game is back
     Log("rejoin: leaving the game (Esc, L, Enter) and joining again")
     Alert("Raid macro: rejoining", "leaving the game and joining again", "low")
     t0 := A_TickCount
