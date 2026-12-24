@@ -18,6 +18,7 @@ const ICONS = {   // drawn in a 24 x 24 box
 /* What the words mean: the "?" buttons and the Guide say the same */
 const WORDS = {
   'Damage a second': 'Everything you deal in a second on average: normal hits with their crits, effects that trigger on hit, your Golemites, and skills if they are counted.',
+  'Simulated fight': 'Your fight played hit by hit with dice, hundreds of times: every crit, burn, cooldown and skill happens at its own moment. "Damage a second" is worked out with averages instead. Both use the same stats and the same rules of the game.',
   'Gear score': 'The number on your profile in the game: the square root of damage a second × health with damage reduction. Skills, shields, dodging, effects that trigger on hit and what only works at night don\'t count. The game may count a little differently, so it is "about".',
   Health: 'What your armor gives, times (1 + Vitality).',
   EHP: 'Effective HP: how much damage it takes to bring you down, with damage reduction, shields and dodging counted. 60,000 EHP on 30,000 health means you take half of the damage.',
@@ -210,7 +211,9 @@ const view = {
           field('Weapon mastery', number(o.mastery, v => { o.mastery = v; }, { min: 0, max: 100 }), 'Your level with this weapon type: it opens skills and gives bonuses.'),
           field('How you play', select(o.macro ? 'macro' : 'play', [['play', 'Playing: everything'], ['macro', 'Macroing: standing still']], v => { o.macro = v === 'macro'; save(); results(); }), 'Macroing: no movement, dashes, blocks or parries. Playing: also what your race does with those, as often as it can.'),
           tick('At night', o.night !== false, v => { o.night = v; save(); results(); }, 'Moon Knight and other night bonuses count.'),
-          tick('Count skills', !!o.with_skills, v => { o.with_skills = v; save(); results(); }, 'Your two best skills, whenever they are ready.')),
+          tick('Count skills', !!o.with_skills, v => { o.with_skills = v; save(); results(); }, 'Your two best skills, whenever they are ready.'),
+          tick('Simulate the fight too', !!o.sim, v => { o.sim = v; save(); render(); }, 'Plays it hit by hit and shows how far that is from the calculator, and why.'),
+          o.sim && field('Length of the fight, seconds', number(o.sim_secs || 40, v => { o.sim_secs = v; }, { min: 10, max: 600 }), '10 to 600. A raid boss takes about 30 to 45.')),
           skillBox(o),
           fold('fight', false, 'What happens in the fight', h('p', { class: 'dim small' }, 'Some effects only work when you are hit, hurt or not alone, like Frost Core\'s blizzard. Leave these at 0 if you don\'t know.'), h('div', { class: 'fields' },
             [['hits_taken', 'Hits you take a second'], ['damage_taken', 'Damage of one hit on you'], ['hp_missing', 'Health you are missing, %'], ['allies', 'Allies near you'], ['blocks', 'Blocks or parries a second', 'For full Shogun armor, and a Wendigo\'s parries. Not when macroing.']].map(([k, t, hint]) => field(t, number(o[k], v => { o[k] = v; }, { min: 0 }), hint)))))),
@@ -502,15 +505,43 @@ function results(quick) {
     setup.o.with_skills && line('Skills counted', r.skills_used.join(', ') || 'none: casting costs more than it adds'),
     r.skills_dps > 0 && line('Time spent on skills', fmt(100 * r.skills_busy) + '%'),
     r.skill_dmg > 0 && line('Skill Damage' + (r.defence.patience && r.skills_dps > 0 ? ' (average)' : ''), '+' + fmt(r.skill_dmg) + '%'),
-    parts.length > 1 && fold('from', false, 'Where it comes from', parts.map(([k, v]) => line(k.slice(0, -4).replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()), `${fmt(v)} · ${fmt(100 * v / r.total_dps)}%`)))),
+    parts.length > 1 && fold('from', false, 'Where it comes from', parts.map(([k, v]) => line(effect(k.slice(0, -4)), `${fmt(v)} · ${fmt(100 * v / r.total_dps)}%`)))),
   h('div', { class: 'card' }, h('h3', {}, 'Health'), line('Armor × Vitality', `${fmt(d.flat)} × ${fmt(1 + d.vitality / 100, 2)}` + (d.neg_vitality ? ` × ${fmt(1 - d.neg_vitality / 100, 2)}` : ''), 'Vitality'),
     d.reduction > 0 && line('Damage reduction', fmt(d.reduction, 1) + '%', 'Damage reduction'), d.shield_chance > 0 && line('Shield', `${fmt(d.shield_chance)}% chance to take ${fmt(d.shield)}% less`, 'Shield'), [['Dodge', d.phantom], ['Phase', d.void_phase], ['Parry', d.parry]].filter(x => x[1] > 0).map(([t, v]) => line(`${t}: no damage at all`, fmt(v) + '%'))),
   r.heal_ps > 0 && h('div', { class: 'card' }, h('h3', {}, 'Healing'), r.life_steal > 0 && [line('Life Steal', fmt(r.life_steal, 1) + '%', 'Life Steal'), line('Healed by a hit', fmt(r.heal_per_hit)), line('At most a hit (8% of health)', fmt(r.heal_limit)), line('From hits, a second', fmt(r.steal_ps))], d.regen > 0 && line('Regeneration a second', fmt(d.regen, 1)),
     line('Your whole health back in', fmt(r.hp / r.heal_ps, 1) + ' s'), r.life_steal > 0 && r.heal_per_hit >= r.heal_limit && h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'At the limit: more Life Steal does nothing, more health does.'))].filter(Boolean);
   clearTimeout(later);
-  const rest = () => { if (!box.isConnected) return; const c = $('#sources'), made = h('div', { class: 'card', id: 'sources' }, sources(worn(), setup.o)); c ? c.replaceWith(made) : box.append(made); compare(r); };
+  const rest = () => { if (!box.isConnected) return; const c = $('#sources'), made = h('div', { class: 'card', id: 'sources' }, sources(worn(), setup.o)); c ? c.replaceWith(made) : box.append(made); compare(r); simulate(); };
+  if (setup.o.sim) cards.unshift($('#sim') || h('div', { class: 'card', id: 'sim' }, h('p', { class: 'dim', style: 'margin:0' }, 'Playing the fight…')));
   if (quick && $('#sources')) { box.replaceChildren(...cards, $('#sources')); later = setTimeout(rest, 150); }
   else { box.replaceChildren(...cards); rest(); }
+}
+const effect = k => k.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase());
+let simmer, simId = 0;
+function simulate() {   // the same fight hit by hit, in the worker; only the newest answer is shown
+  const id = ++simId;
+  if (!setup.o.sim) return;
+  const show = (...kids) => { if (id === simId) $('#sim')?.replaceChildren(h('h3', {}, 'Simulated fight ', help('Simulated fight')), ...kids.flat(9).filter(Boolean)); }, failed = text => show(h('p', { class: 'bad', style: 'margin:0' }, text));
+  if (!simmer) { simmer = new Worker('/worker.js'); simmer.onerror = () => { simmer = null; failed('The simulation stopped with an error.'); }; }
+  simmer.onmessage = e => {
+    if (e.data.id !== simId) return;
+    if (e.data.error) return failed(e.data.error);
+    const s = e.data.done;
+    if (!s) return show(h('p', { class: 'dim', style: 'margin:0' }, 'Put on a weapon with ores first.'));
+    const line = (t, v) => h('div', { class: 'line' }, h('span', { class: 'dim' }, t), h('span', { class: 'num' }, v)), off = (a, b) => { const x = 100 * (a / b - 1); return (x > 0 ? '+' : '') + fmt(x, 1) + '%'; };
+    show(h('div', { class: 'dim small' }, `Damage a second in ${fmt(s.secs)} seconds`), h('div', { class: 'big num gold' }, fmt(s.dps)),
+      line('The calculator says', fmt(s.calc)), line('Difference', off(s.dps, s.calc)), line('8 of 10 fights are between', `${fmt(s.low)} and ${fmt(s.high)}`), line('Fights played', `${fmt(s.fights)} (±${fmt(s.error, 1)}%)`),
+      fold('simwhy', true, 'Why they differ', h('ul', { class: 'small', style: 'margin:8px 0 0;padding-left:18px' }, [
+        s.skills.length > 0 && 'Your skills are ready when the fight starts, so a short fight gets more out of them. The calculator counts a fight without an end.',
+        s.skills.length > 0 && 'A skill waits for the swing you are in, or you wait a moment for the skill. The calculator leaves that out: up to about 4% less with slow weapons.',
+        s.timed && 'Bonuses that come and go (Polar Shift, sigils, Constellation) are all or nothing here. What goes over a cap in that moment is lost; the calculator spreads them out evenly.',
+        'Burns and effects with a cooldown go off by chance. One of them can be 10% off or more while the total hardly moves.',
+        s.steady > 1 && `${fmt(s.steady)} of it is not simulated (Golemites, auras, what needs a dash or a hit on you): that part is the calculator's average.`].filter(Boolean).map(t => h('li', { style: 'margin-bottom:5px' }, t)))),
+      fold('simparts', false, 'Effect by effect', h('table', { class: 'small' }, h('tr', {}, ['', 'Calculator', 'Simulated', ''].map((t, i) => h('th', { class: i ? 'num' : '' }, t))),
+        s.parts.map(([k, a, b]) => h('tr', {}, h('td', {}, effect(k)), h('td', { class: 'num' }, fmt(a)), h('td', { class: 'num' }, fmt(b)), h('td', { class: 'num dim' }, off(b, a)))))),
+      h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'Which one to use: this for how a fight of that length goes, the calculator for comparing gear. The Optimizer always uses the calculator. Both follow the same rules, so if a rule is wrong, both are.'));
+  };
+  simmer.postMessage({ sim: id, data: D, items: worn(), o: setup.o, secs: setup.o.sim_secs });
 }
 function compare(r) {   // this setup beside another one, in the same fight
   const box = $('#compare'), others = store.setups.filter(s => s !== setup), head = h('h3', { style: 'margin:0' }, 'Compare with another setup');

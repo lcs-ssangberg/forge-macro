@@ -85,6 +85,8 @@ PATCHES = [
     ("    var forged = bases[1];\n", "    var forged = bases[1] * (1 + build.weapon_damage);\n"),
     # a list of traits as text that the app doesn't show: half the time of a calculation, and the optimizer does tens of thousands
     ("      active_traits: activeTraits(build, shares, game),\n", ""),
+    # what the simulated fight (app/sim.js) needs
+    ("      trait_damage_multiplier: tdm\n", "      trait_damage_multiplier: tdm,\n      parts: { procs: procs, crit: critMult, forged: forged * bravery * voidMult }\n"),
     # (Echotite's echo is left as it is: a full second swing, the user, 2026-12-24)
     # every effect that deals damage takes the weapon's damage before enhancing, without Lethality, crit or weapon damage bonuses: a build maker in
     # the game's Discord (2026-12-22), and meteors in the game (Excalibur +8, 1,670 (2,338): about 8 thousand = 500% of 1,670)
@@ -241,7 +243,7 @@ def build_engine(js):
             "   Made by tools/update_wiki.py: do not edit by hand. */\n"
             "var ForgeEngine = (function () {\n  'use strict';\n" + body +
             "\n  return { calculate: calculate, buildGameData: buildGameData, golem: deriveGolemiteStats, avgOrePower: avgOrePower,\n"
-            "    mergeSlots: mergeSlots, slotShares: slotShares, forgeMultiplier: forgeMultiplier, CAPS: CAPS, ARMOR_SETS: ARMOR_SETS };\n})();\n"
+            "    mergeSlots: mergeSlots, slotShares: slotShares, forgeMultiplier: forgeMultiplier, CAPS: CAPS, ARMOR_SETS: ARMOR_SETS, CONSTELLATIONS: CONSTELLATIONS };\n})();\n"
             "if (typeof module !== 'undefined') { module.exports = ForgeEngine; }\n")
 
 

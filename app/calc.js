@@ -170,7 +170,7 @@ var Calc = (function (E) {
     sets.forEach(function (list) {
       var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together);
       function sum(f) { return list.reduce(function (t, s, i) { return t + f(s, i) * when.casts[i]; }, 0); }
-      var p = { list: list, casts: when.casts, busy: sum(function (s) { return s.cast; }), hits: sum(function (s) { return s.hits; }), swings: sum(function (s) { return s.swings; }) };
+      var p = { list: list, together: together, casts: when.casts, busy: sum(function (s) { return s.cast; }), hits: sum(function (s) { return s.hits; }), swings: sum(function (s) { return s.swings; }) };
       if (p.busy >= 1 - 1e-9) { return; }
       // Ewalkerite: so much a second without a skill, all spent on the next one
       p.boosts = when.free.map(function (f) { return (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience * f) / 100); });
@@ -228,6 +228,7 @@ var Calc = (function (E) {
       return Math.sqrt(Math.max(0, dps) * Math.max(0, hp.hp / (1 - hp.lasting / 100)));
     } });
     b.balance = Math.sqrt(Math.max(0, b.total_dps) * Math.max(0, hp.ehp));
+    if (o.fight) { b.fight = { plain: plain, pick: b.skills_dps ? pick : null, blast: blast, stronger: stronger, skill_dmg: hp.skill_dmg, patience: hp.patience }; }   // (for sim.js)
     return b;
   }
 
@@ -887,6 +888,6 @@ var Calc = (function (E) {
   }
 
   return { load: load, bestRoll: bestRoll, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
-    accessorySet: accessorySet, lockCount: lockCount, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS };
+    accessorySet: accessorySet, lockCount: lockCount, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS, SIGIL: SIGIL, SIGIL_TIME: SIGIL_TIME, SIGIL_BLAST: SIGIL_BLAST };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - App: simulate the fight
+- New in the Calculator, under "You": **Simulate the fight too**. It plays your fight hit by hit, hundreds of times, for the length you choose (10 to 600 seconds), and shows the damage a second beside the calculator's, the range most fights fall in, each effect, and why the two differ.
+- Without skills the two are mostly within 3%. With skills a long fight is up to about 4% lower, and a short one can be higher because your skills start ready.
+- The Optimizer still uses the calculator: on the best builds both picked the same weapon, and the calculator is much faster.
+
 ## 2026-12-24 - App: earring and newer races in the calculator
 - An **earring's main stat** ("+24.7% Gauntlet Damage") adds up with Lethality and shares its 300% cap. The app multiplied it, which showed 11 to 25% too much damage.
 - The newer races get what always works: **Krampus** Chain Lash; **Ice Dwarf** +10% damage and attack speed with Great Axes; **Wendigo** +14% against enemies under half health, and its doubled bonus with a full Light set; **Frost Wyrm** +10% against burning or poisoned enemies.

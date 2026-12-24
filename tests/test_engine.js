@@ -14,6 +14,19 @@ const deed = (enhance, extra) => Calc.evaluate(G, Object.assign({ weapon: { name
 near(deed(0).forged_damage / x27.multiplier * 27, 1663.2);
 near(deed(9).forged_damage / x27.multiplier * 27, 2494.8);
 
+// the simulated fight: near the calculator in a long fight, the same answer each time, skills ready at the start, and Kitsune's bonuses on top of the caps
+{
+  const Sim = require('../app/sim.js'), ores = [['Fireatacckite', 15], ['Frost Star', 15], ['Kitsunite', 15], ['Bismuth', 5]], items = { weapon: { name: 'Excalibur', ores, enhance: 9, rows: [['lethality', 300], ['atk_speed', 150], ['crit_chance', 60]] } };
+  for (const race of ['Dragon', 'Kitsune']) for (const with_skills of [false, true]) {
+    const o = { race, mastery: 100, with_skills }, r = Sim.run(G, items, o, 600); near(r.dps, r.calc, 0.06); near(r.calc, Calc.evaluate(G, items, o).total_dps);
+    assert(r.low < r.dps && r.dps < r.high && r.timed && r.error < 0.5 && (r.skills.length > 0) === with_skills); assert.deepStrictEqual(Sim.run(G, items, o, 600), r);
+    near(r.steady + r.parts.reduce((t, p) => t + p[1], 0), r.calc); near(r.steady + r.parts.reduce((t, p) => t + p[2], 0), r.dps);
+  }
+  assert(Calc.evaluate(G, items, { race: 'Kitsune' }).lethality > 3 && Calc.CAP && require('../app/engine.js').CAPS.lethality === 3);   // (and it leaves the caps as they were)
+  const o = { mastery: 100, with_skills: true }; assert(Sim.run(G, items, o, 10).parts.find(p => p[0] === 'skills')[2] > Sim.run(G, items, o, 600).parts.find(p => p[0] === 'skills')[2]);
+  assert.strictEqual(Sim.run(G, {}, {}, 40), null);
+}
+
 // a typed stat reaches the damage, and stops at its cap
 const row = r => ({ ring: { rows: [r] } });
 near(deed(0, row(['atk_speed', 50])).atk_speed - deed(0).atk_speed, 0.5);

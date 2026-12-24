@@ -1710,7 +1710,8 @@ var ForgeEngine = (function () {
       lucky_cyan_dps: lucky_cyan_dps,
       goblin_dps: goblin_dps,
       hoarfrost_dps: hoarfrost_dps,
-      trait_damage_multiplier: tdm
+      trait_damage_multiplier: tdm,
+      parts: { procs: procs, crit: critMult, forged: forged * bravery * voidMult }
     };
   }
 
@@ -1798,6 +1799,6 @@ var ForgeEngine = (function () {
 
 
   return { calculate: calculate, buildGameData: buildGameData, golem: deriveGolemiteStats, avgOrePower: avgOrePower,
-    mergeSlots: mergeSlots, slotShares: slotShares, forgeMultiplier: forgeMultiplier, CAPS: CAPS, ARMOR_SETS: ARMOR_SETS };
+    mergeSlots: mergeSlots, slotShares: slotShares, forgeMultiplier: forgeMultiplier, CAPS: CAPS, ARMOR_SETS: ARMOR_SETS, CONSTELLATIONS: CONSTELLATIONS };
 })();
 if (typeof module !== 'undefined') { module.exports = ForgeEngine; }
