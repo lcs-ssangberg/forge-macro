@@ -27,6 +27,17 @@ near(deed(9).forged_damage / x27.multiplier * 27, 2494.8);
   assert.strictEqual(Sim.run(G, {}, {}, 40), null);
 }
 
+// Armorbreaker: 30% more damage for 5 s after the cast, on everything; without it nothing changes, and the parts still add up
+{
+  const Sim = require('../app/sim.js'), glaive = { weapon: { name: "Royal Guardian's Glaive", ores: [['Fireatacckite', 12], ['Frost Star', 12], ['Kitsunite', 12], ['Bismuth', 4]], enhance: 9 }, golem1: { kind: 'golem', ores: [['Aidaite', 10]], level: 50 } };
+  const parts = r => Object.entries(r).filter(([k]) => /_dps$/.test(k) && !/^(total|min|max)_/.test(k)).reduce((t, x) => t + x[1], 0);
+  const alone = { Halberd: [null, null, [720, 1.964]] }, m = Calc.evaluate(G, glaive, { mastery: 100, skills: alone }), bare = Calc.evaluate(G, glaive, { mastery: 100 });   // (only Armorbreaker: every 17 s)
+  near(m.marked[0], 30); near(m.marked[1], 100 * 5 / 17); near(m.weapon_dps, bare.weapon_dps * (1 - 1.964 / 17) * (1 + 0.3 * 5 / (17 - 1.964))); near(m.golemite_dps, bare.golemite_dps * (1 + 0.3 * 5 / 17));
+  near(m.skills_dps, bare.weapon_dps / bare.attack_rate * 7.2 / 17 * (1 + m.skill_dmg / 100));   // (its own hits come before the 30%; the Golemite gives Skill Damage)
+  for (const race of ['Dragon', 'Demon']) { const o = { race, mastery: 100, with_skills: true }, r = Calc.evaluate(G, glaive, o); assert(r.skills_used.includes('Armorbreaker')); near(parts(r), r.total_dps); near(Sim.run(G, glaive, o, 600).dps, r.total_dps, 0.05); }
+  assert(!Calc.evaluate(G, glaive, { mastery: 60, with_skills: true }).marked);
+}
+
 // a typed stat reaches the damage, and stops at its cap
 const row = r => ({ ring: { rows: [r] } });
 near(deed(0, row(['atk_speed', 50])).atk_speed - deed(0).atk_speed, 0.5);

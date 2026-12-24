@@ -47,9 +47,9 @@ var Sim = (function (E, Calc) {
     function chance(c) { return c > 0 ? Math.min(1, (Math.floor(c * 100 + 1e-6) + 1) / 101) : 0; }   // (as the engine's gameChance)
 
     function fight(sum) {
-      var t = 0, cool = {}, burning = {}, hits = 0, spirits = [], shift = -1, shiftTill = 0, con = null, conAt = -1, mark = -1, markAt = -99, free = 0, ready = [0, 0], turn = 0;
+      var t = 0, cool = {}, burning = {}, hits = 0, spirits = [], shift = -1, shiftTill = 0, con = null, conAt = -1, mark = -1, markAt = -99, free = 0, ready = [0, 0], turn = 0, more = 1, moreTill = 0;
       var polarAt = rnd() * 40, starsAt = rnd() * 15;   // (when they change is not known: any moment)
-      function add(k, v) { sum[k] = (sum[k] || 0) + v; }
+      function add(k, v) { sum[k] = (sum[k] || 0) + v * (t <= moreTill ? more : 1); }
       function now() {   // the four stats at this moment
         var m = Object.assign({}, base), phase = Math.floor((t + polarAt) / 10) % 4, c = Math.floor((t + starsAt) / 15);
         if (phase === 0) { m.atk_speed += 4 * polar.atk_speed; } else if (phase === 2) { m.lethality += 4 * polar.lethality; } else if (phase === 3) { m.crit_dmg += 4 * polar.crit_dmg; }
@@ -119,6 +119,7 @@ var Sim = (function (E, Calc) {
             add('skills', strike(m, crit) * s.swings / s.hits * boost); effects(m, crit, s.swings / s.hits);
           }
           t = free = from + s.cast;
+          if (s.mark) { more = 1 + s.mark[0] / 100; moreTill = t + s.mark[1]; }   // (Armorbreaker, Batter)
           continue;
         }
         var length = swing / (1 + m.atk_speed);

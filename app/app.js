@@ -504,6 +504,7 @@ function results(quick) {
   const cards = [h('div', { class: 'card' }, h('h3', {}, 'Damage'), line('Damage on the weapon', fmt(r.forged_damage, 1)), line('Ore multiplier', '×' + fmt(r.avg_power, 2), 'Multiplier'), line('Hits a second', fmt(r.attack_rate, 2)),
     setup.o.with_skills && line('Skills counted', r.skills_used.join(', ') || 'none: casting costs more than it adds'),
     r.skills_dps > 0 && line('Time spent on skills', fmt(100 * r.skills_busy) + '%'),
+    r.marked && r.skills_dps > 0 && line(`Enemy takes +${fmt(r.marked[0])}% damage`, fmt(r.marked[1]) + '% of the time'),
     r.skill_dmg > 0 && line('Skill Damage' + (r.defence.patience && r.skills_dps > 0 ? ' (average)' : ''), '+' + fmt(r.skill_dmg) + '%'),
     parts.length > 1 && fold('from', false, 'Where it comes from', parts.map(([k, v]) => line(effect(k.slice(0, -4)), `${fmt(v)} · ${fmt(100 * v / r.total_dps)}%`)))),
   h('div', { class: 'card' }, h('h3', {}, 'Health'), line('Armor × Vitality', `${fmt(d.flat)} × ${fmt(1 + d.vitality / 100, 2)}` + (d.neg_vitality ? ` × ${fmt(1 - d.neg_vitality / 100, 2)}` : ''), 'Vitality'),

@@ -41,6 +41,8 @@ var Calc = (function (E) {
     'Lightning Strike': [40, 6, 1.282, 4], 'Angel Split': [70, 9.4, 1.282, 1], 'Mightfall': [0, 4.6, 1.55, 2], 'Windcaller': [40, 6.5, 1.786, 1], 'Giant Slayer': [70, 0, 2.607, 1],
     'Guillotine': [0, 3.35, 1, 1], 'Executioner': [40, 7.89, 1.607, 4], 'Armorbreaker': [70, 7.2, 1.964, 3], 'Push Slash': [0, 5.8, 1.154, 2], 'Shield Charge': [40, 6.09, 1, 1], 'Tauntcry': [70, 0, 2.5, 1]
   };
+  // enemies hit take so much more damage (%) for so many seconds: all damage, from the end of the cast
+  var MARKS = { 'Armorbreaker': [30, 5], 'Batter': [45, 3] };
   // trait caps sheet, Discord guides, 2026-12-16
   var CAP = { reduction: 75, patience: 140, shield_chance: 70, shield: 80, phantom: 25, void_phase: 15, parry: 20, life_steal: 100, neg_vitality: 75, moon: 150 };
   var MAX_ORES = 4, BASE_HP = 100;
@@ -155,7 +157,7 @@ var Calc = (function (E) {
     if (o.race === 'Frost Wyrm' && prey === 1 && b.fire_dps + b.poison_dps > 0) { prey = 1.1; build.weapon_damage = (1 + (add.weapon_damage || 0) / 100) * prey - 1; b = run(); }
     // skills: at most two (there are two slots), only when they add damage. While one is being used nothing is swung, but every hit of it can set
     // off effects as a swing does, and those then take that hit's damage: chance x effect x weapon x skill (build makers in the game's Discord, 2026-12-22)
-    // shortcut: a skill's damage is split evenly over its hits; no skill upgrades or boosts (War Cry, Giant Slayer, Batter, Armorbreaker), add those when someone needs them
+    // shortcut: a skill's damage is split evenly over its hits; no skill upgrades, nor what War Cry and Giant Slayer give you, add those when someone needs them
     var plain = b, hit = b.attack_rate ? b.weapon_dps / b.attack_rate : 0, interval = w && w.interval, effects = ON_HIT.reduce(function (t, k) { return t + (b[k] || 0); }, 0);
     var faster = (1 - Math.min(90, Math.max(0, add.skill_cdr || 0)) / 100) / (o.race === 'Krampus' ? 1 + 0.3 * (+o.hits_taken || 0) : 1), sets = [];
     b.skills_used = []; b.skills_dps = b.skills_busy = 0; b.skill_dmg = hp.skill_dmg;
@@ -163,7 +165,7 @@ var Calc = (function (E) {
       var typed = ((o.skills || {})[type] || [])[i], known = SKILLS[m[0]];
       var s = typed && typed[0] > 0 ? [typed[0] / 100, +typed[1] || 0]
         : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = Math.max(m[2] * faster * (1 - 0.06 * Math.min(5, Math.max(0, +(o.cooldowns || [])[i] || 0))), s[1]);   // (an upgrade: -6% a level, the wiki; the cooldown starts when the skill is pressed: the user, 2026-12-24)
-      return { name: m[0], swings: s[0], cast: s[1], every: every, hits: known ? known[3] : 1 };   // (each time it is used)
+      return { name: m[0], swings: s[0], cast: s[1], every: every, hits: known ? known[3] : 1, mark: MARKS[m[0]] };   // (each time it is used)
     }).filter(function (s) { return s.swings > 0; }).sort(function (x, y) { return y.swings - x.swings; });
     usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { sets.push([a, c], [a, c, true]); }); });
     var pick = null;
@@ -174,18 +176,24 @@ var Calc = (function (E) {
       if (p.busy >= 1 - 1e-9) { return; }
       // Ewalkerite: so much a second without a skill, all spent on the next one
       p.boosts = when.free.map(function (f) { return (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience * f) / 100); });
-      p.dps = hit * sum(function (s, i) { return s.swings * p.boosts[i]; });
-      p.boost = p.dps / hit / p.swings;
-      p.gain = p.dps - (plain.weapon_dps + plain.reverberation_dps) * p.busy + effects * (p.swings / plain.attack_rate - p.busy);   // (about: cooldowns left out)
+      var bare = plain.attack_rate * (1 - p.busy);
+      p.boost = sum(function (s, i) { return s.swings * p.boosts[i]; }) / p.swings;
+      // Armorbreaker, Batter: what falls in the time the enemy takes more damage (swings, each skill, effects, everything else)
+      p.marks = when.marked.map(function (x) { return 1 + when.more * x; }); p.swingMark = 1 + when.more * when.idle; p.timeMark = 1 + when.more * when.share; p.more = when.more; p.share = when.share;
+      p.effectMark = (bare * p.swingMark + sum(function (s, i) { return s.swings * p.marks[i]; })) / (bare + p.swings);
+      p.dps = hit * sum(function (s, i) { return s.swings * p.boosts[i] * p.marks[i]; });
+      p.gain = p.dps + (plain.weapon_dps + plain.reverberation_dps) * ((1 - p.busy) * p.swingMark - 1) + effects * ((bare + p.swings) * p.effectMark / plain.attack_rate - 1);   // (about: cooldowns left out)
       if (!pick || p.gain > pick.gain) { pick = p; }
     });
     if (pick && hit) {
       var r, left = plain.attack_rate * (1 - pick.busy), power = (left + pick.swings) / (left + pick.hits);   // (power: what a trigger is worth on average, in swings)
       w.interval = interval * plain.attack_rate / (left + pick.hits);
       try { r = run(); } finally { w.interval = interval; }
+      if (pick.more) { Object.keys(r).forEach(function (k) { if (/_dps$/.test(k) && !/^(total|min|max)_/.test(k) && ON_HIT.indexOf(k) < 0) { r.total_dps += r[k] * (pick.timeMark - 1); r[k] *= pick.timeMark; } }); }
       r.total_dps += pick.dps;
-      ['weapon_dps', 'reverberation_dps'].forEach(function (k) { var own = plain[k] * (1 - pick.busy); r.total_dps += own - r[k]; r[k] = own; });   // (the weapon itself and its echo: only on a swing)
-      ON_HIT.forEach(function (k) { r.total_dps += r[k] * (power - 1); r[k] *= power; });
+      ['weapon_dps', 'reverberation_dps'].forEach(function (k) { var own = plain[k] * (1 - pick.busy) * pick.swingMark; r.total_dps += own - r[k]; r[k] = own; });   // (the weapon itself and its echo: only on a swing)
+      ON_HIT.forEach(function (k) { r.total_dps += r[k] * (power * pick.effectMark - 1); r[k] *= power * pick.effectMark; });
+      r.marked = pick.more ? [100 * pick.more, 100 * pick.share] : null;
       if (r.total_dps > plain.total_dps) {
         r.skills_dps = pick.dps; r.skills_busy = pick.busy; r.skills_used = pick.list.map(function (s) { return s.name; }); r.skill_dmg = 100 * (pick.boost - 1);
         r.attack_rate = plain.attack_rate;   // (between the skills)
@@ -202,7 +210,7 @@ var Calc = (function (E) {
     }
     // (a Wendigo howls on a parry, and its dash marks the enemy: +15% for 4 of 12 s)
     var wendigo = o.race === 'Wendigo';
-    b.race_moves_dps = b.unforged_damage * ((HEAVY[o.race] || 0) + (o.macro ? 0 : DASH[o.race] || 0) + (wendigo ? +o.blocks || 0 : 0)) + (wendigo && !o.macro ? b.total_dps * 0.15 * 4 / 12 : 0);
+    b.race_moves_dps = b.unforged_damage * (b.skills_dps ? pick.timeMark : 1) * ((HEAVY[o.race] || 0) + (o.macro ? 0 : DASH[o.race] || 0) + (wendigo ? +o.blocks || 0 : 0)) + (wendigo && !o.macro ? b.total_dps * 0.15 * 4 / 12 : 0);
     b.total_dps += b.race_moves_dps;
     b.hp = hp.hp; b.ehp = hp.ehp; b.defence = hp;
     // Full Shogun: 3 blocks or parries, and the next attack deals 150% more, a skill too (the wiki; "it works on skills": nuke builds in the Discord, 2026-12-20)
@@ -211,7 +219,7 @@ var Calc = (function (E) {
     b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100) * (1 + focus);   // (Ewalkerite charged up)
     if (charges) {   // spent on the strongest skill used, what is left on plain hits
       var best = b.skills_dps ? pick.list[0] : null, on = best ? Math.min(charges, pick.casts[0]) : 0;
-      b.focus_dps = focus * (on * (best ? hit * best.swings * pick.boosts[0] : 0) + Math.min(charges - on, plain.attack_rate) * hit);
+      b.focus_dps = focus * (on * (best ? hit * best.swings * pick.boosts[0] * pick.marks[0] : 0) + Math.min(charges - on, plain.attack_rate) * hit);
       b.total_dps += b.focus_dps;
     }
     b.life_steal = hp.life_steal;
@@ -236,17 +244,21 @@ var Calc = (function (E) {
      ready; with `together` it waits until the other can follow right behind it, so that it gets the whole build-up of Ewalkerite. */
   var RHYTHMS = {};
   function rhythm(list, together) {
-    var key = together + list.map(function (s) { return s.every + ',' + s.cast; }).join();
+    var key = together + list.map(function (s) { return s.every + ',' + s.cast + ',' + (s.mark || ''); }).join();
     if (RHYTHMS[key]) { return RHYTHMS[key]; }
-    var ready = [0, 0], n = [0, 0], free = [0, 0], t = 0, from = 0;
+    var ready = [0, 0], n = [0, 0], free = [0, 0], t = 0, from = 0, till = 0, idle = 0, casting = [0, 0], mark = list.reduce(function (x, s) { return s.mark || x; }, null);
+    function marked(a, z) { return Math.max(0, Math.min(z, till) - a); }   // (seconds of a to z in which the enemy takes more damage)
     for (var i = 0; i < 220; i++) {
-      if (i === 20) { from = t; n = [0, 0]; free = [0, 0]; }   // (settled)
+      if (i === 20) { from = t; n = [0, 0]; free = [0, 0]; idle = 0; casting = [0, 0]; }   // (settled)
       var k = together ? i % 2 : 0, at = Math.max(t, ready[0]);
       if (together) { at = k ? Math.max(t, ready[1]) : Math.max(at, ready[1] - list[0].cast); }
       else if (list[1] && at > Math.max(t, ready[1])) { k = 1; at = Math.max(t, ready[1]); }
+      idle += marked(t, at); casting[k] += marked(at, at + list[k].cast);
       n[k]++; free[k] += at - t; ready[k] = at + list[k].every; t = at + list[k].cast;
+      if (list[k].mark) { till = t + mark[1]; }
     }
-    return (RHYTHMS[key] = { casts: list.map(function (s, j) { return n[j] / (t - from); }), free: list.map(function (s, j) { return n[j] ? free[j] / n[j] : 0; }) });
+    return (RHYTHMS[key] = { casts: list.map(function (s, j) { return n[j] / (t - from); }), free: list.map(function (s, j) { return n[j] ? free[j] / n[j] : 0; }),
+      more: mark ? mark[0] / 100 : 0, marked: list.map(function (s, j) { return n[j] && s.cast ? casting[j] / n[j] / s.cast : 0; }), idle: free[0] + free[1] ? idle / (free[0] + free[1]) : 0, share: (idle + casting[0] + casting[1]) / (t - from) });
   }
 
   function lightPieces(G, items) { return ARMOR.filter(function (s) { return (G.pieces[(items[s] || {}).name] || {}).category === 'Light'; }).length; }

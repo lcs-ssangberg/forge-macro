@@ -25,7 +25,7 @@ On real pictures at 1366x768 to 2560x1440 (2026-12-24) the boss door's E, the lo
 2880x1800 and real 1920x1080 work live.
 
 ## Calculator: numbers nobody has written down yet
-- Weapon skills: damage, hits, cast time, Skill Damage, cooldown reduction and Ewalkerite's buildup are in; skill upgrades and the damage boosts of War Cry, Giant Slayer, Batter and Armorbreaker are not counted.
+- Weapon skills: damage, hits, cast time, Skill Damage, cooldown reduction and Ewalkerite's buildup are in; Armorbreaker's and Batter's "take more damage" too; skill upgrades (but cooldown) and what War Cry and Giant Slayer give you are not counted.
 - How a skill's damage is spread over its hits (now evenly).
 - Whether the Dusk set's +20% at night multiplies like Moon Knight.
 - The effects of the newest races that trigger in a fight (Krampus, Dragon, Wendigo, Ice Dwarf, Frost Wyrm): only their fixed bonuses count now.
