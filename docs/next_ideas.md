@@ -5,20 +5,22 @@ Where the raids macro stands: 310 raids won and 0 lost since 2026-12-19. A cycle
 
 ## Macro, best first
 1. **Raids, then mining.** When the raid tickets are gone, go to the Eclipse Temple and run the ore hunt, and come back when there are tickets again. Now it can't switch by itself.
-2. **Stop at a goal.** "Until I have 12 Frost Star" or "until I have the ores for this setup": the app already knows what is missing and what each raid gave.
-3. **Discord / phone summary with loot.** Every hour or at the end: raids, gold, the rare drops. A message at once for a rare one (Frost Star, Galaxite, Gargantuan).
-4. **Comet Star, Fungi Shop and World Event alerts.** The app shows the timers; the macro could send a message a few minutes before.
-5. **No Roblox running:** the raids macro waits forever. Let it rejoin after a few minutes.
-6. **F6 in the middle of a raid** strands it (the raid ends meanwhile). On resuming: look where the game is, or leave and rejoin.
+2. **Comet Star, Fungi Shop and World Event alerts.** The app shows the timers; the macro could send a message a few minutes before.
 
 ## Screen sizes (the raid detectors on our 2880x1800 screenshots, shrunk; blurrier than the real game, so only a hint)
-| Size | Failed checks of 1124 | |
+Since 2026-12-24 a scan is enlarged with smooth edges (raidlib.ahk ReadEnlarged): 2x below 1700 wide, and every second look at about 1920 wide.
+
+| Size | Failed checks of 1234 | |
 |---|---|---|
+| 1920x1080, 1920x1200, 1680x1050 | 0 | 1920 wide at 2x (plain: 7 and 13) |
 | 2560x1600 | 1 | the wave number in wave 10 |
-| 1680x1050 | 5 | boss bar, wave number |
-| 1920x1200 | 13 | the travel question on the map: a real picture is needed (a tester has this size) |
-| 1440x900 | 14 | boss health, squad label |
-| 1280x800 | 24 | too small for the text reading |
+| 2560x1440 | 2 | the Tower of Hell card, the wave number |
+| 1440x900 | 3 | boss health, SOLO RUN |
+| 1600x900 | 6 | boss health and bar |
+| 1366x768 | 10 | boss health, wave number |
+| 1280x720, 1280x800 | 13 | too small for the text reading |
+
+On real pictures at 1366x768 to 2560x1440 (2026-12-24) the boss door's E, the lobby, the map and the travel question are all read; only the Events menu at 1366x768 is not.
 
 2880x1800 and real 1920x1080 work live.
 

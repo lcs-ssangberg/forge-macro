@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIST, WORK = os.path.join(HERE, "dist"), os.path.join(HERE, "build")
 OUT = os.path.join(DIST, "Forge")
 AHK = r"C:\Program Files\AutoHotkey"
-SCRIPTS = ["forge_app", "forge_topdown", "forge_macro", "loot", "rock_map", "packages", "arena_shift", "boss_bars", "capture_shot", "collect_logs",
+SCRIPTS = ["forge_app", "forge_topdown", "forge_macro", "loot", "raid_report", "rock_map", "packages", "arena_shift", "boss_bars", "capture_shot", "collect_logs",
            "setup_macro", "update"]
 NOT_SHIPPED = (".claude/", "docs/", "research/", "tests/", "tools/", ".gitignore", "CLAUDE.md", "fetch_logs.py", "forge_exe.py")
 OWN = ("config.json", "sell_spots.json")  # personal once used: the committed version is shipped

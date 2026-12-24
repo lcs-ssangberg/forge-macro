@@ -91,7 +91,13 @@ GoToBossDoor(retry := true) {
     s := Scan.Screen()
     if !HitMapOpen(s) {
         Act("key", "m", "open the map")
-        s := WaitFor(HitMapOpen, STEP_TIMEOUT_MS, "the map").s
+        try s := WaitFor(HitMapOpen, STEP_TIMEOUT_MS, "the map").s
+        catch as e {
+            if !InStr(e.Message, "timed out")
+                throw e
+            Act("key", "m", "open the map, once more")   ; (the first key after the game comes to the front is sometimes lost)
+            s := WaitFor(HitMapOpen, STEP_TIMEOUT_MS, "the map").s
+        }
     }
     for off in [[0, 0], [-14, -10], [14, 10], [0, 18]] {   ; the icon is small: nudge until the teleport question shows
         s := AskScan()
@@ -284,10 +290,16 @@ FightBoss(resume := false) {   ; resume: the fight is already on (a boss-only ru
     fwdUntil := resume ? start : start + BOSS_FORWARD_MS   ; (set again after each Skip)
     barSeen := false, barGone := 0, why := ""
     phase2 := resume, lastFall := 0, prevSum := -1, wasHitting := false   ; phase 2 = after the first Skip
+    away := false                               ; a long pause since the boss bar was last seen
     zDone := false, zTries := 0, spin := false, peak := -1, goodDmg := false
     Loop {
+        t0 := A_TickCount
         Nap(30)                                 ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
+        if now - t0 > 30000 {                   ; back from a long pause: that time doesn't count, and we may have died meanwhile
+            start += now - t0, away := true
+            Log("boss: paused for " (now - t0) // 1000 " s: looking whether the fight is still on")
+        }
         BossBarsTick()                          ; (how full the boss bar is, from pixels, in the background)
         if bbSum >= 0 {
             if prevSum >= 0 && bbSum < prevSum - BOSS_HIT_DROP
@@ -350,10 +362,12 @@ FightBoss(resume := false) {   ; resume: the fight is already on (a boss-only ru
                 break
             }
             if HitBossBar(s) {
-                barSeen := true
+                barSeen := true, away := false
                 barGone := 0
-            } else if barSeen && !skip {
+            } else if (barSeen || away) && !skip {
                 barGone += 1                    ; the boss bar was there and is gone (dead: you are back at spawn)
+                if barGone >= 8 && away         ; (without us nobody beat it: no tickets, so not on to the raids)
+                    throw Error("the boss fight ended during the pause")
                 if barGone >= 8 {                ; (8 scans: a cutscene between two Skips hides the bar for a few seconds, 3 called a live boss dead on 2026-12-15)
                     why := "the boss bar went away"
                     break

@@ -6,6 +6,20 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - Raids that recover by themselves, loot in the messages, steadier Optimizer (raid changes only partly tested in the game)
+- **Roblox closed or the connection gone:** the raids macro joins again by itself, and keeps trying every 5 minutes for up to 3 hours. Before, it could wait forever.
+- **Roblox signed out by itself:** you get a message, and the macro presses nothing until you have signed in and joined the game. Then it goes on.
+- **F6 in the middle of a raid** no longer strands it: when you go on, it looks whether the raid or boss is still there. The watchdog leaves a paused macro alone, and a restart no longer starts the time limit from zero.
+- **Map:** when the map doesn't open, M is pressed once more instead of starting the round over; pausing while the macro waits for a window no longer uses up the time for it.
+- **Skill:** when a press doesn't fire (another attack was still going) it presses again at once, instead of waiting for the next try.
+- **Messages:** the totals every 3 rounds now have the gold first, then the best drops. A rare drop (Galaxite, Frost Star, Gargantuan, Singularity, Matter, Anti Matter, Supermassive Black Hole) is sent right away.
+- **Stop the raids when I have all of these** (under "Ores still needed"): off unless you tick it. After each round it counts your ores, and when none is missing it sends a message and stops. Home shows it while it is on, with a button to keep raiding.
+- **Smaller screens:** text is enlarged with smooth edges before it is read. On shrunk screenshots 1680x1050 and 1920x1200 now read everything; 1440x900 and smaller are better, but not complete.
+- **Optimizer:** three searches from different starts, then a second round that combines the best pieces of all of them. It ends within about 0.3% of the best build known for each goal (before up to 14% under it), in one to two minutes. "Search thoroughly" does it from 24 starts, for when you are about to forge.
+- **Accessory rerolls** (Optimizer): choose how far you go, from "Few" to "The limit", which nobody really reaches. "Like mine" takes the average of the rolls you have now, and is what it starts with. "What should I upgrade next?" uses the same, so it no longer suggests perfect rolls.
+- **Caps:** "Where your stats come from" now counts what a race adds on top of a cap (Kitsune: Critical Damage up to 165%, Attack Speed 170%, Lethality 320%).
+- **Fixed:** the loot history could be emptied if its file was in use at the wrong moment; the list of ores still needed ran out of its card.
+
 ## 2026-12-24 - Your stash in the app (reading tested in the game at 2880x1800)
 - **Gear > My stash:** everything in your inventory with its number: ores, runes, essences, potions and the rest. "Read it now" lets the macro open the inventory, scroll through it and close it again (about 15 seconds). It never clicks an item.
 - **By itself:** after a sale through the inventory (raids, or mining with the sell-anywhere gamepass) it reads what is left, at most every 15 minutes. Settings has a switch for it.

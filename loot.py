@@ -6,16 +6,19 @@
   A picture that was read is deleted, one that couldn't be is kept in loot\\unread.
 - loot\\stash.png is everything in the inventory (forge_topdown.py's read_stash): inventory.py reads it, and the next one replaces it.
 Everything read goes to loot.json. Nothing here looks at the screen."""
+import contextlib
 import datetime
 import difflib
 import functools
 import glob
 import json
+import msvcrt
 import os
 import re
 import subprocess
 import sys
 import tempfile
+import time
 
 import cv2
 import numpy as np
@@ -232,17 +235,46 @@ def load():
     try:
         with open(STORE, encoding="utf-8") as f:
             return json.load(f)
-    except (OSError, ValueError):
-        return {"at": 0, "raids": [], "eclipse": []}
+    except FileNotFoundError:
+        pass
+    except ValueError:  # damaged: kept beside it, the raids themselves are read again from raid_wins.log
+        os.replace(STORE, STORE + ".damaged")
+    return {"at": 0, "raids": [], "eclipse": []}  # (any other error goes up: starting empty would write over everything that was kept)
 
 
 def when(t):
     return datetime.datetime.strptime(t, "%Y-%m-%d %H:%M:%S")
 
 
-def update(store=None):
+@contextlib.contextmanager
+def only_one():
+    """The app and the raids macro's messages (raid_report.py) both read new loot: at the same time, one would undo what the other wrote."""
+    os.makedirs(DATA, exist_ok=True)
+    with open(os.path.join(DATA, "loot.lock"), "w") as f:
+        end = time.time() + 120
+        while True:
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                break
+            except OSError:
+                if time.time() > end:
+                    raise RuntimeError("the loot is still being read by another program") from None
+                time.sleep(0.3)
+        try:
+            yield
+        finally:
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def update():
     """Read what's new. Returns the store (written to loot.json when something changed)."""
-    s = store or load()
+    with only_one():
+        return _update()
+
+
+def _update():
+    s = load()
     s.pop("problem", None)
     changed = False
     log = os.path.join(DATA, "raid_wins.log")

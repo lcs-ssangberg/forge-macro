@@ -204,7 +204,7 @@ near(bolts(10), 2.2); near(bolts(100), 2.5); near(bolts(30, { golem1: bolt, gole
 });
 // a burn doesn't start again while it burns: 5 s of it, then the wait for the next
 const burn = Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Kitsunite', 10]] } }, {}); near(burn.fire_dps, burn.unforged_damage * 0.4 * 5.5 / (5 + 1 / (0.5 * burn.attack_rate)), 0.01);
-// accessory traits: two on each piece when they only have to be achievable, better rolls when perfect
+// accessory traits: two on each piece with few rerolls, better rolls at the limit
 // only the ores there are: never more than there is; with few of them only what they can lock, and nothing from almost none
 const bag = { Fireatacckite: 14, Kitsunite: 14, Invertite: 60, 'Fierce Jade': 45, Aidaite: 45, Bismuth: 20, Galaxite: 9 };
 const spend = r => { const m = {}; Object.values(r.items).forEach(p => (p.ores || []).forEach(([n, a]) => { m[n] = (m[n] || 0) + a; })); return m; };
@@ -267,7 +267,7 @@ for (const a of allowed) for (const b of allowed) if (a < b) {
 }
 });
 part(1, () => {
-const made = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, traits: 'good' }), M = Calc.evaluate(G, made.items, made.o);
+const made = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, traits: 'some' }), M = Calc.evaluate(G, made.items, made.o);
 console.log('best build', Date.now() - t, 'ms', Math.round(M.total_dps), 'dps', Math.round(M.hp), 'hp', made.items.weapon.name, made.o.race);
 for (const s of ['weapon', ...Calc.ARMOR]) { const i = made.items[s]; assert.strictEqual(count(i), Calc.lockCount(G, i.name)); assert(i.ores.length <= 4 && i.enhance === 9); assert.strictEqual(new Set(i.ores.map(x => x[0])).size, i.ores.length); }
 assert.deepStrictEqual(Calc.ARMOR.map(s => made.items[s].rows), Calc.ARMOR.map(() => [['vitality', 30], ['shield_chance', 33], ['shield', 84]]));   // (three Ward Patch runes)
@@ -276,8 +276,12 @@ for (const s in Calc.ACCESSORIES) { const i = made.items[s]; assert(i.name.start
 for (const [k, s] of Object.entries(Calc.breakdown(G, made.items, made.o))) assert(!s.cap || s.total < s.cap * 1.2, `${k} ${s.total} of ${s.cap}`);   // (one start of the search: 9 to 15% too much crit is common there, old rules or new, and no single swap gained over 0.2%)
 const mult = s => Calc.multiplier(G, made.items[s].ores); console.log('multipliers', ['weapon', ...Calc.ARMOR].map(s => mult(s).toFixed(1)).join(' / ')); assert(mult('chestplate') > 24 && mult('chestplate') > mult('helmet'));
 assert(M.balance > 1.3 * 104367);   // (the best of the Discord's Eclipse builds in this calculator, 2026-12-22)
+// a race's own bonus counts on top of the cap
+near(Calc.breakdown(G, { weapon: { name: 'Excalibur', ores: [['Aidaite', 45]] } }, { race: 'Kitsune' }).crit_dmg.cap, 165); near(Calc.breakdown(G, { weapon: { name: 'Excalibur', ores: [['Aidaite', 45]] } }, {}).crit_dmg.cap, 150);
 // several searches together: the best of each type
 const two = Calc.mergeBuilds([made, Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, weapon: 'Dagger' }), null]); assert(two.value >= made.value && new Set([two, ...two.others].map(x => x.type)).size === two.others.length + 1); assert.strictEqual(Calc.mergeBuilds([null]), null);
+// the second round starts from what the others found: never worse, and its answer is what the calculator says
+const joined = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, traits: 'some', from: [made], seed: 5 }); assert(joined.value >= made.value * 0.995); near(Calc.evaluate(G, joined.items, joined.o).balance, joined.value);
 });
 part(2, () => {
 const dag = Calc.bestBuild(G, {}, you, { objective: 'dps', allowed: now, weapon: 'Dagger', enhance: 4 }); assert(count(dag.items.weapon) === 3 && dag.runes.length === 1 && dag.items.helmet.enhance === 4 && !dag.others.length);
@@ -288,9 +292,13 @@ part(2, () => {
 assert.strictEqual(Calc.bestBuild(G, {}, you, { objective: 'ehp', allowed: now, weapon: 'Dagger' }).o.achievement, 'Vitality +25%');
 });
 part(4, () => {
-const luck = traits => Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, weapon: 'Dagger', traits }), three = [undefined, 'good', 'perfect'].map(luck);
+const luck = traits => Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, weapon: 'Dagger', traits }), three = [undefined, 'some', 'limit'].map(luck);
 assert.deepStrictEqual(three.map(b => Object.keys(Calc.ACCESSORIES).map(s => b.items[s].rows.length).join('')), ['2222', '3333', '3333']); assert(three[0].value < three[2].value);
-console.log('achievable / good / perfect', three.map(b => Math.round(b.value)).join(' / '), JSON.stringify(three[2].items.ring.rows), JSON.stringify(three[0].items.ring.rows));
+console.log('few / some / limit', three.map(b => Math.round(b.value)).join(' / '), JSON.stringify(three[2].items.ring.rows), JSON.stringify(three[0].items.ring.rows));
+// a number: that far from the lowest to the highest roll; and how far the worn ones are
+const ringOf = rows => ({ ring: { name: 'Eclipse Ring', kind: 'ring', main: 33.3, rows } });
+near(Calc.rolls(G, ringOf([['atk_speed', 13.3], ['crit_dmg', 11.4], ['vitality', 15.7]])), 0.5, 0.01); assert.strictEqual(Calc.rolls(G, ringOf([['atk_speed', 13.3]])), null);
+const midway = Calc.upgrades(G, ringOf([['atk_speed', 13.3], ['crit_dmg', 11.4]]), {}, 'ehp', [], 0.5).filter(u => u.slot === 'ring').map(u => u.text); assert(midway.some(t => /Vitality 15\.7%/.test(t)) && !midway.some(t => /20%/.test(t)), midway.join());
 });
 part(3, () => {
 const mineB = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, have: bag }), spent = spend(mineB);

@@ -34,6 +34,7 @@ launcher = importlib.util.module_from_spec(importlib.util.spec_from_loader("laun
 _l.exec_module(launcher)
 
 import loot  # noqa: E402
+import raid_report  # noqa: E402
 
 PORT = int(os.environ.get("FORGE_APP_PORT", "47815"))
 DATA = launcher.DATA
@@ -342,6 +343,18 @@ def read_loot():
         return loot.update()
 
 
+def save_goal(arg):
+    """The raids stop by themselves once these ores are there (raid_report.py goal). Without ores: no goal, they go on."""
+    need, have = arg.get("need") or {}, arg.get("have") or {}
+    if not all(isinstance(d, dict) and all(isinstance(n, (int, float)) and 0 <= n < 1e9 for n in d.values()) for d in (need, have)):
+        raise ValueError("that isn't a list of ores")
+    if need:
+        return raid_report.write("goal.json", {"name": str(arg.get("name", ""))[:80], "need": need, "have": have, "follow": arg.get("follow") is True,
+                                               "at": time.strftime("%Y-%m-%d %H:%M:%S")})
+    if os.path.exists(raid_report.path("goal.json")):
+        os.remove(raid_report.path("goal.json"))
+
+
 def icon(name):
     """A picture from the wiki, fetched once and then kept on this PC."""
     if not re.fullmatch(r"[\w '().,&!+-]+\.(png|jpg|gif|webp)", name, re.I):
@@ -455,6 +468,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 if os.path.exists(STORE):
                     os.replace(STORE, STORE + ".bak")
                 os.replace(STORE + ".new", STORE)
+            elif name == "goal":
+                save_goal(arg)
             elif name == "discord":
                 discord(str(arg.get("url", "")).strip())
             elif name == "shortcut":
@@ -489,7 +504,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "keys": launcher.KEYS, "raid_hours": raid_hours(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr()}
         if name == "loot":
             s = read_loot()
-            return {"raids": s["raids"], "eclipse": s["eclipse"], "stash": s.get("stash"), "problem": s.get("problem")}
+            return {"raids": s["raids"], "eclipse": s["eclipse"], "stash": s.get("stash"), "problem": s.get("problem"), "goal": raid_report.read("goal.json") or None}
         if name == "stats":
             return {"raids": read_csv(os.path.join(DATA, "raid_stats.csv"),
                                       ["time", "cycle", "raid", "variant", "result", "secs", "wave8", "wave9", "wave10"]),

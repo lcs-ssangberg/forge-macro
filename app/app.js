@@ -42,7 +42,7 @@ const WORDS = {
 };
 let D, G, CAPS, store, setup, live = { job: null, state: 'stopped', label: '' }, log = [], since = 0, page = 'home', slot = 'weapon', lootData = null;
 const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'items', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7,
-  one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false, traits: 'achievable' } };
+  one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false, traits: '', deep: false } };
 
 /* h('div', {class: 'x', onclick: f}, children...): text is always text, never HTML */
 function h(tag, attrs, ...kids) {
@@ -188,6 +188,7 @@ const view = {
         h('div', { class: 'row' }, h('button', { id: 'toggle', hidden: !busy, onclick: act(() => api('toggle', {})) }, `Run / Pause (${gameKey('toggle', 'F6')})`), h('button', { id: 'restart', class: 'go', hidden: true, onclick: act(async () => { await saveNow(); await api('restart', {}); }) }, 'Restart to use the new version'), h('button', { id: 'stop', class: 'stop', hidden: !busy, onclick: act(() => api('stop', {})) }, `Stop (${live.job === 'mining' ? gameKey('quit', 'F8') : 'F8'})`))),
         !busy && h('div', { class: 'modes starts', style: 'margin-top:18px' }, row('raids', 'Boss + raids', 'Boss, four raids, sell, again. Starts right away: have Roblox fullscreen on the island.'), ui.setup.modes.map(m => row('mining', m[0], m[1]))),
         !busy && h('p', { class: 'dim small', style: 'margin:14px 0 0' }, `Raids start by themselves; mining waits until you press ${gameKey('toggle', 'F6')} in the game. ${gameKey('quit', 'F8')} in the game stops it at any time. Don't use the mouse or keyboard for something else while it runs.`)),
+      lootData?.goal && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'Raids stop by themselves '), `once you have ${Object.entries(lootData.goal.need).map(([n, k]) => `${k} ${n}`).join(', ')}.`), h('button', { onclick: act(async () => { await setGoal({}); toast('The raids go on until you stop them.'); }) }, 'Keep raiding instead')),
       h('div', { id: 'today' }),
       h('div', { class: 'cols c2' },
         h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, `Your build: ${setup.name}`), h('button', { class: 'flat', onclick: () => go('calc') }, 'Open')),
@@ -226,10 +227,11 @@ const view = {
           field('Weapon', select(b.weapon, [['', 'Any'], ...(w ? [[w.name, `Mine (${w.name})`]] : []), ...Object.keys(D.mastery)], v => { b.weapon = v; })),
           field('Enhanced', select(b.enhance, Array.from({ length: 10 }, (_, n) => [n, '+' + n]), v => { b.enhance = +v; }), 'How far you will enhance the weapon and armor.'),
           field('EHP at least', h('input', { type: 'number', min: 0, step: 1000, value: leastHp(), onchange: e => { b.hp = Math.max(0, +e.target.value || 0); } }), 'EHP is health with damage reduction, shields and dodging counted. Without a minimum, the most damage can mean almost no health.'),
-          field('Accessory traits', select(b.traits, [['achievable', 'Achievable'], ['good', 'Good'], ['perfect', 'Perfect']], v => { b.traits = v; }), 'Achievable: two useful traits, average rolls. Good: three, average rolls. Perfect: three, the best rolls.'),
+          field('Accessory rerolls', select(rerolls(), Object.keys(REROLLS).filter(k => k !== 'mine' || Calc.rolls(G, worn()) != null).map(k => [k, REROLLS[k][0]]), v => { b.traits = v; render(); }), REROLLS[rerolls()][1]()),
           ['balance', 'dps', 'skills'].includes(b.goal) && field('Blocks or parries a second', number(o.blocks, v => { o.blocks = v; }, { min: 0, step: 0.1 }), 'With full Shogun armor, 3 of them make your next attack or skill deal 150% more. 0: not counted.'),
-          (o.race || o.achievement) && tick('Keep my race and achievement', b.race, v => { b.race = v; }, 'Off: the best ones are looked for too.'), extras && tick('Keep my accessories and Golemites', b.keep, v => { b.keep = v; }, 'Off: new ones are looked for.')),
-        h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'go', id: 'buildgo', onclick: act(findBuild) }, 'Find the best build'), h('span', { class: 'dim small' }, `Counts with weapon mastery ${fmt(+o.mastery || 0)}, ${o.night === false ? 'by day' : 'at night'} (from the calculator). Takes about 10 to 20 seconds.`))),
+          (o.race || o.achievement) && tick('Keep my race and achievement', b.race, v => { b.race = v; }, 'Off: the best ones are looked for too.'), extras && tick('Keep my accessories and Golemites', b.keep, v => { b.keep = v; }, 'Off: new ones are looked for.'),
+          tick('Search thoroughly', b.deep, v => { b.deep = v; render(); }, 'Starts from 24 different points instead of 3, then combines the best pieces of all of them. For when you are about to forge it.')),
+        h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'go', id: 'buildgo', onclick: act(findBuild) }, 'Find the best build'), h('span', { class: 'dim small' }, `Counts with weapon mastery ${fmt(+o.mastery || 0)}, ${o.night === false ? 'by day' : 'at night'} (from the calculator). Takes ${b.deep ? 'a few minutes; you can use the other pages meanwhile' : 'one to two minutes'}.`))),
       h('div', { id: 'best' }, best()),
       h('div', { id: 'next' }, nextUp()),
       h('details', { class: 'card', open: ui.one, ontoggle: e => { ui.one = e.target.open; } }, h('summary', {}, 'Only better ores, race or armor for the gear in this setup'),
@@ -328,7 +330,7 @@ const view = {
         h('div', { class: 'ticks' }, all.filter(s => s.kind === 'bool').map(s => tick(s.label, s.value, v => set(s.id, v))))),
       h('div', { class: 'card' }, h('h3', {}, 'Tests and tools'), h('p', { class: 'dim', style: 'margin-top:0' }, 'For when something doesn\'t work. These need Roblox open.'), h('div', { class: 'modes' }, ui.setup.tools.map(t => h('button', { disabled: !!live.job, onclick: act(async () => { await start('tool', t[0]); go('home'); }) }, h('b', {}, t[0]), h('span', { class: 'dim small' }, t[1]))))),
       h('div', { class: 'card' }, h('h3', {}, 'Raids'), h('div', { class: 'fields' }, field('Stop by itself after (hours)', h('input', { type: 'number', min: 1, max: 24, value: ui.setup.raid_hours, onchange: e => set('raid_hours', +e.target.value) }), 'From 1 to 24.'))),
-      h('div', { class: 'card' }, h('h3', {}, 'Discord messages'), h('p', { class: 'dim', style: 'margin-top:0' }, `Alerts and stats in a Discord channel of yours. Now ${ui.setup.discord ? 'on' : 'off'}. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.`),
+      h('div', { class: 'card' }, h('h3', {}, 'Discord messages'), h('p', { class: 'dim', style: 'margin-top:0' }, `Problems, the totals of your raids every 3 rounds (gold and the best drops), and rare drops right away, in a Discord channel of yours. Now ${ui.setup.discord ? 'on' : 'off'}. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.`),
         h('div', { class: 'row' }, h('input', { id: 'hook', type: 'password', class: 'grow', placeholder: 'Paste the webhook link here', 'aria-label': 'Discord webhook link' }),
           h('button', { onclick: act(async () => { const url = $('#hook').value.trim(); if (!url) throw new Error('Paste the link first.'); await api('discord', { url }); ui.setup = await api('setup'); await start('tool', 'Discord test message'); go('home'); }) }, 'Save and send a test'),
           ui.setup.discord && h('button', { class: 'flat', onclick: act(async () => { await api('discord', { url: '' }); ui.setup = await api('setup'); render(); toast('Discord messages are off.'); }) }, 'Turn off'))),
@@ -373,10 +375,19 @@ function needed(items) {   // the ores still to get for these pieces
   if (!lootData) loadLoot();
   const list = Calc.missing(items, store.ores, lootData?.raids || []);
   if (!list.length) return Object.values(items).some(i => i.ores?.length) && h('p', { class: 'good' }, 'You have all the ores for this.');
-  return fold('needed', list.length < 8, `Ores still needed: ${list.length} ${list.length === 1 ? 'kind' : 'kinds'}`, h('table', {}, h('tr', {}, ['Ore', 'You have', 'You need', 'Drops in', 'Takes about'].map((t, i) => h('th', { class: i ? 'num' : '' }, t))),
-    list.map(x => h('tr', {}, h('td', {}, h('span', { class: 'row', style: 'gap:5px', title: D.ores[x.ore].where }, pic(D.ores[x.ore].image, x.ore), x.ore)), h('td', { class: 'num' }, x.have), h('td', { class: 'num' }, x.need), h('td', { class: 'num' }, x.rate ? fmt(100 * x.rate, x.rate < 0.1 ? 1 : 0) + '% of raids' : 'no raid yet'), h('td', { class: 'num' }, x.raids ? `${fmt(x.raids)} raids` : '–')))),
-    h('p', { class: 'dim small' }, 'Counted against My ores (Gear). The number of raids shows once the app has read amounts from new raids.'));
+  return fold('needed', list.length < 8, `Ores still needed: ${list.length} ${list.length === 1 ? 'kind' : 'kinds'}`, h('div', { style: 'overflow-x:auto' }, h('table', {}, h('tr', {}, ['Ore', 'You have', 'You need', 'Of raids', 'Raids to go'].map((t, i) => h('th', { class: i ? 'num' : '' }, t))),
+    list.map(x => h('tr', {}, h('td', {}, h('span', { class: 'row', style: 'gap:5px', title: D.ores[x.ore].where }, pic(D.ores[x.ore].image, x.ore), x.ore)), h('td', { class: 'num' }, x.have), h('td', { class: 'num' }, x.need), h('td', { class: 'num' }, x.rate ? fmt(100 * x.rate, x.rate < 0.1 ? 1 : 0) + '%' : 'no raid yet'), h('td', { class: 'num' }, x.raids ? fmt(x.raids) : '–'))))),
+    h('p', { class: 'dim small' }, 'Counted against My ores (Gear). The number of raids shows once the app has read amounts from new raids.'), goalTick(list));
 }
+/* Off unless ticked: the raids macro ends by itself once these ores are there */
+function goalTick(list) {
+  const g = lootData?.goal, same = !!g && list.every(x => g.need[x.ore] === x.need) && Object.keys(g.need).length === list.length;
+  return tick('Stop the raids when I have all of these', same, act(async on => {
+    await setGoal(on ? { name: setup.name, need: Object.fromEntries(list.map(x => [x.ore, x.need])), have: store.ores, follow: !!store.follow } : {});
+    toast(on ? 'The raids will stop by themselves once you have all of these ores.' : 'The raids go on until you stop them.');
+  }), (g && !same ? `Now set for another list (${g.name}): ticking this replaces it. ` : '') + 'Normally off: the raids go on for gold and everything else until you stop them. On: after each round of 4 raids the macro counts your ores. When none of these is missing any more, it sends you a message and stops, also in the middle of the night.');
+}
+const setGoal = async goal => { try { await api('goal', goal); lootData = await api('loot'); } finally { render(); } };
 function shareCode() { return 'FORGE1:' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ name: setup.name, o: setup.o, items: worn() })))); }
 function openCode(text) {   // someone else's: only known names and plain numbers get in
   let c;
@@ -515,7 +526,7 @@ function compare(r) {   // this setup beside another one, in the same fight
 function sources(items, o) {   // each stat against its cap, and what gives it
   const b = Calc.breakdown(G, items, o), names = { lethality: 'Lethality', moon: 'Moon Knight (at night, on top of Lethality)', crit_chance: 'Critical Chance', crit_dmg: 'Critical Damage', atk_speed: 'Attack Speed', vitality: 'Vitality', life_steal: 'Life Steal' };
   return [h('h3', {}, 'Where your stats come from ', help('Cap')), Object.entries(b).filter(([k, s]) => !['moon', 'life_steal'].includes(k) || s.total > 0).map(([k, s]) => { const top = Math.max(s.cap || 0, s.from.reduce((t, f) => t + Math.max(0, f[1]), 0), 1), over = s.cap && s.total > s.cap + 0.05;
-    return h('div', { class: 'stat' }, h('div', { class: 'row between' }, h('span', {}, names[k]), h('span', { class: 'num' }, fmt(over ? s.cap : s.total, 1) + '%', s.cap && h('span', { class: 'dim' }, ` of at most ${s.cap}%`))), h('div', { class: 'bar' }, s.from.filter(f => f[1] > 0).map(f => h('i', { style: `width:${100 * f[1] / top}%;background:${PARTS[ORDER.indexOf(f[0])]}` }))),
+    return h('div', { class: 'stat' }, h('div', { class: 'row between' }, h('span', {}, names[k]), h('span', { class: 'num' }, fmt(over ? s.cap : s.total, 1) + '%', s.cap && h('span', { class: 'dim' }, ` of at most ${fmt(s.cap, 1)}%`))), h('div', { class: 'bar' }, s.from.filter(f => f[1] > 0).map(f => h('i', { style: `width:${100 * f[1] / top}%;background:${PARTS[ORDER.indexOf(f[0])]}` }))),
       s.from.length > 0 && h('div', { class: 'small dim' }, s.from.map((f, n) => [n ? ' · ' : '', h('span', { class: 'legend', style: `background:${PARTS[ORDER.indexOf(f[0])]}` }), `${f[0]} ${fmt(f[1], 1)}`])), over && h('div', { class: 'small bad' }, `${fmt(s.total - s.cap, 1)}% goes to waste over the cap`)); })];
 }
 const ORDER = ['Weapon ores', 'Helmet ores', 'Chestplate ores', 'Leggings ores', 'Armor set', 'Runes', 'Accessories', 'Golemites', 'Race', 'Achievement', 'Mastery'];
@@ -541,31 +552,44 @@ async function optimise(it) {
 }
 const leastHp = () => ui.build.hp ?? (['dps', 'skills', 'nuke'].includes(ui.build.goal) ? 30000 : 0);   // (what damage builds in the Discord have at least)
 let builders = [];
-async function findBuild() {   // the same search from a few random starts beside each other: the best one counts
+async function findBuild() {   // the same search from several random starts, then a second round that combines what they found
   builders.forEach(w => w.terminate());
-  const b = ui.build, mine = b.mine && Object.keys(store.ores).length > 0, button = $('#buildgo'), runs = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), at = Array(runs).fill(0), got = [];
+  const b = ui.build, mine = b.mine && Object.keys(store.ores).length > 0, button = $('#buildgo'), lanes = Math.max(1, Math.min(b.deep ? 6 : 3, (navigator.hardwareConcurrency || 2) - 1)), starts = b.deep ? 24 : 3, jobs = starts + (b.deep ? 2 : 1) * lanes, at = Array(jobs).fill(0);
   const o = Object.assign({}, setup.o, b.race ? {} : { race: '', achievement: '' }, { with_skills: b.goal !== 'dps' });
-  const want = { goal: b.goal, objective: b.goal === 'skills' ? 'dps' : b.goal, min_ehp: leastHp(), weapon: b.weapon, enhance: b.enhance, keep: b.keep, traits: b.traits, allowed: oreOptions('').map(x => x.name), have: mine ? store.ores : null };
+  const want = { goal: b.goal, objective: b.goal === 'skills' ? 'dps' : b.goal, min_ehp: leastHp(), weapon: b.weapon, enhance: b.enhance, keep: b.keep, traits: rerolls() === 'mine' ? Calc.rolls(G, worn()) : rerolls(), allowed: oreOptions('').map(x => x.name), have: mine ? store.ores : null };
   const now = Calc.evaluate(G, worn(), Object.assign({}, setup.o, { with_skills: o.with_skills })), before = itemIn('weapon')?.ores.length ? now : null, home = setup;
   button.disabled = true;
   const stop = text => { builders.forEach(w => w.terminate()); if (button.isConnected) { button.disabled = false; button.textContent = 'Find the best build'; } toast(text); };
-  builders = at.map((_, i) => {
+  let next = 0, end = starts, got = [], best = null;
+  const work = w => { if (next < end) { w.job = next++; w.postMessage({ data: D, items: worn(), o, want: Object.assign({ seed: 1 + 4 * w.job, from: w.job < starts ? null : best }, want), build: true }); } };
+  builders = Array.from({ length: lanes }, () => {
     const w = new Worker('/worker.js');
     w.onerror = () => stop('The optimizer stopped with an error.');
     w.onmessage = e => {
-      if (e.data.progress) { at[i] = e.data.progress; button.textContent = `Searching… ${fmt(100 * Math.min(...at))}%`; return; }
+      if (e.data.progress) { at[w.job] = Math.min(1, e.data.progress); button.textContent = `Searching… ${fmt(100 * at.reduce((x, y) => x + y) / jobs)}%`; return; }
       if (e.data.error) return stop(e.data.error);
-      got.push(e.data.done); w.terminate();
-      if (got.length < runs) return;
-      const r = Calc.mergeBuilds(got);
+      at[w.job] = 1; got.push(e.data.done);
+      if (got.length < (end > starts ? lanes : starts)) return work(w);
+      const r = Calc.mergeBuilds(got.concat(best || []));
       if (!r) return stop('These are too few ores to forge anything: the smallest weapon needs 3.');
+      if (end < jobs) { best = got.concat(best ? r : []).filter(Boolean); got = []; end += lanes; return builders.forEach(work); }
+      builders.forEach(x => x.terminate());
       ui.best = { r, want, before, setup: home };
-      if (page === 'opt') { render(); $('#best').scrollIntoView({ block: 'start' }); }
+      if (page === 'opt') { render(); $('#best').scrollIntoView({ block: 'start' }); } else toast('The best build is ready: see Optimizer.');
     };
-    w.postMessage({ data: D, items: worn(), o, want: Object.assign({ seed: 1 + 4 * i }, want), build: true });
     return w;
   });
+  builders.forEach(work);
 }
+/* How far someone goes with rerolling: [name, what it means]. The kinds are Calc.LUCK's, and 'mine' is the average of the worn accessories */
+const REROLLS = {
+  mine: ['Like mine', () => `Three useful traits on each new accessory, with rolls as good as yours are on average: ${fmt(100 * Calc.rolls(G, worn()))}% of the way from the lowest to the highest.`],
+  few: ['Few', () => 'Two useful traits on each new accessory, with rolls in the middle. The third can be anything.'],
+  some: ['Some', () => 'Three useful traits on each new accessory, with rolls in the middle between the lowest and the highest.'],
+  many: ['Many', () => 'Three useful traits, with rolls at 75% of the way to the highest: about the best of 3 tries for every single trait.'],
+  limit: ['The limit (almost impossible)', () => 'Three useful traits, all with the highest roll there is. Only to see how far it could go: nobody gets this by rerolling.'] };
+const rerolls = () => { const k = ui.build.traits, own = Calc.rolls(G, worn()) != null; return k && (k !== 'mine' || own) ? k : own ? 'mine' : 'some'; };
+const rollOf = () => rerolls() === 'mine' ? Calc.rolls(G, worn()) : Calc.LUCK[rerolls()][1];
 const oreRow = o => h('div', { class: 'row' }, o.slice().sort((x, y) => y[1] - x[1]).map(x => h('span', { class: 'row', style: 'gap:5px' }, pic(D.ores[x[0]].image, x[0]), `${x[1]} ${x[0]}`)));
 const statName = k => Calc.STATS.find(s => s[0] === k)[1];
 function wearBuild(r, from) {   // as a new setup, so nothing you had changes
@@ -602,7 +626,7 @@ function best() {
     h('div', { class: 'cols c2', style: 'margin-top:14px' }, h('div', {},
       h('h3', {}, 'Accessories and Golemites'), Object.keys(Calc.ACCESSORIES).filter(s => r.items[s]).map(s => { const i = r.items[s]; return h('div', { class: 'row', style: 'margin-bottom:7px;flex-wrap:nowrap' }, pic(imageOf(Object.assign({ kind: s }, i)), i.name), h('div', {}, i.name, i.id && h('span', { class: 'dim' }, ' (yours)'), h('div', { class: 'dim small' }, `${s === 'belt' ? statName(i.stat || 'lethality') : MAIN[s].replace(' %', '')} ${i.main}% · ` + i.rows.map(([k, v]) => `${statName(k)} ${v}%`).join(', ')))); }),
       ['golem1', 'golem2'].filter(s => r.items[s]).map(s => h('div', { style: 'margin-bottom:7px' }, h('div', { class: 'dim small' }, `${SLOT_NAMES[s]}, level ${r.items[s].level}`), oreRow(r.items[s].ores))),
-      h('p', { class: 'dim small' }, { achievable: 'Two useful traits on each new accessory, with average rolls at the highest upgrade: the third can be anything.', good: 'Three useful traits on each new accessory, with average rolls at the highest upgrade.', perfect: 'Three useful traits on each new accessory, all with the best roll, at the highest upgrade.' }[want.traits]),
+      h('p', { class: 'dim small' }, 'New accessories are counted at +9 with ' + (want.traits === 'few' ? 'two' : 'three') + ` useful traits, each at ${fmt(100 * (typeof want.traits === 'number' ? want.traits : Calc.LUCK[want.traits][1]))}% of the way from its lowest to its highest roll ("Accessory rerolls" above).`),
       h('h3', {}, 'Race and achievement'), h('div', { class: 'row' }, pic((D.races.find(x => x.name === r.o.race) || {}).image, r.o.race), `${r.o.race || 'No race'} · ${r.o.achievement || 'no achievement'}`, set && h('span', { class: 'gold' }, `Full ${set} set`)),
       shogun && h('p', { class: 'dim small' }, 'Full Shogun\'s bonus (150% on the next attack after 3 blocks or parries) is not counted now. If you block a lot, fill in "Blocks or parries a second" above and search again.')),
       h('div', {}, sources(r.items, r.o))),
@@ -615,7 +639,7 @@ let planner;
 function nextUp() {   // what to upgrade first, worked out again when the build or the goal changed
   const head = h('h3', {}, 'What should I upgrade next?'), goal = ui.build.goal, items = worn();
   if (!items.weapon?.ores.length) return h('div', { class: 'card' }, head, h('p', { class: 'dim', style: 'margin-bottom:0' }, 'Put a weapon with its ores in this setup first (Calculator).'));
-  const o = Object.assign({}, setup.o, { with_skills: goal !== 'dps' }), key = JSON.stringify([items, o, goal]);
+  const o = Object.assign({}, setup.o, { with_skills: goal !== 'dps' }), roll = rollOf(), key = JSON.stringify([items, o, goal, roll]);
   if (ui.next?.key !== key) {
     ui.next = { key };
     planner?.terminate();
@@ -623,7 +647,7 @@ function nextUp() {   // what to upgrade first, worked out again when the build 
     const done = x => { if (ui.next.key !== key) return; Object.assign(ui.next, x); $('#next')?.replaceChildren(nextUp()); };
     planner.onerror = () => done({ failed: true });
     planner.onmessage = e => done(e.data.error ? { failed: true } : { list: e.data.done });
-    planner.postMessage({ data: D, items, o, want: { objective: goal === 'skills' ? 'dps' : goal, allowed: oreOptions('').map(x => x.name) }, upgrades: true });
+    planner.postMessage({ data: D, items, o, want: { objective: goal === 'skills' ? 'dps' : goal, allowed: oreOptions('').map(x => x.name), roll }, upgrades: true });
   }
   const { list, failed } = ui.next, main = { dps: 'dps', skills: 'dps', ehp: 'ehp', gs: 'gs' }[goal], cell = (v, on) => h('td', { class: 'num ' + (Math.abs(v) < 0.05 ? 'dim' : v > 0 ? 'good' : 'bad') }, on ? h('b', {}, change(v)) : change(v)), change = v => Math.abs(v) < 0.05 ? '–' : (v > 0 ? '+' : '') + fmt(v, 1) + '%';
   if (failed || !list || !list.length) return h('div', { class: 'card' }, head, h('p', { class: 'dim', style: 'margin-bottom:0' }, failed ? 'This could not be worked out.' : list ? 'No single change makes this build better at this goal.' : 'Trying every single change…'));

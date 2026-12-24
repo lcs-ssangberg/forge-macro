@@ -269,13 +269,16 @@ var Calc = (function (E) {
       return c;
     }
     try {
+      Object.keys(keep).forEach(function (k) { E.CAPS[k] = 0; });
+      var past = read(items, o);   // (what counts on top of the cap: a race's own bonus)
+      Object.keys(keep).forEach(function (k) { E.CAPS[k] = 1e9; });
       var all = read(items, o);
       var src = [['Weapon ores', without(['weapon'], ['ores']), o], ['Helmet ores', without(['helmet'], ['ores']), o],
         ['Chestplate ores', without(['chestplate'], ['ores']), o], ['Leggings ores', without(['leggings'], ['ores']), o],
         ['Armor set', without(ARMOR, ['name']), o], ['Runes', without(['weapon'].concat(ARMOR), ['rows', 'runes']), o],
         ['Accessories', without(Object.keys(ACCESSORIES)), o], ['Golemites', without(['golem1', 'golem2']), o],
         ['Mastery', items, Object.assign({}, o, { mastery: 0 })], ['Race', items, Object.assign({}, o, { race: '' })], ['Achievement', items, Object.assign({}, o, { achievement: '' })]];
-      stats.forEach(function (s, i) { out[s] = { total: all[i], cap: s === 'vitality' ? null : s === 'moon' ? CAP.moon : s === 'life_steal' ? most : keep[s] * 100, from: [] }; });
+      stats.forEach(function (s, i) { out[s] = { total: all[i], cap: s === 'vitality' ? null : s === 'moon' ? CAP.moon : s === 'life_steal' ? most : keep[s] * 100 + past[i], from: [] }; });
       src.forEach(function (x) {
         read(x[1], x[2]).forEach(function (v, i) {
           var d = all[i] - v;
@@ -414,9 +417,23 @@ var Calc = (function (E) {
   // accessory sub-stats that count for damage or health: the wiki's name and ours
   var SUBS = { DamageBoost: 'lethality', AttackSpeedBoost: 'atk_speed', CriticalChance: 'crit_chance', CriticalDamage: 'crit_dmg', LifeSteal: 'life_steal', HealthBoost: 'vitality' };
 
+  // [useful traits on each new accessory, how far each roll is from the lowest to the highest]. A roll lands anywhere between them, and the best of n is n / (n + 1) of the way on average
+  var LUCK = { few: [2, 0.5], some: [3, 0.5], many: [3, 0.75], limit: [3, 1] };
+  /* How far the useful traits on the worn accessories are from their lowest to their highest roll, 0 to 1 on average; null with fewer than three of them. */
+  function rolls(G, items) {
+    var l = [];
+    Object.keys(ACCESSORIES).forEach(function (s) {
+      var i = items[s];
+      if (i) { traits(G, Object.assign({}, i, { kind: s })).forEach(function (t) { (i.rows || []).forEach(function (r) { if (r[0] === t[0] && +r[1] > 0) { l.push(Math.max(0, Math.min(1, (r[1] - t[1] * UPGRADED) / (t[2] - t[1] * UPGRADED)))); } }); }); }
+    });
+    return l.length < 3 ? null : l.reduce(function (a, b) { return a + b; }, 0) / l.length;
+  }
+  var UPGRADED = 1.9;   // (traits() gives the lowest at +3 and the highest at +9; the lowest at +9 is this much more)
+
   /* What to build: weapon, armor, their ores and runes, accessories and Golemites, all at once, because the caps are shared by all of it.
      want: {objective, min_ehp, allowed: [ore names], have: {ore: n} or null, enhance: 0-9, weapon: '' for any, or a type, or a weapon's name,
-     traits: how lucky the new accessories are: 'perfect' (three useful traits, best roll), 'good' (three, average roll) or 'achievable' (two, average roll; the default),
+     traits: how far you reroll the new accessories: a key of LUCK ('few' is the default), or a number from 0 to 1 (three useful traits, this far from the lowest to the highest roll),
+     from: the answers of several searches: starts from those and combines their pieces, instead of from nothing,
      keep: true to leave worn accessories and Golemites as they are}. o.race and o.achievement are picked too when they are empty.
      Gives {type, items, o, runes: [lines of each weapon rune], left: [armor there were too few ores for], value, dps, hp, ehp, nuke, others: the same for the
      best of each other weapon type}, or null when there are too few ores for any weapon. Simulated annealing (random changes, worse ones allowed less and less), then every single change until none
@@ -431,7 +448,7 @@ var Calc = (function (E) {
       if (!want.weapon || want.weapon === w.type || want.weapon === w.name) { (types[w.type] = types[w.type] || []).push(w.name); }
     });
     ARMOR.forEach(function (s) { pieces[s] = Object.keys(G.pieces).filter(function (n) { return pieceSlot(n) === s; }); });
-    var lucky = want.traits === 'perfect' || want.traits === 'good' ? 3 : 2;   // useful traits on each new accessory
+    var luck = typeof want.traits === 'number' ? [3, want.traits] : LUCK[want.traits] || LUCK.few, lucky = luck[0];
     var suits = Object.keys(E.ARMOR_SETS).filter(function (k) { return E.ARMOR_SETS[k].pieces === 3; }).map(function (k) {
       return ARMOR.map(function (s) { return pieces[s].filter(function (n) { return setName(n) === k; })[0]; });
     }).filter(function (l) { return l.every(Boolean); }).concat([["Dreadhorn's Helmet", "Juggernaut's Chestplate", "Juggernaut's Leggings"]]);
@@ -445,7 +462,7 @@ var Calc = (function (E) {
       lines[set.set] = {};
       sub.pool.forEach(function (p) {
         var r = p.ranges[set.tier - 1];   // at the highest upgrade
-        if (SUBS[p.key]) { lines[set.set][SUBS[p.key]] = Math.round((want.traits === 'perfect' ? r[1] : (r[0] + r[1]) / 2) * set.scale * (1 + sub.upgradeStep * set.maxUpgrade) * 10) / 10; }
+        if (SUBS[p.key]) { lines[set.set][SUBS[p.key]] = Math.round((r[0] + luck[1] * (r[1] - r[0])) * set.scale * (1 + sub.upgradeStep * set.maxUpgrade) * 10) / 10; }
       });
       KEYS.forEach(function (s) {
         artifact[set.set + s] = G.data.accessories.accessories.filter(function (x) { return x.set === set.set && x.slot.toLowerCase() === s; })[0].name;
@@ -517,6 +534,12 @@ var Calc = (function (E) {
         if (a && a !== b) { var x = resize(s.mix[a], size(s.mix[b])); s.mix[a] = resize(s.mix[b], size(s.mix[a])); s.mix[b] = x; }
       }],
       [5, function (s) { if (runes) { s.runes[rnd(runes)] = rnd(4); } }],
+      [12, function (s, k) {   // the shape of nearly every good mix, at once: three ores with their whole traits (30%) and one for the rest
+        var n = s.mix[k].reduce(function (t, m) { return t + m[1]; }, 0), part = Math.ceil(n * 0.3), l = [], left = n;
+        for (var i = 0; i < 20 && l.length < 4; i++) { var x = i < 3 && s.mix[k][i] && rnd(3) ? s.mix[k][i][0] : pick(k); if (l.indexOf(x) < 0) { l.push(x); } }
+        s.mix[k] = l.map(function (x, i) { var a = i === l.length - 1 ? left : Math.min(left, part); left -= a; return [x, a]; }).filter(function (m) { return m[1] > 0; });
+      }],
+      [1, function (s) { if (s.mix.golem1 && s.mix.golem2) { var a = rnd(2) ? 'golem1' : 'golem2', b = a === 'golem1' ? 'golem2' : 'golem1'; s.mix[a] = s.mix[b].map(function (m) { return m.slice(); }); } }],
       [4, function (s) { s.names.weapon = any(types[s.type]); }],
       [5, function (s) { var k = any(ARMOR); if (s.mix[k]) { s.names[k] = any(pieces[k]); s.mix[k] = resize(s.mix[k], lockCount(G, s.names[k], want.exact)); } }],
       [3, function (s) { wear(s, any(suits)); }],   // (a full set's effect needs all of it at once)
@@ -525,11 +548,17 @@ var Calc = (function (E) {
         var k = any(KEYS), n = any(subsFor(k, s.belt)), l = s.subs[k].slice();
         if (l.indexOf(n) < 0) { l[rnd(lucky)] = n; s.subs[k] = l; }
       }],
+      [want.from ? 25 : 0, function (s, k) {   // a piece as another search has it
+        var f = any(want.from).state, sizes = f.mix[k] && (k !== 'weapon' || f.type === s.type);
+        if (rnd(3) && sizes) { s.mix[k] = f.mix[k].map(function (m) { return m.slice(); }); if (f.names[k]) { s.names[k] = f.names[k]; } }
+        else if (wears && rnd(2)) { s.belt = f.belt; s.subs = Object.assign({}, f.subs); } else { s.race = f.race; s.achievement = f.achievement; s.runes = f.runes.slice(); }
+      }],
       [wears ? 2 : 0, function (s) { s.belt = any(BELT); }], [wears ? 1 : 0, function (s) { s.set = any(sets).set; }]];
     var weight = MOVES.reduce(function (t, m) { return t + m[0]; }, 0);
     // (Ewalkerite is for armor: it gives the same there, once, and the weapon's place is worth more: the user, 2026-12-22)
+    var held = null;   // [what, value]: this part stays as it is for now
     function ok(s) {
-      return enough(s) && Object.keys(s.mix).every(function (k) { return plainEnough(s.mix[k]); }) && (!wears || s.subs.belt.indexOf(s.belt) < 0) && Object.keys(s.mix).every(function (k) {
+      return (!held || s[held[0]] === held[1]) && enough(s) && Object.keys(s.mix).every(function (k) { return plainEnough(s.mix[k]); }) && (!wears || s.subs.belt.indexOf(s.belt) < 0) && Object.keys(s.mix).every(function (k) {
         return s.mix[k].every(function (m, i) { return !(k === 'weapon' && m[0] === 'Ewalkerite') && s.mix[k].every(function (n, j) { return i === j || m[0] !== n[0]; }); });
       });
     }
@@ -606,29 +635,68 @@ var Calc = (function (E) {
 
     var list = Object.keys(types).map(start).filter(Boolean), most = Math.max.apply(null, list.map(function (s) { return Object.keys(s.mix).length; }));
     list = list.filter(function (s) { return ARMOR.every(function (k) { return s.mix[k]; }) || Object.keys(s.mix).length === most; });   // (a whole set over a bigger weapon)
-    var few = Math.min(3, list.length), total = list.length * 2 + 30, done = 0;
+    var few = Math.min(3, list.length), total = want.from ? 29 : list.length + 27 + 2 * few, done = 0;   // (one step = about 2,000 tries)
     function step(n) { done += n; if (progress) { progress(done / total); } }
     if (want.have && !want.exact && (!list.length || !list.some(function (s) { return ARMOR.every(function (k) { return s.mix[k]; }); }))) {   // too few for round numbers
       return bestBuild(G, items, o, Object.assign({}, want, { exact: true }), progress);
     }
     if (!list.length) { return null; }
-    var found = list.map(function (s) { var b = anneal(s, 2500, 0.15); step(2); return b; }).sort(function (a, b) { return b.v - a.v; });
     var shogun = suits.filter(function (l) { return setName(l[0]) === 'Shogun'; })[0], focus = want.objective === 'nuke' || o.blocks > 0;
-    function longer(i, steps, hot) { var b = anneal(found[i].s, steps, hot); if (b.v > found[i].v) { found[i] = b; } }
-    for (var i = 0; i < few; i++) { learn(found[i].s); longer(i, 8000, 0.08); step(3);
-      if (focus && shogun && setName(found[i].s.names.chestplate) !== 'Shogun') {   // (its own try: one piece of it alone never pays)
-        var c = copy(found[i].s); wear(c, shogun);
-        if (ok(c)) { var b = anneal(c, 5000, 0.05); if (b.v > found[i].v) { found[i] = b; } }
-      }
-      step(2);
+    /* This type's weapon with everything else of the best build so far: good armor for one is mostly good for all, and so the types are compared fairly. */
+    function carry(best, s) {
+      var c = copy(best);
+      c.type = s.type; c.names.weapon = s.names.weapon;
+      c.mix.weapon = resize(c.mix.weapon, lockCount(G, c.names.weapon, want.exact));
+      return ok(c) ? c : s;
     }
-    found.sort(function (a, b) { return b.v - a.v; });
-    learn(found[0].s); longer(0, 22000, 0.06); step(10);
-    for (i = 0; i < few; i++) { found[i] = tidy(polish(found[i])); }
-    found.sort(function (a, b) { return b.v - a.v; });
+    var top = null, by = {};
+    function keep(b) { if (!by[b.s.type] || by[b.s.type].v < b.v) { by[b.s.type] = b; } if (!top || b.v > top.v) { top = b; } }
+    function ranked() { return Object.keys(by).map(function (k) { return by[k]; }).sort(function (x, y) { return y.v - x.v; }); }
+    if (want.from) {
+      want.from.forEach(function (r) { [r].concat(r.others).forEach(function (b) { if (ok(b.state)) { keep({ s: b.state, v: score(b.state) }); } }); });
+      learn(top.s); step(1);
+      ranked().slice(1, 3).forEach(function (b) { keep(polish(anneal(carry(top.s, b.s), 5000, 0.05))); step(2); });   // (the next best weapon types, with what the best one wears)
+      // Another achievement or belt only pays with ores that fit it: each gets its own try, held in place while the rest adapts
+      achievements.map(function (a) { return ['achievement', a]; }).concat(wears ? BELT.map(function (b) { return ['belt', b]; }) : []).forEach(function (h) {
+        if (top.s[h[0]] === h[1]) { return; }
+        var c = copy(top.s); c[h[0]] = h[1];
+        if (h[0] === 'belt' && c.subs.belt.indexOf(h[1]) >= 0) { c.subs.belt = c.subs.belt.map(function (n) { return n === h[1] ? top.s.belt : n; }); }
+        if (!ok(c)) { return; }
+        held = h;
+        var b = polish(anneal(c, 5000, 0.05));
+        held = null; keep(b); step(2);
+      });
+    } else {
+    keep(anneal(list[rnd(list.length)], 8000, 0.15)); step(4);
+    learn(top.s);
+    list.forEach(function (s) { keep(anneal(carry(top.s, s), 2000, 0.08)); step(1); });
+    if (focus && shogun) { var c0 = copy(top.s); wear(c0, shogun); if (ok(c0)) { keep(anneal(c0, 5000, 0.05)); } }
+    learn(top.s);
+    keep(anneal(top.s, 16000, 0.06)); step(8);
+    list.forEach(function (s) { if (s.type !== top.s.type) { keep(anneal(carry(top.s, s), 1200, 0.04)); } }); step(3);
+    ranked().slice(0, few).forEach(function (b) { learn(b.s); keep(anneal(b.s, 4000, 0.04)); step(2); });
+    ranked().slice(0, few).forEach(function (b) { keep(polish(b)); });
+    }
+    /* Two ores of a piece at once, from those that do most there: the way out of a trio that no single swap improves. */
+    function pairs(b) {
+      learn(b.s);
+      Object.keys(b.s.mix).forEach(function (k) {
+        var l = good[k].slice(0, 12);
+        for (var i = 0; i < b.s.mix[k].length; i++) { for (var j = i + 1; j < b.s.mix[k].length; j++) {
+          l.forEach(function (x) { l.forEach(function (y) {
+            var c = copy(b.s); if (!c.mix[k][j]) { return; }
+            c.mix[k][i][0] = x; c.mix[k][j][0] = y;
+            if (ok(c)) { var v = score(c); if (v > b.v * (1 + 1e-9)) { b = { s: c, v: v }; } }
+          }); });
+        } }
+      });
+      return b;
+    }
+    for (var q = 0; q < 4; q++) { keep(polish(anneal(top.s, want.from ? 5000 : 2500, want.from && !q ? 0.06 : 0.03))); if (q < 2) { keep(polish(pairs(top))); } step(3); }
+    var found = ranked().map(function (b, i) { return i < few ? tidy(b) : b; }).sort(function (x, y) { return y.v - x.v; });
     var out = found.map(function (b) {   // (the best of each type; those after the first few are rough)
       var use = Object.assign({}, o, { race: b.s.race, achievement: b.s.achievement }), it = gear(b.s), r = evaluate(G, it, use);
-      return { type: b.s.type, items: it, o: use, value: worth(r, want), dps: r.total_dps, hp: r.hp, ehp: r.ehp, nuke: r.nuke, left: ARMOR.filter(function (k) { return !b.s.mix[k]; }),
+      return { type: b.s.type, state: b.s, items: it, o: use, value: worth(r, want), dps: r.total_dps, hp: r.hp, ehp: r.ehp, nuke: r.nuke, left: ARMOR.filter(function (k) { return !b.s.mix[k]; }),
         runes: b.s.runes.map(function (off) { return RUNE_LINES.filter(function (l, i) { return i !== off; }); }) };
     });
     return Object.assign(out[0], { others: out.slice(1) });
@@ -643,8 +711,9 @@ var Calc = (function (E) {
   }
 
   /* What to improve first: every single change to what is worn, the best one of each sort, the biggest gain first: [{slot, text, item (the changed piece) or
-     o (changed settings), gain: % of the objective, dps, ehp, gs: % too}]. allowed: ore names. A swap of ores keeps the amounts. */
-  function upgrades(G, items, o, objective, allowed) {
+     o (changed settings), roll: how far a new trait's value is from the lowest to the highest, 0 to 1 (1), gain: % of the objective, dps, ehp, gs: % too}]. allowed: ore names. A swap of ores keeps the amounts. */
+  function upgrades(G, items, o, objective, allowed, roll) {
+    if (roll == null) { roll = 1; }
     var field = OBJECTIVES[objective], now = evaluate(G, items, o), best = {}, type = (G.game._weapon_index.get((items.weapon || {}).name) || {}).type;
     function stat(k) { return STATS.filter(function (s) { return s[0] === k; })[0][1]; }
     function tryIt(sort, slot, text, change, use) {
@@ -696,7 +765,8 @@ var Calc = (function (E) {
       if (wrong) { tryIt('main', s, 'One for a ' + type + ', ' + (main || most) + '%', { stat: type, main: main || most }); } else if (main < most) { tryIt('main', s, 'Main stat ' + main + '% to ' + most + '%', { main: most }); }
       if (s === 'belt') { BELT.forEach(function (k) { if (k !== (i.stat || 'lethality') && !(i.rows || []).some(function (r) { return r[0] === k; })) { tryIt('belt', s, 'One with ' + stat(k) + ' as its main stat', { stat: k }); } }); }
       var can = traits(G, i), rows = i.rows || [], mine = rows.filter(function (r) { return +r[1] > 0 && can.some(function (t) { return t[0] === r[0]; }); }), rest = rows.filter(function (r) { return mine.indexOf(r) < 0 && +r[1] > 0; });
-      can.forEach(function (t) {
+      can.forEach(function (range) {
+        var low = range[1] * UPGRADED, t = [range[0], range[1], Math.round((low + roll * (range[2] - low)) * 10) / 10];
         if (s === 'belt' && t[0] === (i.stat || 'lethality')) { return; }
         var had = mine.filter(function (r) { return r[0] === t[0]; })[0];
         (had ? [had] : mine.length < 3 ? [null] : mine).forEach(function (r) {
@@ -760,7 +830,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, bestRoll: bestRoll, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, bestRoll: bestRoll, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

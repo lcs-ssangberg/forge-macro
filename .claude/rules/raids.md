@@ -21,12 +21,16 @@ paths:
   Losses happen in wave 10 (two bosses; the logged "boss bar %" is the SUM of both). `DeathCheck` clicks the popup's **REVIVE** button; the word Revive on screen
   counts as dead, whatever the misread HP says.
 - Screen sizes: the full chain works at 2880x1800 and a REAL fullscreen 1920x1080 (switch the display to test; a resized window lays the UI out differently).
-  The E prompt needs a patch per width (`templates/e_prompt_core*.png`, `tools/cut_e_patch.py`): cut one from a real frame (a scaled patch was not trusted).
-  Do not use StarDesk while it runs (its virtual display breaks the menus).
+  The 1080 E patch also fits real frames of 1366x768, 1440x900, 1600x900, 1680x1050, 1920x1200 and 2560x1440 (2026-12-24): no patch per width needed there.
+  StarDesk's virtual screen: map, menus and rejoin worked on it at 1920x1080 (2026-12-24); it pulls other sizes back to that within seconds.
 - The game's UI does NOT shrink uniformly with the width: search buttons over a wide size range, never one scale. Re-test the Python macro's `WIDE_MENU_SCALES`
   at 1080 AND 2880 after any change.
 - The game opens the Events (F3) window by itself on every new server (joining, entering a raid, back on the island) while the daily reward is unclaimed. It hides the HUD and RAID VICTORY:
   every step that waits for the screen after a server change must survive it (`CloseEvents`, raids.ahk; froze every raid for 7 h on 2026-12-21).
+- Reading small screens: `ReadEnlarged` (raidlib.ahk) enlarges with GDI+ mode 7. The OCR library's own enlarging has hard edges and reads far worse, and for files (`OCR.FromFile` with a scale) it enlarges twice.
+  A full scan at 1920x1080 takes 95 ms plain and about 290 ms at 2x: hence `Scan.Look`, for loops. Try another scale with `FORGE_SCAN_SCALE` and tests/test_raid_detect.ahk (`FORGE_SHOTS`, `FORGE_SHOT_W`, `FORGE_SHOT_H`).
+- Recovery: `RejoinGame` tries every 5 min for 3 h; `gRejoining` keeps `CheckDisconnect` from starting a second one inside it. "paused (F6" in the log keeps the watchdog's hands off.
+- The PC must be unlocked: behind the lock screen nothing can be read or pressed (the macro waits with "Roblox isn't in front").
 - `FaceNorth` can not be skipped after a rejoin: the camera is not north there (compass read 33, the door was missed, 2026-12-20). The inventory slides up after T: wait before clicking a tab.
 - `boss.ahk`, `raidlib.ahk` and `raiddetect.ahk` are parts of raids.ahk: validate `ahk\raids.ahk`, never them alone.
 

@@ -152,8 +152,9 @@ def load_prefs():
 def save_prefs(prefs):
     try:
         os.makedirs(DATA, exist_ok=True)
-        with open(PREFS, "w", encoding="utf-8") as f:
+        with open(PREFS + ".new", "w", encoding="utf-8") as f:
             json.dump(prefs, f)
+        os.replace(PREFS + ".new", PREFS)   # (a crash halfway can't leave a broken file)
     except OSError:
         pass
 

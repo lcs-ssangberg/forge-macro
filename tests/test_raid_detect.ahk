@@ -38,6 +38,7 @@ EXPECT := Map(
     "25_won_screen_before_reveal_2.png", ["Victory", "RevealAll"],
     "28_raid_failed.png", ["Failed", "Retry", "GoToIsland"],
     "31_disconnected_synth.png", ["Disconnected"],   ; (templates/disconnected.png pasted into the spawn shot)
+    "35_sign_in_code.png", ["SignedOut"], "34_signed_out.png", ["SignedOut"],   ; (live, 2026-12-24)
     "30_no_ticket_panel.png", ["Victory", "NoTicket", "GoToIsland"],   ; (a live frame: the last raid with no ticket left for a Retry)
     "32_daily_reward_over_raid.png", ["EventsMenu", "DailyClaim"],   ; (a live frame, 2026-12-21: the window that hid RAID VICTORY)
     ; the stash-full message (templates/stash_full.png) pasted into a menu shot and a wave shot at its own size:
@@ -50,6 +51,15 @@ EXPECT := Map(
 WAVES := Map("20_wave_counter.png", [2], "29_stash_full_synth_upper.png", [2], "22_wave_8_boss.png", [0, 8], "23_wave_9_boss.png", [9], "24_wave_10_boss.png", [10])
 
 fails := 0, checks := 0, report := ""
+; the skill's cooldown label, as the OCR really wrote it (raids.log)
+for text, want in Map("Unstoppable Force (18s) Block", "18", "Unstoppable Force (18sj Emotes", "18", 'Unstoppable Force (18")! Block', "18", "Unstoppable Force (18')", "18", "Force (Ils)", "Il",
+    "Miner Totem I x14 X Dash Unstoppable Force Attack", "", "Unstoppable Forcel(.l yjl", "", "(123 / 456)", "") {
+    checks += 1
+    if CooldownShown(text) != want {
+        fails += 1
+        report .= "FAIL cooldown label: " text " -> " CooldownShown(text) "`n"
+    }
+}
 for shot, want in EXPECT {
     if !FileExist(DIR shot) {
         report .= "skip (no file) " shot "`n"

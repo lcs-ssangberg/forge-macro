@@ -151,6 +151,48 @@ before["topdown"].pop("stats_every_min", None)
 assert after == before
 assert ask("/api/setting", {"id": "topdown.nope", "value": 1})[0] == 400 and ask("/api/setting", {"id": "hotkeys.quit", "value": "a"})[0] == 400
 
+# --- the raids' messages: a rare drop once, the gold first, and the goal only when it is set
+import raid_report  # noqa: E402
+
+R = lambda t, gold, *items: {"t": f"2026-12-24 {t}", "kind": "raid", "gold": gold, "items": [list(i) for i in items]}
+raids = [R("10:00:00", 80000, ("Galaxite", 2)), R("11:00:00", 70000, ("Vooite", 3), ("Rot Stitch III", 3)), R("12:00:00", None, ("Frost Star", None), ("Rune Enhancer", 1))]
+assert raid_report.rare_news(raids, "2026-12-24 09:00:00")[0] == "Rare drop: Galaxite x2, Frost Star"
+assert raid_report.rare_news(raids, "2026-12-24 11:00:00") == ("Rare drop: Frost Star", "Raid of 12:00, +$0")
+assert raid_report.rare_news(raids[:2], "2026-12-24 10:00:00") is None
+text = raid_report.summary(raids, "3 raids won", "2026-12-24 10:00:00", loot.when("2026-12-24 12:00:00"))
+assert text.split("\n") == ["3 raids won", "Gold from the raids: $150,000 ($75,000 an hour)", "Rare: Galaxite x2, Frost Star", "Also: Rune Enhancer, Rune III x3"], text
+assert raid_report.summary(raids, "none", "2026-12-25 00:00:00", loot.when("2026-12-25 01:00:00")) == "none"
+goal = {"need": {"Galaxite": 12, "Vooite": 3}, "have": {"Galaxite": 9}, "at": "2026-12-24 09:00:00"}
+kept = {"raids": raids, "eclipse": []}
+assert raid_report.goal_left(goal, kept) == {"Galaxite": 1}
+assert raid_report.goal_left(dict(goal, need={"Galaxite": 11, "Vooite": 3}), kept) == {}
+assert raid_report.goal_left(dict(goal, need={"Frost Star": 1}), kept) == {"Frost Star": 1}  # (an amount that wasn't read doesn't count)
+with_stash = dict(kept, stash={"t": "2026-12-24 11:30:00", "items": [["Galaxite", 12], ["Vooite", None]]})
+assert raid_report.goal_left(dict(goal, follow=True), with_stash) == {"Vooite": 3}  # (the stash has the last word: Vooite was sold)
+assert raid_report.goal_left(goal, with_stash) == {"Galaxite": 1}  # (ores filled in by hand, e.g. those in the Vault)
+assert json.loads(ask("/api/loot")[1])["goal"] is None  # off by default
+assert ask("/api/goal", {"need": {"Galaxite": "x"}})[0] == 400 and ask("/api/goal", {"need": [1]})[0] == 400
+assert ask("/api/goal", {"name": "Build", "need": {"Galaxite": 12}, "have": {}, "follow": True})[0] == 200
+assert json.loads(ask("/api/loot")[1])["goal"]["need"] == {"Galaxite": 12}
+assert ask("/api/goal", {})[0] == 200 and json.loads(ask("/api/loot")[1])["goal"] is None
+
+# --- two programs that read the loot at the same time wait for each other
+order = []
+
+
+def second():
+    with loot.only_one():
+        order.append("second")
+
+
+with loot.only_one():
+    t = threading.Thread(target=second)
+    t.start()
+    time.sleep(0.8)
+    order.append("first")
+t.join()
+assert order == ["first", "second"], order
+
 # --- what the old launcher could do: raid hours, Discord messages (the link is never given back), and no update over a git folder
 assert ask("/api/setting", {"id": "raid_hours", "value": 5})[0] == 200 and ask("/api/setting", {"id": "raid_hours", "value": 99})[0] == 400
 hook = "https://discord.com/api/webhooks/1/test-only"

@@ -24,6 +24,7 @@ for a in A_Args
 restarts := []
 pid := 0
 startTick := A_TickCount
+dogStart := A_TickCount
 
 Note("watchdog started, options:" args)
 Start()
@@ -34,9 +35,15 @@ Persistent
 Start() {
     global pid, startTick
     Release()
-    Run(Format('"{1}" "{2}\raids.ahk"{3} --autostart', A_AhkPath, A_ScriptDir, args), ROOT, , &pid)
+    Run(Format('"{1}" "{2}\raids.ahk"{3} --autostart', A_AhkPath, A_ScriptDir, HoursLeft(args)), ROOT, , &pid)
     startTick := A_TickCount
     Note("raids.ahk started (process " pid ")")
+}
+
+HoursLeft(args) {   ; --max-hours counts from the watchdog's start: a restart after 7 of 8 hours has 1 hour left, not 8 again
+    if RegExMatch(args, "--max-hours ([\d.]+)", &m) && Number(m[1]) > 0
+        return StrReplace(args, m[0], "--max-hours " Round(Max(0.01, Number(m[1]) - (A_TickCount - dogStart) / 3600000), 2))
+    return args
 }
 
 Check() {
@@ -53,8 +60,10 @@ Check() {
         Restart("the macro's process is gone")
         return
     }
+    if InStr(last, "paused (F6")
+        return                                   ; (somebody paused it: never start it again by ourselves while they use the PC)
     if (InStr(last, "paused") || InStr(last, "isn't in front")) && quietFor < 3 * 3600
-        return                                   ; (somebody paused it, or Roblox isn't in front: it alerts about that itself)
+        return                                   ; (Roblox isn't in front: it alerts about that itself)
     if quietFor > STALE_S
         Restart("the log has been quiet for " quietFor " s: the macro hung")
 }

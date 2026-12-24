@@ -17,6 +17,12 @@ HitEnemiesLeft(s) => s.Find("ENEMIES LEFT", [0.30, 0.02, 0.70, 0.12]) ? s.Find("
 HitVictory(s) => s.Find("RAID VICTORY", [0.15, 0.10, 0.60, 0.25])        ; the won panel
 HitBossHp(s) => s.FindRaw("\d{1,3},\d{3}", [0.28, 0.03, 0.74, 0.20])        ; a boss health bar is up (its "709,323 / 773,039"): raid waves 8-10, and the real boss
 HitDisconnected(s) => s.Find("Disconnected", [0.25, 0.15, 0.75, 0.65])        ; Roblox's "Disconnected" message (templates/disconnected.png is the same word)
+HitSignedOut(s) {   ; Roblox's own pages when nobody is signed in: the first one, the sign-in form and the one-time code (live, 2026-12-24)
+    for words in ["Create Account", "Quick Sign", "Other sign", "Forgot Password", "One-Time Code"]
+        if hit := s.Find(words, [0.3, 0.3, 0.7, 0.9])
+            return hit
+    return ""
+}
 HitFailed(s) => s.Find("RAID FAILED", [0.15, 0.10, 0.60, 0.25])          ; the lost panel (died: rewards already revealed, Retry + Go To Island)
 HitRevealAll(s) => s.Find("Reveal All", [0.35, 0.75, 0.65, 0.90])
 HitNoTicket(s) => s.Find("No Ticket", [0.12, 0.75, 0.42, 0.90])             ; the Retry button's place, once the last ticket is spent: "No Ticket"
@@ -61,6 +67,10 @@ DiffLabel(s) {
     return ""
 }
 
+CooldownShown(text) {   ; the seconds on a used skill's label, "" if none is read: "(18s)" also comes out as (18sj, (18" and (18' (270 of the 676 "misses" from 12-19 to 12-24 had fired)
+    return RegExMatch(text, "\(([\dIlOo]{1,2})(?!\d)", &m) ? m[1] : ""
+}
+
 WaveNumber(s) {   ; the banner at the top centre ("CURRENT WAVE: 9"): the number, or 0 if this frame doesn't read it (one in five didn't: a boss name overlapped it)
     for ws in s.lines {
         for i, wd in ws {
@@ -88,7 +98,7 @@ MAP_ICON := [1118 / 2880, 800 / 1800]   ; Asura's Temple on the open map (the ma
 DETECTORS := [
     ["Mailbox", HitMailbox], ["ClaimAll", HitClaimAll], ["EventsMenu", HitEventsMenu], ["DailyClaim", HitDailyClaim], ["TowerCard", HitTowerCard], ["FindMatch", HitFindMatch],
     ["SoloRun", HitSoloRun], ["SquadLabel", HitSquadLabel], ["EnemiesLeft", HitEnemiesLeft],
-    ["Victory", HitVictory], ["Failed", HitFailed], ["Disconnected", HitDisconnected], ["BossHp", HitBossHp], ["RevealAll", HitRevealAll], ["Retry", HitRetry], ["NoTicket", HitNoTicket], ["StashFull", HitStashFull],
+    ["Victory", HitVictory], ["Failed", HitFailed], ["Disconnected", HitDisconnected], ["SignedOut", HitSignedOut], ["BossHp", HitBossHp], ["RevealAll", HitRevealAll], ["Retry", HitRetry], ["NoTicket", HitNoTicket], ["StashFull", HitStashFull],
     ["GoToIsland", HitGoToIsland], ["MapOpen", HitMapOpen], ["TeleportAsk", HitTeleportAsk],
     ["TeleportTarget", HitTeleportTarget], ["Yes", HitYes], ["BossLobby", HitBossLobby],
     ["ShopTab", HitShopTab], ["RaceMenuBtn", HitRaceMenuBtn], ["RaceOpen", HitRaceOpen], ["RaceClose", HitRaceClose],

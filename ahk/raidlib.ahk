@@ -40,6 +40,40 @@ OcrLang() {   ; an English recognizer when one is installed: the default is the 
     return lang
 }
 
+ScanScale(w, h) {   ; how much a scan is enlarged: Windows' OCR misses the small labels of a small game
+    static forced := EnvGet("FORGE_SCAN_SCALE")   ; (for trying others with tests/test_raid_detect.ahk)
+    if forced != ""
+        return Number(forced)
+    return w < 1700 ? 2 : 1
+}
+
+Gdip() {
+    static token := 0
+    if !token {
+        DllCall("LoadLibrary", "str", "gdiplus")
+        NumPut("uint", 1, start := Buffer(24, 0))
+        DllCall("gdiplus\GdiplusStartup", "ptr*", &token, "ptr", start, "ptr", 0)
+    }
+}
+
+ReadEnlarged(pic, w, h, scale, x, y) {   ; the OCR of a GDI+ picture (which this disposes of), enlarged with smooth edges: the library's own hard-edged enlarging reads far worse (1680x1050: 4 labels missed against 0). Positions come back in screen pixels
+    scale := Min(scale, OCR.MaxImageDimension / Max(w, h))
+    sw := Max(40, Round(w * scale)), sh := Max(40, Round(h * scale))
+    DllCall("gdiplus\GdipCreateBitmapFromScan0", "int", sw, "int", sh, "int", 0, "int", 0x26200A, "ptr", 0, "ptr*", &big := 0)
+    DllCall("gdiplus\GdipGetImageGraphicsContext", "ptr", big, "ptr*", &g := 0)
+    DllCall("gdiplus\GdipSetInterpolationMode", "ptr", g, "int", 7)   ; high quality bicubic: also three times as fast as the plain one
+    DllCall("gdiplus\GdipSetPixelOffsetMode", "ptr", g, "int", 2)
+    DllCall("gdiplus\GdipDrawImageRectI", "ptr", g, "ptr", pic, "int", 0, "int", 0, "int", Round(w * scale), "int", Round(h * scale))
+    DllCall("gdiplus\GdipDeleteGraphics", "ptr", g)
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "ptr", big, "ptr*", &hbm := 0, "uint", 0xFF000000)
+    DllCall("gdiplus\GdipDisposeImage", "ptr", big)
+    DllCall("gdiplus\GdipDisposeImage", "ptr", pic)
+    try
+        return OCR.NormalizeCoordinates(OCR.FromBitmap(hbm, {lang: OcrLang()}), scale, x, y)
+    finally
+        DllCall("DeleteObject", "ptr", hbm)
+}
+
 class Scan {
     lines := []   ; per OCR line: an Array of {n (normalised text), x, y, w, h} in game pixels
     ox := 0
@@ -50,16 +84,33 @@ class Scan {
 
     static Screen(box := [0, 0, 1, 1], scale := 1) {
         g := GameRect()
-        if scale = 1 && g.w < 1700
-            scale := Max(2, 1920 / g.w)     ; a small screen (1280x720): the OCR does not read the small labels (SQUAD, FIND MATCH) unless they are enlarged at least 2x, so every ordinary scan is (the OCR library maps the positions back)
+        scale := Max(scale, ScanScale(g.w, g.h))
         x := g.x + Round(box[1] * g.w)
         y := g.y + Round(box[2] * g.h)
         w := Round((box[3] - box[1]) * g.w)
         h := Round((box[4] - box[2]) * g.h)
-        return Scan(OCR.FromRect(x, y, w, h, {scale: scale, lang: OcrLang()}), g.x, g.y, g.w, g.h)
+        if scale = 1
+            return Scan(OCR.FromRect(x, y, w, h, {lang: OcrLang()}), g.x, g.y, g.w, g.h)
+        Gdip()
+        shot := OCR.CreateHBitmap(x, y, w, h)
+        DllCall("gdiplus\GdipCreateBitmapFromHBITMAP", "ptr", shot, "ptr", 0, "ptr*", &pic := 0)
+        return Scan(ReadEnlarged(pic, w, h, scale, x, y), g.x, g.y, g.w, g.h)
     }
 
-    static File(path, gw := 2880, gh := 1800, scale := 1) => Scan(OCR.FromFile(path, {scale: scale, lang: OcrLang()}), 0, 0, gw, gh)
+    static Look(box := [0, 0, 1, 1]) {   ; for looking again and again: about 1920 wide, every second look is enlarged. Plain is three times as fast, but some labels are only read enlarged (1920x1200: 13 missed plain, 0 at 2x)
+        static n := 0
+        w := GameRect().w
+        return this.Screen(box, w >= 1700 && w < 2300 && Mod(++n, 2) = 0 ? 2 : 1)
+    }
+
+    static File(path, gw := 2880, gh := 1800, scale := 0) {   ; a screenshot, read as a game of this size would be
+        scale := scale || ScanScale(gw, gh)
+        if scale = 1
+            return Scan(OCR.FromFile(path, {lang: OcrLang()}), 0, 0, gw, gh)
+        Gdip()
+        DllCall("gdiplus\GdipCreateBitmapFromFile", "wstr", path, "ptr*", &pic := 0)
+        return Scan(ReadEnlarged(pic, gw, gh, scale, 0, 0), 0, 0, gw, gh)
+    }
 
     __New(res, ox, oy, gw, gh) {
         this.ox := ox, this.oy := oy, this.gw := gw, this.gh := gh

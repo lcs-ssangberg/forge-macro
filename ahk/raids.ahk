@@ -47,6 +47,7 @@ DO_RAIDS := true
 paused := true
 quitting := false
 runStart := A_TickCount
+RUN_FROM := FormatTime(, "yyyy-MM-dd HH:mm:ss")
 statWon := 0
 statFailed := 0
 cycleTotal := 0
@@ -117,6 +118,11 @@ PYTHON := "python"
 REJOIN_BEFORE_BOSS := true     ; leave and rejoin the game before the first boss run after the start (--no-rejoin turns it off); later cycles come from a raid cycle: Go To Island moves servers and that resets the camera; errors rejoin in RunForever
 didRejoin := false
 REJOIN_LOAD_MS := 150000        ; a rejoin that has not loaded after this long: leave and join again (60 s was too short for a slow PC: it loaded in 62 s, 2026-12-21, and the macro left each time just before)
+REJOIN_AGAIN_MS := 300000      ; the game did not come back (no internet, Roblox down): try again this often ...
+REJOIN_GIVE_UP_MS := 10800000  ; ... for this long, then the run ends
+CLOSED_MS := 180000            ; no Roblox window at all for this long (it crashed or was closed): join the game again
+NO_RAID_MS := 90000            ; a fight that shows nothing of a raid for this long: the raid is over (15 s after a long pause)
+gRejoining := false            ; Reconnect / rejoin is busy: the disconnect check leaves it alone
 PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
 doRejoin := false
 ROOT := A_ScriptDir "\.."
@@ -260,12 +266,13 @@ Main() {
         if DO_RAIDS
             RaidHalf(stage)
         Log("cycle " cycle " done")
-        CycleDone()
-        if CYCLES > 0 && cycle >= CYCLES
+        if CycleDone() = "goal"
+            break
+        if CYCLES > 0 && cycleTotal >= CYCLES   ; (not `cycle`: that starts again at 1 after an error)
             break
         if MAX_HOURS > 0 && A_TickCount - runStart > MAX_HOURS * 3600000 {
             Log("the time limit (" MAX_HOURS " h) is up: stopping after this cycle")
-            Alert("Raid macro finished", "the " MAX_HOURS " h limit is up. " statWon " raids won, " statFailed " failed, " cycleTotal " cycles.", "default")
+            Report("summary", "Raid macro finished", "The " MAX_HOURS " h limit is up. " statWon " raids won, " statFailed " failed, " cycleTotal " cycles.")
             break
         }
     }
@@ -284,7 +291,7 @@ RunForever() {   ; Main(), and when something goes wrong: wait, then start a cyc
                 throw e
             Log("ERROR (recovering): " e.Message "  (" e.What ", line " e.Line ")")
             ReleaseAll()
-            if InStr(e.Message, "raid to start") {   ; no raid ever starts (a full stash that selling doesn't clear, no tickets...): looping on it for hours helps nobody
+            if InStr(e.Message, "raid to start") || InStr(e.Message, "no raid tickets") {   ; no raid ever starts (a full stash that selling doesn't clear, no tickets...): looping on it for hours helps nobody
                 gNoStart += 1
                 if gNoStart >= 3 {
                     Alert("Raid macro STOPPED", "no raid started 3 times in a row (stash full?). The last: " e.Message, "urgent")
@@ -304,8 +311,14 @@ RunForever() {   ; Main(), and when something goes wrong: wait, then start a cyc
             if failStreak >= 2 && gMode = "live" {   ; the second failure in a row: a fresh game (camera, character, screens) beats waiting
                 RejoinGame()
                 failStreak := 0
-            } else
-                Nap(Min(120000, 20000 * errs.Length))   ; let it settle (a loading screen, a message, an event that blocks the path): longer each time
+            } else {
+                try Nap(Min(120000, 20000 * errs.Length))   ; let it settle (a loading screen, a message, an event that blocks the path): longer each time
+                catch as e2 {   ; (a disconnect during this wait was put right already: that must not end the run)
+                    if e2.Message = "quit" || e2.Message = "disconnected"
+                        throw e2
+                    Log("while waiting: " e2.Message)
+                }
+            }
             Log("recovering: starting a cycle again from wherever the game is")
         }
     }
@@ -316,8 +329,43 @@ CycleDone() {
     failStreak := 0
     cycleTotal += 1
     Log("totals: " cycleTotal " cycle(s), " statWon " raid(s) won, " statFailed " failed, " Round((A_TickCount - runStart) / 60000) " min running")
+    if GoalReached() {
+        Log("THE GOAL IS REACHED: every ore of the list in the app is there. Stopping")
+        Report("summary", "You have all the ores you wanted: raids stopped", statWon " raids won, " statFailed " failed, " cycleTotal " cycles.")
+        return "goal"
+    }
     if Mod(cycleTotal, 3) = 0
-        Alert("Raid macro: " cycleTotal " cycles", statWon " raids won, " statFailed " failed, " Round((A_TickCount - runStart) / 60000) " min", "low")
+        Report("summary", "Raid macro: " cycleTotal " cycles", statWon " raids won, " statFailed " failed, " Round((A_TickCount - runStart) / 60000) " min")
+}
+
+Report(what, title := "", text := "") {   ; messages with loot (raid_report.py), in the background: "raid" = a rare drop of the raid just won, "summary" = the totals of this run
+    if gMode != "live"
+        return
+    if title != ""
+        Log("MESSAGE: " title " - " text)
+    try Run(Format('"{1}" -W ignore "{2}\raid_report.py" {3} "{4}" "{5}" "{6}"', PYTHON, ROOT, what, title, text, RUN_FROM), ROOT, "Hide")
+}
+
+GoalReached() {   ; only when the user set a goal in the app ("Stop the raids when I have all of these", off by default): are those ores there now?
+    if gMode != "live" || !FileExist(LOGDIR "\goal.json")
+        return false
+    try {
+        Run(Format('"{1}" -W ignore "{2}\raid_report.py" goal', PYTHON, ROOT), ROOT, "Hide", &pid)
+        h := DllCall("OpenProcess", "uint", 0x101000, "int", 0, "uint", pid, "ptr")   ; (its exit code can be read as long as this is open)
+        end := A_TickCount + 120000
+        while ProcessExist(pid) && A_TickCount < end
+            Nap(250)
+        code := 0
+        DllCall("GetExitCodeProcess", "ptr", h, "uint*", &code)
+        DllCall("CloseHandle", "ptr", h)
+        Log("goal: " (code = 10 ? "everything is there" : "not everything is there yet"))
+        return code = 10
+    } catch as e {
+        if e.Message = "quit" || e.Message = "disconnected" || InStr(e.Message, "rejoined")
+            throw e
+        Log("goal: could not be checked: " e.Message)
+    }
+    return false
 }
 
 CountRaid(res) {
@@ -341,16 +389,21 @@ Alert(title, msg, prio := "high") {   ; a phone / Discord message through the Py
 }
 
 CheckDisconnect() {   ; every 20 s while running: Roblox's Disconnected message ends the run (a rejoin isn't automated) with an alert
-    global dcNext
-    if gMode != "live" || A_TickCount < dcNext
+    global dcNext, gRejoining
+    if gMode != "live" || gRejoining || A_TickCount < dcNext   ; (Rejoin waits with Nap, which comes here: without gRejoining it started itself again every 20 s and never got to RejoinGame)
         return
     dcNext := A_TickCount + 20000
-    if HitDisconnected(Scan.Screen([0.2, 0.12, 0.8, 0.7])) {
+    s := Scan.Screen([0.2, 0.12, 0.8, 0.9])
+    if HitSignedOut(s) && WaitSignedIn()
+        throw Error("rejoined after signing in")
+    if HitDisconnected(s) {
         Alert("Raid macro: disconnected", "Roblox shows the Disconnected message: trying Reconnect", "high")
-        if !Rejoin() && !RejoinGame() {
-            Alert("Raid macro: DISCONNECTED", "Reconnect and rejoining did not work: the macro stopped", "urgent")
-            throw Error("disconnected")
-        }
+        gRejoining := true
+        try {
+            if !Rejoin()
+                RejoinGame()
+        } finally
+            gRejoining := false
         throw Error("rejoined after a disconnect")   ; RunForever starts a cycle again from wherever the game is
     }
 }
@@ -360,7 +413,23 @@ HudUp() {   ; the game's own HUD is showing (the "Leaderboard" tab, top right): 
     return false
 }
 
-RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it again by Roblox's link: camera, character and every screen start fresh. Loading for over 1 min: leave and join again (3 tries). true when the game is back
+RejoinGame() {   ; RejoinTry until the game is back: an internet that is down for a while must not end the night. Throws "disconnected" when it gives up
+    start := A_TickCount
+    while !RejoinTry() {
+        if A_TickCount - start > REJOIN_GIVE_UP_MS {
+            Alert("Raid macro: DISCONNECTED", "the game did not come back in " REJOIN_GIVE_UP_MS // 3600000 " hours: the macro stopped", "urgent")
+            throw Error("disconnected")
+        }
+        Alert("Raid macro: can't join the game", "trying again every " REJOIN_AGAIN_MS // 60000 " minutes (F8 stops the macro)", "high")
+        end := A_TickCount + REJOIN_AGAIN_MS
+        while A_TickCount < end {
+            Log("rejoin: the next try is in " Round((end - A_TickCount) / 1000) " s")   ; (a quiet log would make the watchdog restart us)
+            RejoinNap(Min(60000, Max(1, end - A_TickCount)))
+        }
+    }
+}
+
+RejoinTry() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it again by Roblox's link: camera, character and every screen start fresh. Loading for over 1 min: leave and join again (3 tries). true when the game is back
     global didRejoin
     didRejoin := true
     Log("rejoin: leaving the game (Esc, L, Enter) and joining again")
@@ -369,6 +438,8 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
     closed := 0
     Loop 3 {
         ReleaseAll()
+        if WaitSignedIn()
+            return true
         if A_Index > 1
             Log("rejoin: not loaded after " Round(REJOIN_LOAD_MS / 1000) " s: leaving and joining again (try " A_Index ")")
         if WinExist(ROBLOX) {
@@ -390,6 +461,8 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
                     Log("rejoin: back in the game after " Round((A_TickCount - t0) / 1000) " s")
                     return true
                 }
+                if WaitSignedIn()
+                    return true
                 if closed < 3 && CloseEvents(RejoinNap)   ; (it hides the HUD: the macro waited 3 x 150 s for it, 2026-12-21)
                     closed += 1
             }
@@ -398,6 +471,28 @@ RejoinGame() {   ; (sets didRejoin) leave the game (Esc, L, Enter) and join it a
     }
     Log("rejoin: the game never came back")
     return false
+}
+
+WaitSignedIn() {   ; Roblox signed out by itself (2026-12-24): only the player can sign in, and our keys would end up on that page. Hands off until the game is back; true when it had to wait
+    if !WinActive(ROBLOX) || !HitSignedOut(Scan.Screen())
+        return false
+    Alert("Raid macro: Roblox is SIGNED OUT", "Sign in on this PC and join The Forge: the macro then goes on by itself. It presses nothing until then", "urgent")
+    start := A_TickCount
+    while !HudUp() {
+        if A_TickCount - start > REJOIN_GIVE_UP_MS {
+            Alert("Raid macro: SIGNED OUT", "nobody signed in for " REJOIN_GIVE_UP_MS // 3600000 " hours: the macro stopped", "urgent")
+            throw Error("disconnected")
+        }
+        Log("rejoin: signed out, waiting for you to sign in and join the game")   ; (a quiet log would make the watchdog restart us)
+        Loop 12 {
+            RejoinNap(5000, false)                    ; (not pulling Roblox to the front: a code may have to be read in another window)
+            if HudUp()
+                break
+        }
+    }
+    RejoinNap(2500)                                   ; (the character gets control)
+    Log("rejoin: signed in and back in the game after " Round((A_TickCount - start) / 1000) " s")
+    return true
 }
 
 Rejoin() {   ; click Reconnect on Roblox's Disconnected message (up to 3 tries, 2 min each for the game to load back); true once the message is gone
@@ -468,8 +563,16 @@ RaidHalf(stage) {
 
 StartFromMenu() {   ; a full stash (the game says so when FIND MATCH is clicked) is sold off, then the raid is started again
     Loop 3 {
-        if TryStartRaid() = "started"
+        r := TryStartRaid()
+        if r = "started"
             return
+        if r = "noTickets" {   ; (was taken for a full stash: it sold twice and then said the stash was full)
+            if DO_BOSS
+                throw Error("no raid tickets: the boss has to be beaten first")
+            Log("OUT OF RAID TICKETS and no boss in this run: done")
+            Alert("Raid macro finished", "no raid tickets left. " statWon " raids won, " statFailed " failed.", "default")
+            throw Error("quit")
+        }
         if A_Index = 3
             throw Error("the stash is still full after selling twice")
         SellStash()
@@ -605,17 +708,26 @@ TopDownCamera() {   ; the Greedy Cey selling camera: right-drag fully down (the 
     Nap(400)
 }
 
-UseSkill(what, keys := "", animMs := 0) {   ; stop attacking AND walking (a spin key left held ran the character off for the ~2 s this takes), let the swing end, press the skill keys, stay still while its animation plays, check the cooldown label, attack again. Returns true if it fired
+UseSkill(what, keys := "", animMs := 0) {   ; stop attacking AND walking (a spin key left held ran the character off for the ~2 s this takes), let the swing end, press the skill keys, stay still while its animation plays, check the cooldown label, attack again. Returns when it was pressed (a tick count) if it fired, else 0
     ReleaseAll()                             ; (the fight loop presses its keys again afterwards)
     Sleep(SKILL_PRE_MS)
-    for k in (keys ? keys : SKILL_KEYS) {
-        TapKey(k, 120)
-        Sleep(150)
+    Loop 2 {                                 ; (a skill does not start during another attack's animation: when no cooldown shows, the swing was longer than SKILL_PRE_MS and is over by now. If it did fire, the second press does nothing)
+        at := A_TickCount
+        if A_Index = 1
+            firstAt := at
+        for k in (keys ? keys : SKILL_KEYS) {
+            TapKey(k, 120)
+            Sleep(150)
+        }
+        t := SkillCooldownText()             ; (half a second + the read)
+        if InStr(t, "it fired")
+            break
     }
-    t := SkillCooldownText()                 ; (half a second + the read)
+    if InStr(t, " " SKILL_EVERY_MS // 1000 " s:") = 0
+        at := firstAt                        ; (less than the whole cooldown is left: it was the first press that fired)
     Sleep(Max(0, (animMs ? animMs : SKILL_ANIM_MS) - 700))
     AttackDown()
-    fired := InStr(t, "it fired") ? true : false
+    fired := InStr(t, "it fired") ? at : 0
     Log(what ": skill pressed " (fired ? "and fired" : "but NO cooldown showed (trying again soon)") "  " t)
     return fired
 }
@@ -822,9 +934,9 @@ DeathCheck(n, wave) {   ; true when it clicked a resurrection button (the caller
     static next := 0, shots := 0, deathShots := 0, lastFrac := 1, lastAt := 0, tries := 0, lastRaid := 0
     if !DEATH_WATCH || gMode != "live" || wave < BOSS_WAVE_FROM || A_TickCount < next
         return false
+    if lastRaid != n || A_TickCount - next > 60000   ; (a minute without a boss wave = another raid, also when it has the same number)
+        lastRaid := n, tries := 0, lastFrac := 1
     next := A_TickCount + 2500
-    if lastRaid != n
-        lastRaid := n, tries := 0
     s := Scan.Screen([0.28, 0.70, 0.72, 0.97])
     cur := "", mx := 0, frac := ""
     if RegExMatch(s.text, "(\d[\d,]*)\s*/\s*(\d[\d,]{3,})", &m) {
@@ -871,8 +983,13 @@ DeathCheck(n, wave) {   ; true when it clicked a resurrection button (the caller
 
 SkillCooldownText() {   ; what the bottom-right skill labels say half a second after a press: "Unstoppable Force (17s)" = it fired
     Sleep(500)
-    t := Scan.Screen([0.62, 0.90, 1.0, 1.0], GameRect().w < 1700 ? 3 : 1).text   ; (the small label is not read at 1280x720 / 1600x1000 unless enlarged: 4 of 6 presses logged "no cooldown" there against 2 of 35 at 1080 and 2880)
-    return RegExMatch(t, "\(([\dIlOo]+)s\)", &m) ? "(on screen: a skill cooldown of " m[1] " s: it fired)" : "(NO cooldown showing: it may not have fired. Bottom right: " SubStr(StrReplace(t, "`n", " | "), 1, 90) ")"
+    Loop 2 {   ; (a second look costs a third of a second, a needless second press two seconds without attacking)
+        t := Scan.Screen([0.62, 0.90, 1.0, 1.0], GameRect().w < 1700 ? 3 : 1).text   ; (the small label is not read at 1280x720 / 1600x1000 unless enlarged: 4 of 6 presses logged "no cooldown" there against 2 of 35 at 1080 and 2880)
+        if cd := CooldownShown(t)
+            return "(on screen: a skill cooldown of " cd " s: it fired)"
+        Sleep(200)
+    }
+    return "(NO cooldown showing: it may not have fired. Bottom right: " SubStr(StrReplace(t, "`n", " | "), 1, 90) ")"
 }
 
 SellOnly() {   ; --sell: just one sale through the inventory, to test it on its own (needs --live)
@@ -898,13 +1015,13 @@ SellStash() {   ; sell everything through the inventory (sell-anywhere gamepass)
         end := A_TickCount + 150000
         while ProcessExist(pid) {
             if A_TickCount > end {
-                ProcessClose(pid)
+                KillTree(pid)
                 throw Error("the sale took over 150 s")
             }
             before := A_TickCount
             try Nap(250)
             catch as e {                             ; quit: end the sale too
-                ProcessClose(pid)
+                KillTree(pid)
                 throw e
             }
             end += Max(0, A_TickCount - before - 400)   ; (a pause in Gate doesn't count against the 150 s)
@@ -919,6 +1036,11 @@ SellStash() {   ; sell everything through the inventory (sell-anywhere gamepass)
         Nap(2000)
     }
     throw Error("selling didn't work after 3 tries - not going on with a full stash")
+}
+
+KillTree(pid) {   ; a program started through cmd.exe: closing only cmd left its python clicking on in the game
+    try RunWait("taskkill /T /F /PID " pid, , "Hide")
+    Click("up")                                      ; (it may have been in the middle of a click)
 }
 
 Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started (the weapon is away), not picked up half way through
@@ -944,11 +1066,18 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     testRaid := FACING_TEST && Mod(n, 4) = 3          ; the facing experiment runs on every 4th raid (the 3rd of a cycle)
     fmode := "spin", fAt := 0, fBase := -1, fDirI := 0, fRates := [], fBest := 0, holdAt := 0, fRescans := 0, fWave := -1
     swWas := false, swMode := "sweep", swSide := 0, swHeld := 0, swSideAt := Map(), swLaunchSeen := 0, swResSeen := 0, swLockRate := 0, swMiss := 0, swGrace := 0
+    lastSign := start                                 ; when the screen last showed anything of a raid
     BossBarsReset()
     ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
     Loop {
+        t0 := A_TickCount
         Nap(30)                              ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
+        if now - t0 > 30000 {                ; back from a long pause: that time doesn't count, and the raid may have ended without us
+            start += now - t0
+            lastSign := now - NO_RAID_MS + 15000
+            Log("raid " n ": paused for " (now - t0) // 1000 " s: looking whether the raid is still on")
+        }
         while capQueue.Length && now >= capQueue[1].t {   ; --capture-waves: a burst is due (started in the background: the fight goes on)
             tag := capQueue.RemoveAt(1).tag
             Run(Format('"python" "{1}\capture_shot.py" "{1}\research\raids\burst_{2}_{3}" 10 500', ROOT, tag, A_Now), ROOT, "Hide")
@@ -1087,7 +1216,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
         if canSkill && now >= nextSkill - SKILL_LEAD_MS {   ; (the cooldown runs from the last press)
             castAt := A_TickCount
             fired := UseSkill("raid " n ", wave " wave)
-            nextSkill := castAt + (fired ? SKILL_PRE_MS + SKILL_EVERY_MS : SKILL_RETRY_MS)   ; (the press came SKILL_PRE_MS after castAt, not after the animation: the old count ran ~1.7 s late)
+            nextSkill := fired ? fired + SKILL_EVERY_MS : castAt + SKILL_RETRY_MS
             if fired
                 castWave := wave
         }
@@ -1098,7 +1227,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             nextEvents := A_TickCount + 5000
         }
         if now >= nextScan {
-            s := Scan.Screen([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar
+            s := Scan.Look([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar
             nextScan := A_TickCount + SCAN_EVERY_MS
             bossUp := HitBossHp(s) ? true : false
             if DeathCheck(n, wave)
@@ -1130,6 +1259,13 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             if HitFailed(s) {
                 result := "failed"
                 break
+            }
+            if w > 0 || bossUp || bbPresent || HitEnemiesLeft(s)
+                lastSign := A_TickCount
+            else if A_TickCount - lastSign > NO_RAID_MS {   ; (F6 in the middle of a raid: it ends meanwhile, and the macro fought the air on the island until the 10 minutes were up)
+                if HudUp()                                  ; (the "Leaderboard" tab: the island has it, a raid does not)
+                    throw Error("raid " n " is over: back on the island without a result")
+                lastSign := A_TickCount - NO_RAID_MS + 15000   ; not the island either (a panel over the screen, a loading screen): look again in 15 s
             }
             if A_TickCount - start > RAID_TIMEOUT_MS
                 throw Error("raid " n " took over " RAID_TIMEOUT_MS // 60000 " min with no win screen")
@@ -1181,6 +1317,7 @@ Collect(n, res) {   ; returns "ok", or "noTickets" when the panel shows No Ticke
     LootShot()
     pages := ReadDrops(r.s.text)
     try FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") "  raid " n ": " pages "`n", WINSFILE, "UTF-8")
+    Report("raid")
     return HitNoTicket(r.s) ? "noTickets" : "ok"
 }
 
@@ -1313,9 +1450,18 @@ Gate() {   ; called all the time: quit, pause, and "Roblox isn't in front" all l
     }
     ReleaseAll()
     Log(paused ? "paused (F6 to go on)" : "Roblox isn't in front: waiting")
-    waitStart := A_TickCount, told := false
+    waitStart := A_TickCount, told := false, goneAt := 0
     while !quitting && (paused || !WinActive(ROBLOX)) {
         Sleep(100)
+        if paused || gMode != "live" || WinExist(ROBLOX)
+            goneAt := 0
+        else if !goneAt
+            goneAt := A_TickCount
+        else if A_TickCount - goneAt > CLOSED_MS {   ; Roblox crashed or was closed (it waited forever before)
+            Alert("Raid macro: Roblox is closed", "opening the game again (F8 stops the macro)", "high")
+            RejoinGame()
+            throw Error("rejoined: Roblox was closed")   ; RunForever starts a cycle again from wherever the game is
+        }
         if !paused && !told && A_TickCount - waitStart > 120000 {
             told := true
             Alert("Raid macro: waiting", "Roblox hasn't been in front for 2 minutes: the macro is paused until it is", "high")
@@ -1334,7 +1480,7 @@ Nap(ms) {
     }
 }
 
-RejoinNap(ms) {   ; Nap for a rejoin: a closed Roblox or one behind another window does not stop it (Gate would wait forever: the rejoin itself closes and reopens Roblox); it pulls the window forward once a second. F6 / F8 still work
+RejoinNap(ms, pull := true) {   ; Nap for a rejoin: a closed Roblox or one behind another window does not stop it (Gate would wait forever: the rejoin itself closes and reopens Roblox); it pulls the window forward once a second. F6 / F8 still work
     static lastTry := 0
     end := A_TickCount + ms
     while A_TickCount < end {
@@ -1342,11 +1488,13 @@ RejoinNap(ms) {   ; Nap for a rejoin: a closed Roblox or one behind another wind
             throw Error("quit")
         if paused {
             ReleaseAll()
+            Log("paused (F6 to go on)")   ; (the watchdog goes by this line)
             while paused && !quitting
                 Sleep(100)
+            Log("running")
             continue
         }
-        if A_TickCount - lastTry > 1000 && WinExist(ROBLOX) && !WinActive(ROBLOX) {
+        if pull && A_TickCount - lastTry > 1000 && WinExist(ROBLOX) && !WinActive(ROBLOX) {
             lastTry := A_TickCount
             try WinActivate(ROBLOX)
         }
@@ -1358,13 +1506,15 @@ WaitFor(fn, timeoutMs, what) {
     end := A_TickCount + timeoutMs
     Loop {
         Gate()
-        s := Scan.Screen()
+        s := Scan.Look()
         hit := fn(s)
         if hit
             return {s: s, hit: hit}
         if A_TickCount > end
             throw Error("timed out waiting for " what)
+        t := A_TickCount
         Nap(250)
+        end += Max(0, A_TickCount - t - 250 - 100)   ; (a pause doesn't use up the time)
     }
 }
 
@@ -1373,14 +1523,16 @@ WaitStable(fn, timeoutMs, what) {   ; the same spot twice in a row (an animation
     prev := ""
     Loop {
         Gate()
-        s := Scan.Screen()
+        s := Scan.Look()
         hit := fn(s)
         if hit && prev != "" && Abs(hit.cx - prev.cx) <= 6 && Abs(hit.cy - prev.cy) <= 6
             return {s: s, hit: hit}
         prev := hit ? hit : ""
         if A_TickCount > end
             throw Error("timed out waiting for " what)
+        t := A_TickCount
         Nap(200)
+        end += Max(0, A_TickCount - t - 200 - 100)   ; (a pause doesn't use up the time)
     }
 }
 
@@ -1414,7 +1566,7 @@ NotLive(what) {   ; dry run / move test: the first thing it would do is the end 
 }
 
 Log(msg) {   ; never throws: another program reading raids.log at that instant made FileAppend fail with error 32, and the error dialog froze the whole macro
-    line := FormatTime(, "yyyy-MM-dd HH:mm:ss") "  " msg "`n"
+    line := FormatTime(, "yyyy-MM-dd HH:mm:ss") "  " StrReplace(StrReplace(msg, "`r"), "`n", " | ") "`n"   ; (one line: a second one without a time confuses the watchdog)
     Loop 8 {
         try {
             DirCreate(LOGDIR)
