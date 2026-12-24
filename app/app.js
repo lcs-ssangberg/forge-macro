@@ -536,7 +536,7 @@ function simulate() {   // the same fight hit by hit, in the worker; only the ne
         s.skills.length > 0 && 'A skill waits for the swing you are in, or you wait a moment for the skill. The calculator leaves that out: up to about 4% less with slow weapons.',
         s.timed && 'Bonuses that come and go (Polar Shift, sigils, Constellation) are all or nothing here. What goes over a cap in that moment is lost; the calculator spreads them out evenly.',
         'Burns and effects with a cooldown go off by chance. One of them can be 10% off or more while the total hardly moves.',
-        s.steady > 1 && `${fmt(s.steady)} of it is not simulated (Golemites, auras, what needs a dash or a hit on you): that part is the calculator's average.`].filter(Boolean).map(t => h('li', { style: 'margin-bottom:5px' }, t)))),
+        s.steady > 1 && `${fmt(s.steady)} of it is added as the calculator has it: Golemite hits and auras (the same every second), and what needs a dash or a hit on you (an average).`].filter(Boolean).map(t => h('li', { style: 'margin-bottom:5px' }, t)))),
       fold('simparts', false, 'Effect by effect', h('table', { class: 'small' }, h('tr', {}, ['', 'Calculator', 'Simulated', ''].map((t, i) => h('th', { class: i ? 'num' : '' }, t))),
         s.parts.map(([k, a, b]) => h('tr', {}, h('td', {}, effect(k)), h('td', { class: 'num' }, fmt(a)), h('td', { class: 'num' }, fmt(b)), h('td', { class: 'num dim' }, off(b, a)))))),
       h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'Which one to use: this for how a fight of that length goes, the calculator for comparing gear. The Optimizer always uses the calculator. Both follow the same rules, so if a rule is wrong, both are.'));
