@@ -503,7 +503,7 @@ var Calc = (function (E) {
      want: {objective, min_ehp, allowed: [ore names], have: {ore: n} or null, enhance: 0-9, weapon: '' for any, or a type, or a weapon's name,
      traits: how far you reroll the new accessories: a key of LUCK ('few' is the default), or a number from 0 to 1 (three useful traits, this far from the lowest to the highest roll),
      from: the answers of several searches: starts from those and combines their pieces, instead of from nothing,
-     keep: true to leave worn accessories and Golemites as they are}. o.race and o.achievement are picked too when they are empty.
+     keep: true to leave worn accessories and Golemites as they are}. o.race and o.achievement are picked too when they are empty (the race from want.races, a list of names, if there is one).
      Gives {type, items, o, runes: [lines of each weapon rune], left: [armor there were too few ores for], value, dps, hp, ehp, nuke, others: the same for the
      best of each other weapon type}, or null when there are too few ores for any weapon. Simulated annealing (random changes, worse ones allowed less and less), then every single change until none
      helps; the same question always gives the same answer. shortcut: a very good build, not provably the best one */
@@ -538,7 +538,7 @@ var Calc = (function (E) {
         mains[set.set + s] = parseFloat(G.data.accessories.accessories.filter(function (x) { return x.set === set.set && x.slot.toLowerCase() === s; })[0].max);
       });
     });
-    var races = o.race ? [o.race] : G.data.races.map(function (r) { return r.name; });
+    var races = o.race ? [o.race] : want.races && want.races.length ? want.races : G.data.races.map(function (r) { return r.name; });
     var achievements = o.achievement ? [o.achievement] : ['Damage Boost +20%', 'Attack Speed +20%', 'Crit Chance +35%', 'Vitality +25%'];   // (only one can be worn: the wiki)
 
     function copy(s) {

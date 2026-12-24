@@ -368,7 +368,7 @@ const two = Calc.mergeBuilds([made, Calc.bestBuild(G, {}, you, { objective: 'bal
 const joined = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, traits: 'some', from: [made], seed: 5 }); assert(joined.value >= made.value * 0.995); near(Calc.evaluate(G, joined.items, joined.o).balance, joined.value);
 });
 part(2, () => {
-const dag = Calc.bestBuild(G, {}, you, { objective: 'dps', allowed: now, weapon: 'Dagger', enhance: 4 }); assert(count(dag.items.weapon) === 3 && dag.runes.length === 1 && dag.items.helmet.enhance === 4 && !dag.others.length);
+const dag = Calc.bestBuild(G, {}, you, { objective: 'dps', allowed: now, weapon: 'Dagger', enhance: 4, races: ['Demon', 'Imp'] }); assert(['Demon', 'Imp'].includes(dag.o.race) && count(dag.items.weapon) === 3 && dag.runes.length === 1 && dag.items.helmet.enhance === 4 && !dag.others.length);
 const keep = Calc.bestBuild(G, { ring: { id: 'x', name: 'Eclipse Ring', main: 5, rows: [] } }, Object.assign({ race: 'Orc' }, you), { objective: 'dps', allowed: now, weapon: "Devil's Deed", keep: true });
 assert(keep.items.ring.id === 'x' && !keep.items.belt && keep.o.race === 'Orc' && keep.items.weapon.name === "Devil's Deed" && keep.items.golem1);
 });

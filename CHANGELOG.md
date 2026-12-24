@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - App: races you have
+- New in the Optimizer: **Races I have**. Pick them, and "Find the best build" only uses those, and shows what your other races do with the same build. With none picked it uses the best of all races, as before.
+- Relic and Mythical races are shown, and the one you wear.
+
 ## 2026-12-24 - App: Ewalkerite, Armorbreaker and Batter
 - **Ewalkerite** charges again from the moment you use a skill, so during the cast too. The app only counted it from the end of the cast, which was too little for every build with skills and Ewalkerite.
 - Enemies hit by **Armorbreaker** (Halberd) take 30% more damage for 5 seconds, by **Batter** (Mace) 45% more for 3 seconds. The calculator, the simulated fight and the Optimizer count that now, on everything you deal. Halberd and Mace builds with skills go up, and a Mace may use Batter as one of its two skills.
