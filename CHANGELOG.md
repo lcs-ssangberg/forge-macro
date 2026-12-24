@@ -6,7 +6,14 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
-## 2026-12-24 - App: more caps from the guide (tested without the game)
+## 2026-12-24 - App: easier to read, with explanations (tested without the game)
+- **"?" buttons** say what a word means (EHP, gear score, share of an ore...). Guide has a new first tab, **Basics**: three steps to start, and every word explained.
+- **Calculator:** damage, gear score, health, EHP and healing stay in view in a bar on top while you change things. Each ore shows its traits, and what they do can be opened below.
+- **"Make it separate":** a copied setup wears the same pieces as the first one, so changing one changed both. The Calculator says so now, and one button makes a copy of the piece.
+- **Optimizer and Settings:** every choice has its name above it and a line on what it does.
+- **What runs** shows beside every page, not only on Home. If the app has closed, it says so there.
+- **Easier to see and use:** larger small text, clearer edges on fields, and everything works with the keyboard (the focus no longer jumps away after a click). Narrow windows have a layout that fits.
+- **Faster:** pictures no longer flash after each click, and sliders do about a third of the work while you slide.
 - **Caps from the guide:** Lightning damage stops at 250%, and a Golemite's Ancient Poison, Starfall or Stellar Mark no longer adds to the weapon's: the highest counts.
 
 ## 2026-12-24 - App: a new homepage, runes you just add, and gear as pictures (tested without the game)

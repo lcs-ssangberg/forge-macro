@@ -9,13 +9,16 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<nav>
+<button id="skip" onclick="document.getElementById('page').focus()">Skip to the page</button>
+<nav aria-label="Pages">
   <h1><img src="/icon/EclipseRing.png" alt="">Forge</h1>
-  <div id="tabs" role="tablist" aria-label="Pages"></div>
-  <div id="timers" aria-label="Game timers"></div>
+  <div id="tabs"></div>
+  <button id="now" onclick="go('home')"></button>
+  <div id="timers" role="group" aria-label="Game timers"></div>
 </nav>
 <main id="page" tabindex="-1"></main>
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="toast" popover="manual" aria-hidden="true"></div>
+<div id="say" role="status"></div>
 <div id="tip" aria-hidden="true"></div>
 <dialog id="picker" aria-label="Choose"></dialog>
 <script src="/engine.js"></script>
