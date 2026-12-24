@@ -79,7 +79,7 @@ var Calc = (function (E) {
       if (!(v > 0 || v < 0)) { return; }
       add[k] = how === 'max' ? Math.max(add[k] || 0, v) : how === 'min' ? Math.min(add[k] || Infinity, v) : (add[k] || 0) + v;
     }
-    SLOTS.forEach(function (s) { ((items[s] || {}).rows || []).forEach(function (r) { put(r[0], +r[1]); }); });
+    SLOTS.forEach(function (s) { lines(items[s]).forEach(function (r) { put(r[0], +r[1]); }); });
     var type = (G.game._weapon_index.get(weapon.name) || {}).type, mastery = G.data.mastery[type] || { skills: [], bonuses: [] };
     put('lethality', (+o.mastery || 0) * 0.1);   // (level 100's own "+10% damage" is these; the game's profile adds it up with Lethality, 2026-12-22)
     mastery.bonuses.forEach(function (b) { if (b[0] <= (+o.mastery || 0) && MASTERY[b[1]]) { put(MASTERY[b[1]], b[2]); } });
@@ -261,7 +261,7 @@ var Calc = (function (E) {
       var all = read(items, o);
       var src = [['Weapon ores', without(['weapon'], ['ores']), o], ['Helmet ores', without(['helmet'], ['ores']), o],
         ['Chestplate ores', without(['chestplate'], ['ores']), o], ['Leggings ores', without(['leggings'], ['ores']), o],
-        ['Armor set', without(ARMOR, ['name']), o], ['Runes', without(['weapon'].concat(ARMOR), ['rows']), o],
+        ['Armor set', without(ARMOR, ['name']), o], ['Runes', without(['weapon'].concat(ARMOR), ['rows', 'runes']), o],
         ['Accessories', without(Object.keys(ACCESSORIES)), o], ['Golemites', without(['golem1', 'golem2']), o],
         ['Mastery', items, Object.assign({}, o, { mastery: 0 })], ['Race', items, Object.assign({}, o, { race: '' })], ['Achievement', items, Object.assign({}, o, { achievement: '' })]];
       stats.forEach(function (s, i) { out[s] = { total: all[i], cap: s === 'vitality' ? null : s === 'moon' ? CAP.moon : keep[s] * 100, from: [] }; });
@@ -380,6 +380,22 @@ var Calc = (function (E) {
 
   // the best roll of a rune's lines: three different ones on a weapon rune, Vitality on an armor rune (nothing else there matters: the user, 2026-12-22)
   var RUNE_LINES = [['lethality', 15], ['atk_speed', 18], ['crit_dmg', 15], ['crit_chance', 15]], ARMOR_RUNE = 10;
+  /* What each rune itself does: [stat, lowest, highest] (the wiki's Runes page, the better of its tiers). A rune that is not here adds nothing the calculator counts. */
+  var RUNES = { 'Drain Edge': [['life_steal', 4, 11]], 'Flame Spark': [['fire_dmg', 5, 22], ['fire_chance', 15, 50], ['fire_time', 1, 3]],
+    'Venom Crumb': [['poison_dmg', 4, 7], ['poison_chance', 25, 35], ['poison_time', 3, 6]], 'Blast Chip': [['blast_dmg', 20, 40], ['blast_chance', 8, 20]] };
+  function sockets(i) { return i && (i.kind === 'weapon' || ARMOR.indexOf(i.kind) >= 0) ? Math.min(3, Math.floor((+i.enhance || 0) / 3)) : 0; }   // one at +3, +6 and +9
+  function lines(i) {   // every stat line of a piece: its own, and those of the runes in open sockets
+    return i ? (i.runes || []).slice(0, sockets(i)).reduce(function (l, r) { return r ? l.concat(r.main, r.rows) : l; }, i.rows || []) : [];
+  }
+  function traits(G, i) {   // what can roll on a piece: [stat, lowest, highest]
+    if (i.kind === 'weapon') { return RUNE_LINES.map(function (l) { return [l[0], l[0] === 'crit_chance' ? 6 : 5, l[1]]; }); }
+    if (!(i.kind in ACCESSORIES)) { return ARMOR.indexOf(i.kind) >= 0 ? [['vitality', 1, ARMOR_RUNE]] : []; }
+    var sub = G.data.substats, set = sub.sets.filter(function (s) { return i.name.indexOf(s.set) === 0; })[0];
+    return !set ? [] : sub.pool.filter(function (p) { return SUBS[p.key] && (p.notOn || '').toLowerCase() !== i.kind; }).map(function (p) {
+      var r = p.ranges[set.tier - 1];
+      return [SUBS[p.key], Math.round(r[0] * set.scale * 10) / 10, Math.round(r[1] * set.scale * (1 + sub.upgradeStep * set.maxUpgrade) * 10) / 10];
+    });
+  }
   // accessory sub-stats that count for damage or health: the wiki's name and ours
   var SUBS = { DamageBoost: 'lethality', AttackSpeedBoost: 'atk_speed', CriticalChance: 'crit_chance', CriticalDamage: 'crit_dmg', LifeSteal: 'life_steal', HealthBoost: 'vitality' };
 
@@ -659,7 +675,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, missing: missing, newOres: newOres, bestBuild: bestBuild, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

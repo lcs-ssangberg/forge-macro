@@ -6,6 +6,14 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - App: a new homepage, runes you just add, and gear as pictures (tested without the game)
+- **Runes:** "Add a rune" on a weapon or armor piece, one for each socket (+3, +6, +9). A weapon only offers weapon runes, armor only armor runes. Then click the traits yours has and slide them to its rolls. Runes whose own effect the calculator can't count (the wiki has no numbers, or it isn't built in) say so; their traits do count.
+- **Accessories:** only the traits that piece can really have, at most three, with sliders from the lowest to the highest roll, for the main stat too. A new accessory starts without traits.
+- **Stats you typed in before** are still there and still count, under "Other stats". If they were your runes: add the runes, then remove them there, or they count twice.
+- **Home** shows what is running or what you can start, today's numbers, your build and your last raid.
+- **Gear** is cards with pictures, a search and a filter by kind; one "Add gear" button. What you wear in the calculator is pictures too, with the enhance level on them. Ores show as a coloured bar, and an ore under 10% says that it gives no traits.
+- A build from the Optimizer opens with its runes in the sockets, and shared codes carry runes.
+
 ## 2026-12-24 - App: health, gear score, burn and skills checked against the game
 - **Health:** an ore's minus health now counts in a Golemite too (Kokorite). A real build now gives 29,945 health; the game shows 29,941.
 - **Gear score** no longer counts what only works in a fight: Polar Shift, Constellation, Heaven's Ascent, and Aidaite's 8% damage reduction with 2 enemies close by. The same build now gives 32,687; the game shows 32,673.
