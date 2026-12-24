@@ -4,6 +4,7 @@
 - raids.ahk saves a picture of the panel and forge_topdown.py one of the pick-up pop-up, in %LOCALAPPDATA%\\ForgeMacro\\loot.
   Those are read here, names with Windows' OCR (ahk/loot_ocr.ahk) and amounts by comparing the digits with templates/loot_digits.png.
   A picture that was read is deleted, one that couldn't be is kept in loot\\unread.
+- loot\\stash.png is everything in the inventory (forge_topdown.py's read_stash): inventory.py reads it, and the next one replaces it.
 Everything read goes to loot.json. Nothing here looks at the screen."""
 import datetime
 import difflib
@@ -287,6 +288,16 @@ def update(store=None):
             os.makedirs(os.path.join(PICS, "unread"), exist_ok=True)
             os.replace(pic, os.path.join(PICS, "unread", os.path.basename(pic)))
         changed = True
+    stash = os.path.join(PICS, "stash.png")
+    t = str(datetime.datetime.fromtimestamp(int(os.path.getmtime(stash)))) if os.path.exists(stash) else None
+    if t and t != s.get("stash", {}).get("t"):
+        import inventory  # (it uses this file)
+        try:
+            items = inventory.read(cv2.imread(stash))
+            s["stash"] = {"t": t, "items": items or s.get("stash", {}).get("items", [])}
+            changed = True
+        except (RuntimeError, OSError, subprocess.SubprocessError) as ex:
+            s["problem"] = f"Can't read the picture of the inventory: {ex}"
     if changed:
         os.makedirs(DATA, exist_ok=True)
         with open(STORE + ".new", "w", encoding="utf-8") as f:

@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - Your stash in the app (reading tested in the game at 2880x1800)
+- **Gear > My stash:** everything in your inventory with its number: ores, runes, essences, potions and the rest. "Read it now" lets the macro open the inventory, scroll through it and close it again (about 15 seconds). It never clicks an item.
+- **By itself:** after a sale through the inventory (raids, or mining with the sell-anywhere gamepass) it reads what is left, at most every 15 minutes. Settings has a switch for it.
+- **My ores follow your stash**, so the Optimizer's "only my ores" and "what is still missing" are up to date. If you filled in My ores by hand they stay as they are, until you tick "Keep My ores the same as my stash". Ores in the Vault are not in the stash.
+- **Pictures** for the items that only showed a letter (shards, scrolls, totems II, chests, Snow Star...).
+
 ## 2026-12-24 - App: easier to read, with explanations (tested without the game)
 - **"?" buttons** say what a word means (EHP, gear score, share of an ore...). Guide has a new first tab, **Basics**: three steps to start, and every word explained.
 - **Calculator:** damage, gear score, health, EHP and healing stay in view in a bar on top while you change things. Each ore shows its traits, and what they do can be opened below.

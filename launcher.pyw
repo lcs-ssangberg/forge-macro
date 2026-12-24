@@ -34,6 +34,8 @@ MODES = [
 ]
 
 TOOLS = [
+    ("Read my inventory", ["forge_topdown.py", "--read-stash"],
+     "Opens the inventory, scrolls through it and closes it again (about 15 seconds). It clicks no items. The app then shows what you have."),
     ("Test selling", ["forge_topdown.py", "--test-sell"],
      "One selling trip from where you stand, the way the settings say (gamepass or walking)."),
     ("Test selling at Greedy Cey", ["forge_topdown.py", "--test-sell", "--walk"],
@@ -369,6 +371,8 @@ class App:
         ("topdown_sell", "method", "walk", "method", "How to sell"),
         ("topdown_sell", "stash_fallback_walk", True, "bool",
          "If selling through the stash fails, walk to Greedy Cey instead"),
+        ("topdown_sell", "read_stash", True, "bool",
+         "After selling through the stash, read what is left in it for the app (at most every 15 minutes)"),
         ("topdown", "hunt_aidaite", True, "bool", "Ore hunt: finish rocks with Aidaite"),
         ("topdown", "hunt_fireatackkite", True, "bool", "Ore hunt: finish rocks with Fireatackkite"),
         ("topdown", "hunt_ghost", True, "bool",

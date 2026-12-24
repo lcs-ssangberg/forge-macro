@@ -118,7 +118,7 @@ function thing(name) {   // picture and rarity of anything that can drop
   if (ore) return ore;
   const rune = D.runes.find(r => name.startsWith(r.name));
   if (rune) return { image: rune.image, rarity: / III$/.test(name) ? 'Epic' : / II$/.test(name) ? 'Rare' : 'Uncommon' };
-  return D.items[name] || (name === 'Rune Enhancer' ? { image: 'RuneEnhancer.png', rarity: 'Mythic' } : {});
+  return D.items[name] || D.items[name.replace(/ I$/, '')] || (name === 'Rune Enhancer' ? { image: 'RuneEnhancer.png', rarity: 'Mythic' } : {});
 }
 
 /* ---- gear: every piece you own is an item; a setup says which item is in which slot */
@@ -243,18 +243,20 @@ const view = {
         h('div', { id: 'found', style: 'margin-top:12px' }, found(it)))];
   },
   gear() {
-    const tabs = seg('Gear or ores', [['items', `My gear (${store.items.length})`], ['ores', `My ores (${Object.keys(store.ores).length})`]], ui.gear, k => { ui.gear = k; ui.search = ''; });
+    const tabs = seg('Gear or ores', [['items', `My gear (${store.items.length})`], ['ores', `My ores (${Object.keys(store.ores).length})`], ['stash', 'My stash']], ui.gear, k => { ui.gear = k; ui.search = ''; });
     const box = h('div', { class: ui.gear === 'ores' ? 'tiles' : 'gearcards' }), has = text => text.toLowerCase().includes(ui.search.toLowerCase());
     const find = h('input', { type: 'search', class: 'grow', placeholder: 'Search', 'aria-label': 'Search', value: ui.search, oninput: e => { ui.search = e.target.value; fill(); } });
     const top = kids => [head('Gear', ui.gear === 'ores' ? 'How many of each ore you have. The Optimizer can keep to these, and the Calculator tells you what is still missing.' : 'Every piece you own. "Wear and edit" puts it in the setup you have open.', tabs), h('div', { class: 'row', style: 'margin-bottom:14px' }, kids)];
     let fill;
+    if (ui.gear === 'stash') return [head('Gear', 'Everything in your stash, read from the game by the macro.', tabs), stashPage()];
     if (ui.gear === 'ores') {
       const list = Object.keys(store.ores).sort();
       fill = () => box.replaceChildren(...list.filter(has).map(n => h('div', { class: 'tile', style: `--r:${colour(D.ores[n].rarity)}` }, h('button', { class: 'flat x', 'aria-label': 'Remove ' + n, onclick: () => { delete store.ores[n]; save(); render(); } }, '×'), pic(D.ores[n].image, n), n,
         h('input', { type: 'number', min: 0, value: store.ores[n], 'aria-label': 'How many ' + n, oninput: e => { store.ores[n] = Math.max(0, Math.floor(+e.target.value) || 0); save(); } }))));
       fill();
       return [top([h('button', { class: 'go', onclick: () => pick('Add an ore', oreOptions(''), n => { store.ores[n] = store.ores[n] || 1; save(); render(); }) }, 'Add an ore'), find]),
-        !list.length && h('p', { class: 'dim' }, 'No ores yet. Add them here, or let the Loot page add what your raids gave.'), box];
+        lootData?.stash && h('div', { class: 'card' }, followTick()),
+        !list.length && h('p', { class: 'dim' }, 'No ores yet. Add them here, or let the macro read them from your inventory: "My stash" above.'), box];
     }
     const used = i => store.setups.filter(s => Object.values(s.slots).includes(i.id)).map(s => s.name), kinds = KINDS.filter(k => store.items.some(i => i.kind === k));
     if (!kinds.includes(ui.kind)) ui.kind = '';
@@ -281,7 +283,7 @@ const view = {
       lootData.problem && h('div', { class: 'card bad' }, lootData.problem),
       (() => {
         const n = Calc.newOres(G, [lootData.raids, lootData.eclipse], store.lootAt), sum = Object.values(n.ores).reduce((a, b) => a + b, 0);
-        return sum > 0 && h('div', { class: 'card row between' }, h('div', { class: 'grow' }, h('b', {}, fmt(sum)), ' new ores since you last added them to My ores', fold('newores', false, 'Which ones', h('p', { class: 'small dim' }, Object.entries(n.ores).sort((a, b) => b[1] - a[1]).map(([o, c]) => `${c} ${o}`).join(', ')))),
+        return sum > 0 && !store.follow && h('div', { class: 'card row between' }, h('div', { class: 'grow' }, h('b', {}, fmt(sum)), ' new ores since you last added them to My ores', fold('newores', false, 'Which ones', h('p', { class: 'small dim' }, Object.entries(n.ores).sort((a, b) => b[1] - a[1]).map(([o, c]) => `${c} ${o}`).join(', ')))),
           h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => { for (const o in n.ores) store.ores[o] = (store.ores[o] || 0) + n.ores[o]; store.lootAt = n.last; save(); render(); toast('Added. Correct them in Gear, My ores, when you forge or sell.'); } }, 'Add to my ores'), h('button', { class: 'flat', onclick: () => { store.lootAt = n.last; save(); render(); } }, 'Skip these')));
       })(),
       !last ? h('div', { class: 'card' }, h('p', {}, raids ? 'No raids yet.' : 'Nothing from the Eclipse Temple yet. It fills up while the mining macro runs: each rock that breaks adds what its pop-up shows.')) : [
@@ -682,11 +684,30 @@ function tiles(m, of) {
   const order = Object.keys(RARITY), list = Object.entries(m).sort((a, b) => order.indexOf(String(thing(b[0]).rarity).toLowerCase()) - order.indexOf(String(thing(a[0]).rarity).toLowerCase()) || b[1].n - a[1].n);
   return list.length ? h('div', { class: 'tiles' }, list.map(([n, x]) => h('div', { class: 'tile', style: `--r:${colour(thing(n).rarity)}` }, pic(thing(n).image, n), h('b', { class: 'num' }, x.unsure < x.times ? `×${fmt(x.n)}${x.unsure ? '+' : ''}` : of > 1 ? `${x.times} ${x.times === 1 ? 'raid' : 'raids'}` : '×?'), n, of > 1 && h('div', { class: 'dim' }, fmt(100 * x.times / of) + '%')))) : h('p', { class: 'dim' }, 'No items read.');
 }
+/* The stash as the macro last read it. "My ores" follow it, unless you filled those in yourself and didn't ask for it. */
+function takeStash() {
+  const s = lootData?.stash;
+  if (s) store.follow ??= !Object.keys(store.ores).length;
+  if (!s || !store.follow || s.t === store.stashAt) return;
+  store.ores = Object.fromEntries(s.items.filter(([n]) => D.ores[n]).map(([n, c]) => [n, c ?? store.ores[n] ?? 1]));   // (null: the number could not be read)
+  store.stashAt = store.lootAt = s.t; save();
+}
+const followTick = () => tick('Keep My ores the same as my stash', !!store.follow, v => { store.follow = v; if (v) store.stashAt = ''; takeStash(); save(); render(); }, `Read ${when(lootData.stash.t)}. Each new reading replaces the numbers, also those you changed by hand. Ores in the Vault are not in the stash.`);
+function stashPage() {
+  const s = lootData?.stash, read = h('button', { class: 'go', disabled: !!live.job, onclick: act(async () => { await start('tool', 'Read my inventory'); toast('Click into Roblox: the macro opens your inventory and scrolls through it.'); render(); }) }, live.label === 'Read my inventory' && live.job ? 'Reading…' : 'Read it now');
+  const how = h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'It also reads it by itself after each sale through the inventory (raids, or mining with the sell-anywhere gamepass), at most every 15 minutes. Settings has a switch for that. It takes about 15 seconds and never clicks an item.');
+  if (!lootData) return h('p', { class: 'dim' }, 'Reading…');
+  if (!s) return h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, 'Nothing read yet. Stand still in the game, with no other macro running, and press the button.'), read, how);
+  const unsure = s.items.filter(i => i[1] == null).length, of = test => tiles(total([{ items: s.items.filter(i => test(i[0])) }]), 1), group = (title, test) => s.items.some(i => test(i[0])) && h('div', { class: 'card' }, h('h3', {}, title), of(test));
+  const ore = n => !!D.ores[n], rune = n => D.runes.some(r => n.startsWith(r.name)), useful = n => !ore(n) && !rune(n) && /Shard|Mold|Stone|Enhancer|Raid Ticket/.test(n), rest = n => !ore(n) && !rune(n) && !useful(n);
+  return [h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('b', {}, 'Read ' + when(s.t)), read), lootData.problem && h('p', { class: 'bad' }, lootData.problem),
+    unsure > 0 && h('p', {}, `The number of ${unsure} ${unsure === 1 ? 'item' : 'items'} could not be read: ×?.`), followTick(), how), group('Ores', ore), group('Runes', rune), group('Shards, molds and stones', useful), s.items.some(i => rest(i[0])) && h('div', { class: 'card' }, fold('stashrest', false, 'Everything else: essences, potions, totems...', of(rest)))];
+}
 let lootBusy = false;
 async function loadLoot() {
   if (lootBusy) return;
   lootBusy = true;
-  try { const l = await api('loot'), changed = !lootData || l.raids.length !== lootData.raids.length || l.eclipse.length !== lootData.eclipse.length || JSON.stringify(l.raids.slice(-1)) !== JSON.stringify(lootData.raids.slice(-1)); lootData = l; if (changed && ['loot', 'home'].includes(page)) render(); }
+  try { const l = await api('loot'), changed = !lootData || l.stash?.t !== lootData.stash?.t || l.raids.length !== lootData.raids.length || l.eclipse.length !== lootData.eclipse.length || JSON.stringify(l.raids.slice(-1)) !== JSON.stringify(lootData.raids.slice(-1)); lootData = l; takeStash(); if (changed && ['loot', 'home', 'gear'].includes(page)) render(); }
   catch (e) { toast(e.message); lootData ||= { raids: [], eclipse: [] }; } finally { lootBusy = false; }
 }
 
@@ -780,7 +801,8 @@ async function poll() {
     log = log.concat(s.lines.map(l => l[1])).slice(-1500);
     drawLog();
   }
-  if (was !== s.job && (page === 'home' || page === 'settings')) render(); else status();
+  if (was && !s.job) loadLoot();   // (it may just have read the inventory)
+  if (was !== s.job && ['home', 'settings', 'gear'].includes(page)) render(); else status();
 }
 function drawLog() { const l = $('#log'); if (!l) return; const end = l.scrollTop + l.clientHeight > l.scrollHeight - 30 || !l.textContent; l.textContent = log.join('\n') || 'Nothing yet.'; if (end) l.scrollTop = l.scrollHeight; }
 
@@ -831,7 +853,7 @@ function go(p) {
   for (const s of store.setups) s.o.mastery = +s.o.mastery || 100;   // (0 was only what a new setup started with)
   setup = store.setups[store.current] || store.setups[0];
   if (view[location.hash.slice(1)]) page = location.hash.slice(1);   // (http://127.0.0.1:47815/#stats)
-  render(); timers(); setInterval(timers, 15000);
+  render(); loadLoot(); timers(); setInterval(timers, 15000);
   const loop = async () => { try { await poll(); if (lost) { lost = ''; status(); } } catch (e) { if (!lost) toast(e.message, true); lost = e.message; status(); } setTimeout(loop, 1500); };
   loop();
   setInterval(() => { if (page === 'loot' || live.job) loadLoot(); if (page === 'home' && live.job) { ui.stats = null; today(); } }, 20000);

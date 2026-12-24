@@ -61,7 +61,7 @@ COLLECT(*exes, a.binaries, a.datas, name='Forge', upx=False)
     shutil.copy2(os.path.join(AHK, "v2", "AutoHotkey64.exe"), os.path.join(OUT, "runtime"))
     shutil.copy2(os.path.join(AHK, "license.txt"), os.path.join(OUT, "runtime", "AutoHotkey-license.txt"))
     files = git("ls-files", "-z").decode().split("\0")
-    files += git("ls-files", "-z", "-o", "--exclude-standard", "app", "ahk", "templates", "forge_app.py", "loot.py", "Forge app.bat").decode().split("\0")
+    files += git("ls-files", "-z", "-o", "--exclude-standard", "app", "ahk", "templates", "forge_app.py", "loot.py", "inventory.py", "Forge app.bat").decode().split("\0")
     for rel in filter(None, files):
         src, dest = os.path.join(HERE, rel), os.path.join(OUT, "macro", rel)
         if rel.startswith(NOT_SHIPPED) or not os.path.exists(src):

@@ -18,6 +18,15 @@ JSON_PAGES = ["Ores", "OreRarity", "Weapons", "Races", "Runes", "Achievements"]
 MODULES = {"ores": "Ore", "weapons": "Weapon", "armors": "Armor", "runes": "Runes", "races": "Races",
            "accessories": "Accessories", "traits": "Traits", "items": "Items", "essence": "Essence"}
 
+# items that the wiki's list doesn't have: their picture (on the wiki, or in app/ where it has none) and rarity (the colour of their frame in the stash)
+MORE_ITEMS = {n: {"image": i + ".png", "rarity": r} for n, i, r in [
+    ("Snow Star", "SnowStar", "Exotic"), ("2x Gold Potion", "Goldpotion", "Legendary"), ("Double Mastery Scroll", "DoubleMasteryScroll", "Legendary"),
+    ("Gold Raid Shard", "GoldRaidShard", "Legendary"), ("Silver Raid Shard", "SilverRaidShard", "Epic"), ("Mastery Scroll", "MasteryScroll", "Epic"),
+    ("Raid Ticket", "RaidTicket", "Epic"), ("Fungi's Potion", "Fungi's_Potions", "Epic"), ("Hollow Lantern", "HollowLantern", "Epic"),
+    ("Abyss Ore Chest I", "AbyssOreChestI", "Rare"), ("Abyss Ore Chest II", "AbyssOreChestII", "Epic"), ("Abyss Shard", "AbyssShard", "Rare"),
+    ("Golem Snack", "GolemSnack", "Rare"), ("Portal", "PortalTool", "Rare"), ("Luck Totem II", "LuckTotem", "Rare"), ("Miner Totem II", "MinerTotem", "Rare"),
+    ("Warrior Totem II", "WarriorTotem", "Rare"), ("XP Potion", "Xp", "Uncommon"), ("Skull", "Skull", "Uncommon"), ("Warrior Skull", "Skull", "Uncommon")]}
+
 # worlds 1-3: only what can be had in World 4 matters now, so the app doesn't offer the rest (the loot page still knows it).
 # Ores of these places that the Tower of Hell gives stay, and so do all weapons and armor (set bonuses).
 OLD_WORLDS = {"Stonewake", "ForgottenKingdom", "GoblinCave", "FrostspireExpanse", "ThePeak", "ravencave", "halloween"}
@@ -308,7 +317,7 @@ def main():
             if isinstance(x, dict) and x.get("name"):
                 items[x["name"]] = {"image": x.get("image") or x.get("img") or "", "rarity": (x.get("rarity") or "").title()}
     data = {"source": "The Forge Official Roblox Wiki, https://forgewiki.org, CC BY-SA 4.0", "updated": time.strftime("%Y-%m-%d"),
-            "calc": calc, "ores": ores, "armor": armor, "weapons": weapons, "runes": runes, "items": items,
+            "calc": calc, "ores": ores, "armor": armor, "weapons": weapons, "runes": runes, "items": {**MORE_ITEMS, **items},
             "mastery": mastery(pages["Weapon Mastery"]), "races": races, "accessories": mods["accessories"], "substats": lua_table(pages["Module:Accessories/SubStats/Data"])}
     engine = build_engine(pages["MediaWiki:ForgeCalculator.js"])
     with open(os.path.join(APP, "data.json"), "w", encoding="utf-8", newline="\n") as f:

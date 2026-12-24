@@ -489,7 +489,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
                     "keys": launcher.KEYS, "raid_hours": raid_hours(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr()}
         if name == "loot":
             s = read_loot()
-            return {"raids": s["raids"], "eclipse": s["eclipse"], "problem": s.get("problem")}
+            return {"raids": s["raids"], "eclipse": s["eclipse"], "stash": s.get("stash"), "problem": s.get("problem")}
         if name == "stats":
             return {"raids": read_csv(os.path.join(DATA, "raid_stats.csv"),
                                       ["time", "cycle", "raid", "variant", "result", "secs", "wave8", "wave9", "wave10"]),

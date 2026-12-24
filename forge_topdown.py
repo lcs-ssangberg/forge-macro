@@ -4114,11 +4114,11 @@ def sell(scr):
     inventory right where we stand, and only if that fails walk to Greedy Cey. Otherwise walk to
     the seller, zoom in until 'Greedy Cey' shows (only then press E - so we never open the potion
     shop), sell everything, put the camera back. Returns True if it sold."""
-    ok = False
+    ok = stashed = False
     if TS.get("method", "walk") == "stash":
         _prev["stashing"] = True  # (it presses T itself: that's not you opening the inventory)
         try:
-            ok = sell_from_stash(scr)
+            ok = stashed = sell_from_stash(scr)
         finally:
             _prev["stashing"] = False
         if not ok and TS.get("stash_fallback_walk", True):
@@ -4131,7 +4131,108 @@ def sell(scr):
             _prev["selling"] = False
     if ok:
         _prev["sold_at"] = time.time()
+        if stashed:
+            stash_for_app(scr)
     return ok
+
+
+STASH_PIC = os.path.join(DATA_DIR, "loot", "stash.png")
+
+
+def stash_for_app(scr, every_min=15):
+    """After a sale through the inventory: read what is left in it too, for the app. Whatever goes wrong here, the sale went well."""
+    if not TS.get("read_stash", True) or os.path.exists(STASH_PIC) and time.time() - os.path.getmtime(STASH_PIC) < 60 * every_min:
+        return
+    try:
+        read_stash(scr)
+    except Paused:
+        log("[stash] stopped looking through the inventory")  # (still paused: the next look at the screen notices)
+    except Exception as ex:
+        log(f"[stash] couldn't look through the inventory: {ex}")
+
+
+def read_stash(scr):
+    """Scroll through everything in the inventory (T, Stash, All) and save it as one long picture; the app reads that (inventory.py).
+    It never clicks an item, Sell or Equip. Returns True if it reached the end."""
+    import inventory
+    SS = TS["stash"]
+    find = {k: fm.template_finder(SS[k]) for k in ("tab", "yes", "close")}
+    pdi = fm.pydirectinput
+    release_all()
+    log("[stash] looking through the inventory, for the app")
+
+    def scroll(notches):  # down; negative = up
+        for _ in range(abs(notches)):
+            ctypes.windll.user32.mouse_event(0x0800, 0, 0, ctypes.c_ulong((-120 if notches > 0 else 120) & 0xFFFFFFFF), 0)
+            wait(0.03)
+
+    def still():
+        """The list, once it stopped moving."""
+        old = None
+        for _ in range(12):
+            wait(0.12)
+            new = inventory.view(grab(scr)[1], at)
+            if old is not None and np.abs(new.astype(np.int16) - old).mean() < 0.4:
+                break
+            old = new
+        return new
+
+    def fail(why):
+        log(f"[stash] {why}")
+        problem("stash_not_read", scr, why, phone=False)
+        return False
+
+    _prev["stashing"] = True  # (it presses T itself: that's not you opening the inventory)
+    try:
+        if not find["tab"](grab(scr)[0]):
+            fm.press(SS.get("open_key", "t"))
+            wait(SS.get("open_wait_s", 1.0))
+        hit = find["tab"](grab(scr)[0])
+        if not hit:
+            return fail("didn't see the inventory's Stash tab")
+        real_click(scr, hit["x"], hit["y"])
+        wait(SS.get("after_click_s", 0.8))
+        for again in range(2):
+            at = inventory.find_list(grab(scr)[1])
+            if not at:
+                return fail("didn't see the items in the inventory")
+            x, y, p = at
+            if again:
+                break
+            pdi.moveTo(*scr.to_abs(int(x + 2.95 * p), int(y + 1.5 * p)))  # between two columns: an item under the mouse grows
+            scroll(-40)
+            wait(0.4)
+            x, y, p = inventory.find_list(grab(scr)[1]) or at
+            real_click(scr, int(x + 0.28 * p), int(y - 0.41 * p))  # the first tab: All
+            wait(0.4)
+            pdi.moveTo(*scr.to_abs(int(x + 2.95 * p), int(y + 1.5 * p)))
+            scroll(-40)
+            wait(0.4)
+        pics = [still()]
+        scroll(1)
+        notch = inventory.shift(pics[0], still())
+        ended, n = notch < 5, 1
+        if not ended:
+            n = max(1, int(0.75 * len(pics[0]) / notch))  # so that each picture still shows a part of the one before
+            scroll(n - 1)
+            for _ in range(80):
+                pics.append(still())
+                if inventory.shift(pics[-2], pics[-1], n * notch) < 5:
+                    ended = True
+                    break
+                scroll(n)
+        if not ended:
+            return fail("the inventory's list never ended")
+        os.makedirs(os.path.dirname(STASH_PIC), exist_ok=True)
+        cv2.imwrite(STASH_PIC + ".new.png", inventory.stitch(pics, n * notch))
+        os.replace(STASH_PIC + ".new.png", STASH_PIC)
+        log(f"[stash] saved a picture of everything in it ({len(pics)} looks)")
+        return True
+    finally:
+        try:
+            close_inventory(scr, find)
+        finally:
+            _prev["stashing"] = False
 
 
 def sell_from_stash(scr):
@@ -5349,6 +5450,20 @@ def main():
     if "--set-sell-spots" in sys.argv:
         set_sell_spots(scr)
         return
+    if "--read-stash" in sys.argv:  # look through the inventory once, for the app, then stop
+        start_log()
+        print("[stash] click into Roblox: it opens the inventory, scrolls through it and closes it...")
+        done = False
+        if fm.wait_for_roblox(30):
+            Ctl.running = True
+            try:
+                done = read_stash(scr)
+            except Paused:
+                print("[stash] stopped (Roblox left the front)")
+            finally:
+                release_all()
+        print("[stash] result:", "done. The app shows it under Gear, My stash" if done else "failed")
+        sys.exit(0 if done else 3)
     if "--test-sell" in sys.argv:  # one selling trip from where you stand, then stop
         start_log()  # (a tester's test sells left problem screenshots but no log to go with them)
         if "--walk" in sys.argv:  # walk to Greedy Cey even with the gamepass (to test that walk)
