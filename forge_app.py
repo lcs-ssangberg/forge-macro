@@ -142,7 +142,7 @@ class Macro:
             if self.job or self.run.running() or raids_window():
                 raise ValueError("Something is already running. Stop it first.")
             if what == "raids":
-                self.dog = subprocess.Popen([loot.ahk_exe(), os.path.join(HERE, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", str(raid_hours())] + ["--turn-aim"] * turn_aim(),
+                self.dog = subprocess.Popen([loot.ahk_exe(), os.path.join(HERE, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", str(raid_hours())] + ["--old-aim"] * (not turn_aim()),
                                             cwd=HERE)
                 self.job, self.state, self.label = "raids", "running", "Boss + raids"
                 self.say("[app] starting: boss + raids")
@@ -225,7 +225,7 @@ def raid_hours():
 
 
 def turn_aim():
-    return launcher.load_prefs().get("raid_turn_aim") is True
+    return launcher.load_prefs().get("raid_turn_aim") is not False   # (on unless you turned it off)
 
 
 def version():

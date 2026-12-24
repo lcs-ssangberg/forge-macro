@@ -6,6 +6,15 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-25 - Raids: the new aiming works, and is the main way now
+- **Fixed: no swinging in raids.** With the new aiming on, every raid stopped with an error right after taking out the weapon: your character stood there, and after a while the macro rejoined and went back to the boss.
+- **The new aiming is the main way of raiding.** Turn on Shift Lock Switch in Roblox's own settings (without it the raid goes on the old way). The old aiming is still there: launcher "Raids with the old aiming", app: Settings, Raids.
+- It stays where it is after a hit. It turned back a little, and often lost the boss that way.
+- **Only real sword strikes count as a hit.** Damage thrown back when a boss hits you, and burning, made it stop turning before it was at the boss. When it misses about one swing, it turns on.
+- The boss bar is read better, in both ways of aiming: red trees behind the bar were taken for health, which looked like hits.
+- Fewer pauses in attacking: it no longer presses skills that are still on cooldown because of one misread label.
+- Tried in the game (2880x1800): 5 raids with the new aiming, all won. The parts about real strikes, the bar and the skill labels came after those and were tested on a recording of a raid, not in the game yet.
+
 ## 2026-12-24 - App: races you have
 - New in the Optimizer: **Races I have**. Pick them, and "Find the best build" only uses those, and shows what your other races do with the same build. With none picked it uses the best of all races, as before.
 - Relic and Mythical races are shown, and the one you wear.

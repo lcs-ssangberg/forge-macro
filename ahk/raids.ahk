@@ -169,8 +169,8 @@ while i <= A_Args.Length {
         HOLD_MODE := "spin"
     else if a = "--ab"
         HOLD_MODE := "ab"
-    else if a = "--turn-aim"
-        TURN_AIM := true, gShiftLock := -1    ; (a macro that was killed may have left it on)
+    else if a = "--old-aim"
+        TURN_AIM := false
     else if a = "--record"
         REC := true
     else if a = "--capture-waves"
@@ -188,6 +188,8 @@ while i <= A_Args.Length {
     i += 1
 }
 
+if TURN_AIM
+    gShiftLock := -1             ; (a macro that was killed may have left it on)
 if autoStart                    ; (started by ahk\watchdog.ahk: no F6 needed)
     paused := false
 F6::Toggle()
@@ -1063,7 +1065,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     testRaid := FACING_TEST && Mod(n, 4) = 3          ; the facing experiment runs on every 4th raid (the 3rd of a cycle)
     fmode := "spin", fAt := 0, fBase := -1, fDirI := 0, fRates := [], fBest := 0, holdAt := 0, fRescans := 0, fWave := -1
     swWas := false, swMode := "sweep", swSide := 0, swHeld := 0, swSideAt := Map(), swLaunchSeen := 0, swResSeen := 0, swLockRate := 0, swMiss := 0, swGrace := 0
-    turnState := TURN_AIM ? TurnState() : "", turn := false
+    aimState := TURN_AIM ? TurnState() : "", turn := false
     lastSign := start                                 ; when the screen last showed anything of a raid
     BossBarsReset()
     ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
@@ -1081,7 +1083,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             Run(Format('"python" "{1}\capture_shot.py" "{1}\research\raids\burst_{2}_{3}" 10 500', ROOT, tag, A_Now), ROOT, "Hide")
             Log("  screenshot burst " tag)
         }
-        turn := IsObject(turnState) && TurnAim(turnState, n, wave)
+        turn := IsObject(aimState) && TurnAim(aimState, n, wave)
         if !turn
             BossBarsTick()
         faceNow := false

@@ -130,7 +130,7 @@ Each `.bat` file just runs a command, so you can also type the command in PowerS
 
 ## Raids macro (boss + 4 raids)
 
-This is separate from the mining macro: it kills the boss (Asura's Temple), plays 4 raids in the Tower of Hell, goes back to the island, sells, and starts again. Run only one macro at a time.
+This is separate from the mining macro: it kills the boss (Asura's Temple), plays 4 raids in the Tower of Hell, goes back to the island, sells, and starts again. Run only one macro at a time. Turn on **Shift Lock Switch** in Roblox's own settings: the macro aims with it on the boss waves (without it, it aims the old way, which is slower to find the boss).
 
 **What you need, once:**
 1. **AutoHotkey v2** (free): download it from [autohotkey.com](https://www.autohotkey.com), choose v2, install with the default settings. (The mining macro doesn't need it.)

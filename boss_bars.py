@@ -14,29 +14,30 @@ import sys
 import cv2
 import numpy as np
 
-# (first row, last row) of the two bars on a 2880x1800 screen, and where a bar starts and ends
-BANDS = ((166, 198), (264, 298))
+# the top line of the two bars on a 2880x1800 screen, and where a bar starts and ends
+BANDS = (166, 264)
 X0, X1 = 891, 1992
+ROWS = (3, 5, 27, 29, 31)   # under the top line: above and below the health numbers, which stand on the bar
 
 
-def bar_fill(im, band):
-    H, W = im.shape[:2]
-    s = W / 2880.0
-    y0, y1 = int(band[0] * s), int(band[1] * s)
-    xa, xb = int((X0 - 40) * s), int((X1 + 40) * s)
-    sub = im[y0:y1, xa:xb].astype(np.int16)
-    b, g, r = sub[..., 0], sub[..., 1], sub[..., 2]
-    fill = (r > 140) & (g > 45) & (g < 135) & (b < 115) & (r - g > 70)
-    rows = fill.sum(axis=1)
-    if (rows > 12 * s).sum() < max(6, int(0.5 * (y1 - y0))):   # no bar here: too few rows with a fill
-        return -1.0
+def bar_fill(im, top):
+    """Followed from the bar's left end, not the last red pixel: the empty part is see-through, and the arena's red
+    trees behind it were read as health (the bar jumped 43 -> 100 -> 43 %, which looked like hits, 2026-12-25)."""
+    s = im.shape[1] / 2880.0
     ends = []
-    for y in range(fill.shape[0]):
-        xs = np.where(fill[y])[0]
-        if len(xs) > 12 * s:
-            ends.append(xs.max() + xa)
-    end = float(np.median(ends))
-    return float(np.clip((end - X0 * s) / ((X1 - X0) * s), 0.0, 1.0))
+    for row in ROWS:
+        y = int(round((top + row) * s))
+        b, g, r = im[y, int(round(X0 * s)):int(round(X1 * s))].astype(np.int16).T
+        xs = np.where((r > 95) & (g > 28) & (g < 150) & (b < 125) & (r - g > 45))[0]
+        if len(xs) == 0 or xs[0] > 10 * s:
+            continue
+        holes = np.where(np.diff(xs) > 10 * s)[0]   # (the lines at each quarter are 4 px)
+        end = xs[holes[0]] if len(holes) else xs[-1]
+        if end >= 6 * s:
+            ends.append(end)
+    if len(ends) < 3:                               # no bar here
+        return -1.0
+    return float(min(1.0, np.median(ends) / ((X1 - X0) * s)))
 
 
 def main():

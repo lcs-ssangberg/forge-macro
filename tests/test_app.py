@@ -195,7 +195,7 @@ assert order == ["first", "second"], order
 
 # --- what the old launcher could do: raid hours, Discord messages (the link is never given back), and no update over a git folder
 assert ask("/api/setting", {"id": "raid_hours", "value": 5})[0] == 200 and ask("/api/setting", {"id": "raid_hours", "value": 99})[0] == 400
-assert forge_app.turn_aim() is False and ask("/api/setting", {"id": "raid_turn_aim", "value": True})[0] == 200 and forge_app.turn_aim() is True
+assert forge_app.turn_aim() is True and ask("/api/setting", {"id": "raid_turn_aim", "value": False})[0] == 200 and forge_app.turn_aim() is False
 hook = "https://discord.com/api/webhooks/1/test-only"
 assert ask("/api/discord", {"url": "https://evil.example/api/webhooks/1/x"})[0] == 400 and ask("/api/discord", {"url": hook})[0] == 200
 code, body = ask("/api/setup")

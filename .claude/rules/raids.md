@@ -18,8 +18,10 @@ paths:
   hitting, spin only when no damage for 3.5 s. Timing fixes not to undo: the first raid waits 15 s after the boss dies, FIND MATCH is clicked again after 40 s.
 - Raids: waves 3-7 are timer-driven, so a raid has a floor of ~200 s. Boss waves (`HOLD_MODE` "hold", since 2026-12-19): face one side per boss-bar reading, stand still on the side that took damage; the older hold lost to spinning, this one won 71 of 71 on 12-21. Skill: once in wave 8 and 9
   (boss bar above 50%), every cooldown in wave 10. 4 raids take ~14:30-15:20 (the user's damage buff lasts 15 minutes).
-- `--turn-aim` (`turnaim.ahk`, 2026-12-24, optional, NOT tried in the game yet): shift lock (Ctrl) + Right arrow, bars read in AHK (`BarFills`, 1 ms), both skills by their labels (damage and cast time from `SKILLS` in app/calc.js).
-  The goal is the time, not the win: old medians are 28 / 29 / 44 s for waves 8 / 9 / 10; variant `turn` in raid_stats.csv. Unproven: `MouseHeld` (is shift lock on?), `TURN_BACK_DEG`. `RealClick` turns shift lock off. Test: `tests/test_turn_aim.ahk`.
+- Aiming on the boss waves: `turnaim.ahk`, the main way since 2026-12-25 (`--old-aim` = the hold mode above): shift lock (Ctrl) + Right arrow, bars read in AHK (`BarFills`), both skills by their labels (damage and cast time from `SKILLS` in app/calc.js).
+  It never turns back after a hit, and turns on after about one missed swing (the user). A hit = a sword strike in health POINTS (34,000-50,000 a strike; reflected and burning damage 400-5,300), learned as it goes (`Strikes`): never in % of the bar, there they overlap.
+  The bars are followed from their left end (also in boss_bars.py): the empty part is see-through and the red trees behind it read as health. `ReadSkillsTwice`: one look in 25 misses a cooldown. The strike version was tested on a recorded raid only, not live.
+  The goal is the time, not the win: old medians are 28 / 32 / 49 s for waves 8 / 9 / 10; variant `turn` in raid_stats.csv. `RealClick` turns shift lock off. Test: `tests/test_turn_aim.ahk`.
   Losses happen in wave 10 (two bosses; the logged "boss bar %" is the SUM of both). `DeathCheck` clicks the popup's **REVIVE** button; the word Revive on screen
   counts as dead, whatever the misread HP says.
 - Screen sizes: the full chain works at 2880x1800 and a REAL fullscreen 1920x1080 (switch the display to test; a resized window lays the UI out differently).
@@ -37,6 +39,7 @@ paths:
 - `boss.ahk`, `raidlib.ahk` and `raiddetect.ahk` are parts of raids.ahk: validate `ahk\raids.ahk`, never them alone.
 
 ## Traps
+- AHK ignores case: a local `turnState` hides the function `TurnState()` in the whole function, an error only when it runs (`/validate` says nothing). `python tests/test_ahk_names.py` finds these: run it after editing ahk/.
 - AHK v2 traps found 2026-12-15: a script that includes only `raidlib.ahk` and uses variables defined in `boss.ahk` gets an "unassigned variable" warning dialog at load, hidden behind fullscreen Roblox, so it looks like a hang (keep functions next to their variables); `ln` is a built-in function (do not use it as a variable); `//` wants integers (`Round` a calibrated distance).
 - Editing the live macro: copy `ahk/raids.ahk` to `ahk/raids_tmp.ahk`, edit the copy, validate it, `mv` it over `raids.ahk`, commit. The running process keeps
   its old code; restart it at a cycle boundary (`Stop-Process` the raids.ahk pid, the watchdog restarts it in ~15 s).

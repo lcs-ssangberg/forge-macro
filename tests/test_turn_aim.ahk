@@ -76,5 +76,17 @@ Check(!t.hold, "no bars: it turns")
 TURN_GIVE_UP_MS := 1500
 t := New(), Play(t, (ms) => [0.9, -1], 8, 2000)
 Check(t.off && !gHeldKeys.Has("Right"), "never a hit: the old way")
+Loop Read A_ScriptDir "\turn_aim_bars.txt" {               ; a real raid: only sword strikes count, not what is thrown back or burns
+    if SubStr(A_LoopReadLine, 1, 1) = "#"
+        continue
+    p := StrSplit(A_LoopReadLine, "|"), t := TurnState(), t.upAt := -9999, t.health[1] := Number(p[2]), gStrikes := [40000], n := 0
+    for r in StrSplit(p[5], " ")
+        v := StrSplit(r, ":"), n += Strikes(t, [v[2] / 10000, -1], Number(v[1]))[1]
+    Check(n >= p[3] && n <= p[4], p[1] ": " n " strikes, the usual one " Round(Median(gStrikes)))
+}
+gStrikes := [4000], t := TurnState(), t.upAt := -9999, t.health[1] := 800000
+for ms in [0, 40, 80, 120, 160, 500, 540]
+    Strikes(t, [ms < 80 ? 0.9 : 0.85, -1], ms)
+Check(Median(gStrikes) > 39000, "learned from the wrong thing first: one real strike puts it right")
 FileAppend(bad ? bad " WRONG`n" : "all good`n", "*")
 ExitApp(bad ? 1 : 0)

@@ -53,6 +53,7 @@ Read the matching one yourself if you work on those files through the shell. Wha
 - What to add next: `docs/next_ideas.md`
 - After editing `Start raids.bat` or `find_ahk()`: `python tests/test_ahk_path.py` (runs the whole bat with the launch swapped for an echo)
 - Raids (stop the Python macro first; it also binds F6/F8): `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\raids.ahk --check | --move | --live [--boss-only|--raids-only] [--cycles N]`
+- AHK variable / function name clashes (files only): `python tests/test_ahk_names.py`
 - Raid detector test (files only): `AutoHotkey64.exe tests\test_raid_detect.ahk | Out-String` (pipe it, or PowerShell shows nothing)
 
 ## Gotchas

@@ -310,7 +310,7 @@ FindE(region := [0.25, 0.30, 0.75, 0.70]) {   ; the E prompt in a part of the ga
     return ""
 }
 
-gShiftLock := false            ; is Roblox's shift lock on (-1: not known). Only --turn-aim ever turns it on
+gShiftLock := false            ; is Roblox's shift lock on (-1: not known). Only the raids (turnaim.ahk) ever turn it on
 
 ShiftLock(on) {   ; Ctrl switches it. True when it is as asked. While it is on the game holds the mouse in the middle and clicks on menus do nothing
     global gShiftLock

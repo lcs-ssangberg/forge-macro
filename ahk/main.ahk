@@ -19,8 +19,8 @@ MODES := [
     ["Mining: everything", "--all", "MINING. Mines every rock, yellow Eclipse rocks first, and sells when full. Press Start, then Run / Pause."],
     ["Mining: moon rocks only", "--moon-only", "MINING. Mines only the grey Moon rocks and leaves the yellow ones for you. Press Start, then Run / Pause."],
     ["Mining: record ores", "--all --record-ores", "MINING. Mines everything and saves close-ups of every yellow rock (for checking the ore colours). Press Start, then Run / Pause."],
-    ["Raids: boss + 4 raids + sell", "(raids)", "RAIDS. Kills the boss, plays 4 raids, sells, and does it again. Before you press Start: be in the game on the island with Roblox in FULLSCREEN (F11). Then leave the mouse and keyboard alone. It starts by itself: Stop (or F8) ends it."],
-    ["Raids with the new aiming (test)", "(raids-turn)", "RAIDS as above, with a new way of aiming: shift lock, turn until it hits the boss, both skills. Not tried in the game yet: send your logs. Turn on Shift Lock Switch in Roblox's own settings."],
+    ["Raids: boss + 4 raids + sell", "(raids)", "RAIDS. Kills the boss, plays 4 raids, sells, and does it again. Turn on Shift Lock Switch in Roblox's own settings: it aims with it. Before you press Start: be in the game on the island with Roblox in FULLSCREEN (F11). Then leave the mouse and keyboard alone. It starts by itself: Stop (or F8) ends it."],
+    ["Raids with the old aiming", "(raids-old)", "RAIDS as above, with the way of aiming from before: it faces one side after the other, without shift lock, and uses one skill."],
 ]
 
 ; (name, what to run, what it does, brings Roblox forward) - as launcher.pyw's tools
@@ -110,7 +110,7 @@ HotkeyName(which, default) {  ; the key names in config.json (hotkeys section), 
 Start() {
     mode := MODES[modeBox.Value]
     if InStr(mode[2], "(raids") = 1
-        return StartRaids(mode[1], mode[2] = "(raids-turn)" ? " --turn-aim" : "")
+        return StartRaids(mode[1], mode[2] = "(raids-old)" ? " --old-aim" : "")
     Launch("macro", "forge_topdown.py " mode[2], true, "paused", mode[1])  ; it starts paused: Run / Pause (or the key in Roblox) sets it going
 }
 
