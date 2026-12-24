@@ -240,7 +240,9 @@ var Calc = (function (E) {
     ['shield_chance', 'phantom', 'void_phase', 'parry'].forEach(function (k) { best[k] = Math.min(CAP[k], best[k]); });
     var hp = flat * (1 + vit / 100) * (1 - neg / 100);
     var through = (1 - red / 100) * (1 - best.shield_chance * shield / 1e4) * (1 - best.phantom / 100) * (1 - best.void_phase / 100) * (1 - best.parry / 100);
-    return { hp: hp, ehp: hp / through, flat: flat, pieces: pieces, vitality: vit, neg_vitality: neg, reduction: red, lasting: lasting, regen: regen,
+    return { hp: hp, ehp: hp / through, flat: flat, pieces: pieces, vitality: vit, neg_vitality: neg, reduction: red, lasting: lasting,
+      regen: hp * 0.01 + regen * (1 + vit / 100),   // (a second: 1% of max health, and the ores' with Vitality; the game, 2026-12-24: 321 a second with 29,941 health and 5.8 from ores)
+     
       life_steal: Math.min(CAP.life_steal, steal), shield_chance: best.shield_chance, shield: shield, phantom: best.phantom,
       void_phase: best.void_phase, parry: best.parry, skill_dmg: skill, patience: best.patience, vital: vital };
   }
