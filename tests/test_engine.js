@@ -18,9 +18,10 @@ near(deed(9).forged_damage / x27.multiplier * 27, 2494.8);
 const row = r => ({ ring: { rows: [r] } });
 near(deed(0, row(['atk_speed', 50])).atk_speed - deed(0).atk_speed, 0.5);
 assert.strictEqual(deed(0, row(['crit_dmg', 900])).crit_dmg, 1.5);
-near(deed(0, { earring: { main: 20 } }).forged_damage, deed(0).forged_damage * 1.2);
+// an earring's main stat adds up with Lethality, to the same cap
+near(deed(0, { earring: { main: 20 } }).lethality, deed(0).lethality + 0.2); near(deed(0, { earring: { main: 20 }, ring: { main: 290 } }).lethality, 3);
 // an earring's main stat is for one weapon type (Devil's Deed is a Colossal Sword)
-near(deed(0, { earring: { main: 20, stat: 'Colossal Sword' } }).forged_damage, deed(0).forged_damage * 1.2); near(deed(0, { earring: { main: 20, stat: 'Gauntlet' } }).forged_damage, deed(0).forged_damage);
+near(deed(0, { earring: { main: 20, stat: 'Colossal Sword' } }).lethality, deed(0).lethality + 0.2); near(deed(0, { earring: { main: 20, stat: 'Gauntlet' } }).lethality, deed(0).lethality);
 
 // Moon Knight multiplies on top of Lethality, at night only
 const moon = (night, lethality) => Calc.evaluate(G, { weapon: { name: "Devil's Deed", ores: [['Invertite', 22]] }, ring: { main: lethality } }, { night }).weapon_dps;
@@ -185,6 +186,25 @@ const falls = w => { const r = Calc.evaluate(G, { weapon: w, golem1: { ores: [['
 near(falls(sword), falls({ name: 'Excalibur', ores: [['Aidaite', 50]] }));
 }
 
+// the newer races: what always works
+{
+  const as = (race, name, ores = [['Aidaite', 40]], x = {}) => Calc.evaluate(G, Object.assign({ weapon: { kind: 'weapon', name, ores, enhance: 9 } }, x), { race, with_skills: true }), axe = "Executioner's Greataxe";
+  const lash = (race, with_skills) => Calc.evaluate(G, { weapon: { kind: 'weapon', name: axe, ores: [['Aidaite', 40]], enhance: 9 } }, { race, with_skills, macro: true }), k0 = lash('Krampus', false), k1 = lash('Krampus', true);
+  near(k0.chain_lash_dps, k0.unforged_damage * 0.75 * 0.35 * k0.attack_rate); near(k0.total_dps, lash('Human', false).total_dps + k0.chain_lash_dps + k0.race_moves_dps); near(k1.total_dps, lash('Human', true).total_dps + k1.chain_lash_dps + k1.race_moves_dps); assert(k1.chain_lash_dps > k0.chain_lash_dps); near(lash('Human', true).chain_lash_dps, 0);
+  near(as('Ice Dwarf', axe).lethality, as('Ice Dwarf', "Devil's Deed").lethality + 0.1); near(as('Ice Dwarf', axe).atk_speed, as('Ice Dwarf', "Devil's Deed").atk_speed + 0.1);
+  const light = n => Object.fromEntries([['helmet', 'Light Helmet'], ['chestplate', 'Light Chestplate'], ['leggings', 'Light Leggings']].slice(0, n).map(([k, v]) => [k, { kind: k, name: v, ores: [] }]));
+  const w2 = as('Wendigo', axe, undefined, light(2)), w3 = as('Wendigo', axe, undefined, light(3)); near(w3.lethality, w2.lethality + 0.1); near(w3.life_steal, w2.life_steal + 5); near(w3.forged_damage, w2.forged_damage);
+  near(w2.weapon_dps / w2.attack_rate / (1 - w2.skills_busy) / w2.forged_damage / (1 + w2.lethality) / w2.crit_blend, 2 / (1 + 1 / 1.14));
+  const fw = ores => { const r = as('Frost Wyrm', axe, ores); return r.weapon_dps / r.attack_rate / (1 - r.skills_busy) / r.forged_damage / (1 + r.lethality) / r.crit_blend; }; near(fw([['Gargantuan', 40]]), 1.1); near(fw([['Aidaite', 40]]), 1);
+}
+// how you play: macroing leaves out dashes, blocks and parries, not heavy attacks
+{
+  const play = (race, o = {}, g = legend) => Calc.evaluate(G, g, Object.assign({ race }, o)), extra = r => r.race_moves_dps / r.unforged_damage;
+  near(extra(play('Krampus')), 0.5); near(extra(play('Frost Wyrm')), 0.525); near(extra(play('Demon')), 0.1575); near(extra(play('Human')), 0);
+  const wd = play('Wendigo', { blocks: 0.1 }); near(wd.race_moves_dps, (wd.total_dps - wd.race_moves_dps) * 0.05 + wd.unforged_damage * 0.1);
+  for (const r of ['Krampus', 'Wendigo']) { const a = play(r, { macro: true, blocks: 1 }); near(extra(a), r === 'Krampus' ? 0.25 : 0); near(a.gear_score, play(r).gear_score); assert(a.total_dps < play(r).total_dps); }
+  near(play('Human', { macro: true }).total_dps, play('Human').total_dps); near(play('Human').total_dps, m0.total_dps);   // (Constellation only needs a fight: the user, 2026-12-24)
+}
 // Echotite's echo is a full second swing, crit and Lethality too (the user, 2026-12-24), more often with a Dagger; getting hit makes a Krampus' skills come back sooner
 const echo = (name, rows) => { const r = Calc.evaluate(G, { weapon: { name, ores: [['Aidaite', 45], ['Echotite', 5]], rows } }, {}); return r.reverberation_dps / r.weapon_dps; }; near(echo('Excalibur', []), 9 / 101); near(echo('Excalibur', [['lethality', 100]]), 9 / 101); near(echo('Dagger', []), 21 / 101);   // (the engine's rolls are 0 to 100)
 // ... and only of a swing, never of a skill (the user, 2026-12-24)
@@ -278,7 +298,7 @@ assert.deepStrictEqual(Calc.traits(G, { kind: 'belt', name: 'Eclipse Belt' }).fi
   up.forEach(u => near(100 * (Calc.evaluate(G, u.item ? { ...worn, [u.slot]: u.item } : worn, u.o || you).total_dps / base.total_dps - 1), u.gain));
   const nine = up.find(u => u.slot === 'weapon' && /^Enhance \+8 to \+9, with a rune in the new socket/.test(u.text)); assert(nine && nine.item.enhance === 9 && nine.item.runes.filter(Boolean).map(r => r.name).join() === 'Drain Edge');
   assert(up.every(u => !(u.slot === 'weapon' && /Ewalkerite/.test(u.text)) && !/Forge it with/.test(u.text) || u.item.ores.every(m => ores.includes(m[0]) || worn[u.slot].ores.some(x => x[0] === m[0]))));
-  const wrong = { ...worn, earring: { name: 'Eclipse Earring', kind: 'earring', ores: [], rows: [], main: 24.7, stat: 'Gauntlet' } }, right = Calc.upgrades(G, wrong, you, 'dps', []).find(u => u.slot === 'earring' && /^One for a Colossal Sword/.test(u.text)); assert(right.gain > 15 && right.item.stat === 'Colossal Sword');
+  const wrong = { ...worn, earring: { name: 'Eclipse Earring', kind: 'earring', ores: [], rows: [], main: 24.7, stat: 'Gauntlet' } }, right = Calc.upgrades(G, wrong, you, 'dps', []).find(u => u.slot === 'earring' && /^One for a Colossal Sword/.test(u.text)); assert(right.gain > 5 && right.item.stat === 'Colossal Sword');
   const bare = { weapon: { ...worn.weapon, rows: [], runes: [], enhance: 6 } }, list = Calc.upgrades(G, bare, you, 'dps', []); assert(list.some(u => /^A rune in the empty socket/.test(u.text)) && list.some(u => /^Wear an? .*(Ring|Belt|Earring)/.test(u.text)));
   assert(!Calc.upgrades(G, worn, you, 'dps', []).some(u => /empty socket/.test(u.text)));   // (its runes were typed in by hand)
   assert.strictEqual(Calc.evaluate(G, worn, you).total_dps, base.total_dps);   // (nothing you wear was changed)

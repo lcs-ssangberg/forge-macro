@@ -208,11 +208,12 @@ const view = {
           field('Race', select(o.race, [['', 'None'], ...D.races.map(r => r.name)], v => { o.race = v; save(); results(); })),
           field('Achievement', select(o.achievement, G.achievements.map(a => [a === 'None' ? '' : a, a]), v => { o.achievement = v; save(); results(); }), 'The one you wear (T, Mastery, Achievements).'),
           field('Weapon mastery', number(o.mastery, v => { o.mastery = v; }, { min: 0, max: 100 }), 'Your level with this weapon type: it opens skills and gives bonuses.'),
+          field('How you play', select(o.macro ? 'macro' : 'play', [['play', 'Playing: everything'], ['macro', 'Macroing: standing still']], v => { o.macro = v === 'macro'; save(); results(); }), 'Macroing: no movement, dashes, blocks or parries. Playing: also what your race does with those, as often as it can.'),
           tick('At night', o.night !== false, v => { o.night = v; save(); results(); }, 'Moon Knight and other night bonuses count.'),
           tick('Count skills', !!o.with_skills, v => { o.with_skills = v; save(); results(); }, 'Your two best skills, whenever they are ready.')),
           skillBox(o),
           fold('fight', false, 'What happens in the fight', h('p', { class: 'dim small' }, 'Some effects only work when you are hit, hurt or not alone, like Frost Core\'s blizzard. Leave these at 0 if you don\'t know.'), h('div', { class: 'fields' },
-            [['hits_taken', 'Hits you take a second'], ['damage_taken', 'Damage of one hit on you'], ['hp_missing', 'Health you are missing, %'], ['allies', 'Allies near you'], ['blocks', 'Blocks or parries a second', 'Only for full Shogun armor.']].map(([k, t, hint]) => field(t, number(o[k], v => { o[k] = v; }, { min: 0 }), hint)))))),
+            [['hits_taken', 'Hits you take a second'], ['damage_taken', 'Damage of one hit on you'], ['hp_missing', 'Health you are missing, %'], ['allies', 'Allies near you'], ['blocks', 'Blocks or parries a second', 'For full Shogun armor, and a Wendigo\'s parries. Not when macroing.']].map(([k, t, hint]) => field(t, number(o[k], v => { o[k] = v; }, { min: 0 }), hint)))))),
       h('div', { id: 'results' })), h('div', { class: 'card', id: 'compare' })];
   },
   opt() {
@@ -231,7 +232,7 @@ const view = {
           ['balance', 'dps', 'skills'].includes(b.goal) && field('Blocks or parries a second', number(o.blocks, v => { o.blocks = v; }, { min: 0, step: 0.1 }), 'With full Shogun armor, 3 of them make your next attack or skill deal 150% more. 0: not counted.'),
           (o.race || o.achievement) && tick('Keep my race and achievement', b.race, v => { b.race = v; }, 'Off: the best ones are looked for too.'), extras && tick('Keep my accessories and Golemites', b.keep, v => { b.keep = v; }, 'Off: new ones are looked for.'),
           tick('Search thoroughly', b.deep, v => { b.deep = v; render(); }, 'Starts from 24 different points instead of 3, then combines the best pieces of all of them. For when you are about to forge it.')),
-        h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'go', id: 'buildgo', onclick: act(findBuild) }, 'Find the best build'), h('span', { class: 'dim small' }, `Counts with weapon mastery ${fmt(+o.mastery || 0)}, ${o.night === false ? 'by day' : 'at night'} (from the calculator). Takes ${b.deep ? 'a few minutes; you can use the other pages meanwhile' : 'one to two minutes'}.`))),
+        h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'go', id: 'buildgo', onclick: act(findBuild) }, 'Find the best build'), h('span', { class: 'dim small' }, `Counts with weapon mastery ${fmt(+o.mastery || 0)}, ${o.night === false ? 'by day' : 'at night'}, ${o.macro ? 'macroing' : 'playing'} (from the calculator). Takes ${b.deep ? 'a few minutes; you can use the other pages meanwhile' : 'one to two minutes'}.`))),
       h('div', { id: 'best' }, best()),
       h('div', { id: 'next' }, nextUp()),
       h('details', { class: 'card', open: ui.one, ontoggle: e => { ui.one = e.target.open; } }, h('summary', {}, 'Only better ores, race or armor for the gear in this setup'),
@@ -411,7 +412,7 @@ function openCode(text) {   // someone else's: only known names and plain number
     made.push(it); slots[s] = it.id;
   }
   if (!made.length) throw new Error('There is no gear in this code.');
-  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true };
+  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true, macro: c.o?.macro === true };
   for (const k of ['mastery', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks']) o[k] = num(c.o?.[k]);
   o.mastery = o.mastery || 100;
   if (Array.isArray(c.o?.cooldowns)) o.cooldowns = [0, 1, 2].map(i => Math.min(5, num(c.o.cooldowns[i])));
@@ -514,7 +515,7 @@ function results(quick) {
 function compare(r) {   // this setup beside another one, in the same fight
   const box = $('#compare'), others = store.setups.filter(s => s !== setup), head = h('h3', { style: 'margin:0' }, 'Compare with another setup');
   if (!others.length) { box.replaceChildren(head, h('p', { class: 'dim', style: 'margin-bottom:0' }, 'You have one setup. Press "Copy setup" above, change a piece in the copy ("Make it separate" first), and see here what it does.')); return; }
-  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
+  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'macro', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
   const x = Calc.evaluate(G, worn(b), Object.assign({}, b.o, same)), pc = k => e => 100 * e[k], mine = worn(), theirs = worn(b);
   const rows = [['Damage a second', e => e.total_dps], ['Biggest hit', e => e.nuke], ['Gear score (about)', e => e.gear_score], ['Health', e => e.hp], ['EHP (effective HP)', e => e.ehp], ['Healing a second', e => e.heal_ps], ['Hits a second', e => e.attack_rate, 2], ['Lethality', pc('lethality'), 1, '%'], ['Critical Chance', pc('crit_chance'), 1, '%'],
     ['Critical Damage', pc('crit_dmg'), 1, '%'], ['Attack Speed', pc('atk_speed'), 1, '%'], ['Vitality', e => e.defence.vitality, 1, '%'], ['Damage reduction', e => e.defence.reduction, 1, '%'], ['Life Steal', e => e.life_steal, 1, '%'], ['Skill Damage', e => e.skill_dmg, 1, '%']];

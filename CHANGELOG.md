@@ -6,6 +6,13 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - App: earring and newer races in the calculator
+- An **earring's main stat** ("+24.7% Gauntlet Damage") adds up with Lethality and shares its 300% cap. The app multiplied it, which showed 11 to 25% too much damage.
+- The newer races get what always works: **Krampus** Chain Lash; **Ice Dwarf** +10% damage and attack speed with Great Axes; **Wendigo** +14% against enemies under half health, and its doubled bonus with a full Light set; **Frost Wyrm** +10% against burning or poisoned enemies.
+- New: **How you play** (Calculator, "You"; the Optimizer uses it too). **Macroing**: standing still, so no dashes, blocks or parries. **Playing**: also what your race does with those (Krampus, Frost Wyrm, Ice Dwarf, Demon, ArchAngel, Wendigo), as often as it can.
+- Heavy attack effects count in both: Krampus' present and Frost Wyrm's Glacial Breath, every 10 seconds.
+- Still not counted: what needs a kill or a dodge, crash landings from flight, and frozen enemies shattering. The dash circles of Demon and ArchAngel assume a dash every 3 seconds.
+
 ## 2026-12-24 - Raids: new aiming to beat your times (optional, not yet tried in the game), skill timing in the calculator
 - **New aiming in raids (test)**, off unless you turn it on (app: Settings, Raids; launcher: "Raids with the new aiming"; or `--turn-aim`). Shift lock on, the camera turns until the boss takes damage, then it stands still. It never walks, so it stays in the middle. It sees damage in milliseconds instead of 1.4 seconds: finding the boss took 9 to 16 seconds a wave.
 - With it, wave 10 goes for **Asura first** and for both bosses when one direction hits both.

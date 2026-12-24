@@ -22,9 +22,13 @@ var Calc = (function (E) {
   // what the wiki's calculator doesn't know yet: races newer than it (from their pages: only what always works)
   var RACE_EXTRA = { 'Frost Wyrm': { lethality: 35, atk_speed: 20 }, 'Wendigo': { lethality: 10 }, 'Ice Dwarf': { lethality: 20 },
     'Dragon': { lethality: 25, atk_speed: 10 /* (the game's profile, 2026-12-24: the wiki leaves these two out) */, fire_dmg: 45, fire_chance: 75, fire_time: 5 } };
+  // what a race does with heavy attacks and with dashes, in weapon damage a second, each used as soon as it is ready. Macroing has no dashes (the user, 2026-12-24)
+  // shortcut: a dash every 3 s for the circles that come by chance (the base dash cooldown is on no page), and no time lost to dashing; make it a field when somebody measures it
+  var HEAVY = { 'Krampus': 2.5 / 10, 'Frost Wyrm': (1.75 + 3 * 0.75) / 10 };
+  var DASH = { 'Krampus': 2.5 / 10, 'Frost Wyrm': 1.25 / 10, 'Ice Dwarf': 1.1 / 12, 'Demon': 3 * 0.45 * 0.35 / 3, 'ArchAngel': 3 * 0.45 * 0.5 / 3 };
   // effects a hit sets off (not what comes by itself or when you are hit, and not Echotite's echo: only a swing has one, a skill never, the user, 2026-12-24)
   var ON_HIT = ['explosion', 'fire', 'poison', 'smite', 'blackhole', 'lightning', 'smash', 'fox_claws', 'foxfire', 'archangel_smite', 'dark_smite', 'trident_toss', 'frost_slash',
-    'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn'].map(function (k) { return k + '_dps'; });
+    'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn', 'chain_lash'].map(function (k) { return k + '_dps'; });
   var MASTERY = { 'Attack Speed': 'atk_speed', 'Critical Chance': 'crit_chance', 'Critical Damage': 'crit_dmg', 'Vitality': 'vitality', 'Life Steal': 'life_steal', 'Shield': 'reduction' };
   // each skill: [mastery level it opens at, damage in normal hits, seconds it takes, hits] (damage and hits: a "Skills" sheet by build makers in the game's Discord, 2026-12-22;
   // the rest: theforge.gg)
@@ -80,6 +84,7 @@ var Calc = (function (E) {
      o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, cooldowns: [level of the Cooldown upgrade, 0 to 5, of the first, second and third skill, with every weapon type, as mastery], with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), night (true unless it's false)} */
   function evaluate(G, items, o) {
     o = o || {};
+    if (o.macro) { o = Object.assign({}, o, { blocks: 0 }); }   // (standing still: no movement, dashes, blocks or parries)
     var add = {}, golems = [], calmGolems = [], weapon = items.weapon || {}, wslots = slots(weapon);
     function put(k, v) {
       var how = (STATS.filter(function (s) { return s[0] === k; })[0] || [])[2];
@@ -93,11 +98,13 @@ var Calc = (function (E) {
     Object.keys(ACCESSORIES).forEach(function (s) {
       var main = +(items[s] || {}).main || 0;
       if (s === 'earring' && items[s] && items[s].stat && items[s].stat !== type) { return; }   // ("+24.7% Gauntlet Damage": only for that weapon type; the game, 2026-12-24)
-      put(s === 'belt' ? (items[s] || {}).stat || 'lethality' : ACCESSORIES[s], main);   // (a belt has one of BELT)
+      put(s === 'belt' ? (items[s] || {}).stat || 'lethality' : s === 'earring' ? 'lethality' : ACCESSORIES[s], main);   // (a belt has one of BELT; an earring's "Gauntlet Damage" adds up with Lethality, to the same cap: a build maker saw it in the game, 2026-12-24)
     });
     if (ARMOR_SMITH.indexOf(o.achievement) >= 0) { put('vitality', parseFloat(o.achievement.slice(10))); }
     var extra = RACE_EXTRA[o.race] || {};
     Object.keys(extra).forEach(function (k) { put(k, extra[k]); });
+    if (o.race === 'Ice Dwarf' && type === 'Great Axe') { put('lethality', 10); put('atk_speed', 10); }
+    if (o.race === 'Wendigo' && lightPieces(G, items) === 3) { put('lethality', 10); put('life_steal', 5); }   // (Insatiable Hunger, doubled)
     var set = accessorySet(items);
     // Eclipse: explosions x1.2 from 2 pieces on (the game, 2026-12-24: 615.2 a hit from 1,025.38 with a 50% explosion)
     var blast = Object.keys(ACCESSORIES).filter(function (s) { return /^Eclipse/.test((items[s] || {}).name); }).length >= 2 ? 1.2 : 1, vital = 0;
@@ -119,9 +126,10 @@ var Calc = (function (E) {
       golems.push(st); calmGolems.push(made.calm);
     });
     // Frost Wyrm: +22% weapon damage against slowed enemies (skills too: a build maker in the Discord, 2026-12-24). Frost Star or a Chill Dust rune keeps them slowed
-    // shortcut: only a slow that is nearly always on counts, not freezes and stuns, nor the +10% against burning or poisoned enemies; add those when their share of the time is known
+    // shortcut: only a slow that is nearly always on counts, not freezes and stuns; add those when their share of the time is known. Burning or poisoned: +10% (below)
+    // Wendigo: +14% below half health, so the second half goes that much faster
     var list = E.mergeSlots(wslots, G.game.select_ore), shares = E.slotShares(list);
-    var prey = o.race === 'Frost Wyrm' && (list.some(function (x, i) { return x.name === 'Frost Star' && strength(shares[i]); }) || (weapon.runes || []).slice(0, sockets(weapon)).some(function (r) { return r && r.name === 'Chill Dust'; })) ? 1.22 : 1;
+    var prey = o.race === 'Frost Wyrm' && (list.some(function (x, i) { return x.name === 'Frost Star' && strength(shares[i]); }) || (weapon.runes || []).slice(0, sockets(weapon)).some(function (r) { return r && r.name === 'Chill Dust'; })) ? 1.22 : o.race === 'Wendigo' ? 2 / (1 + 1 / 1.14) : 1;
     var hp = health(G, items, o, add, wslots);
     var ab = {};
     ABILITIES.forEach(function (k) { ab[k] = (add[k] || 0) / (/_time$|_cooldown$/.test(k) ? 1 : 100); });
@@ -136,7 +144,15 @@ var Calc = (function (E) {
       armor_helmet: setName((items.helmet || {}).name || ''), armor_chestplate: setName((items.chestplate || {}).name || ''),
       armor_leggings: setName((items.leggings || {}).name || ''), armor_ores: ARMOR.map(function (s) { return slots(items[s]); }),
       hits_taken: +o.hits_taken || 0, damage_taken: +o.damage_taken || 0, hp_missing: (+o.hp_missing || 0) / 100, orc_lord_hp_missing: (+o.hp_missing || 0) / 100, allies: +o.allies || 0, max_hp: hp.hp
-    }, b = E.calculate(build, G.game);
+    };
+    function run() {
+      var r = E.calculate(build, G.game);
+      r.chain_lash_dps = o.race === 'Krampus' ? r.unforged_damage * 0.75 * 0.35 * r.attack_rate : 0;   // (Chain Lash: 35% of hits, 75% weapon damage)
+      r.total_dps += r.chain_lash_dps;
+      return r;
+    }
+    var b = run();
+    if (o.race === 'Frost Wyrm' && prey === 1 && b.fire_dps + b.poison_dps > 0) { prey = 1.1; build.weapon_damage = (1 + (add.weapon_damage || 0) / 100) * prey - 1; b = run(); }
     // skills: at most two (there are two slots), only when they add damage. While one is being used nothing is swung, but every hit of it can set
     // off effects as a swing does, and those then take that hit's damage: chance x effect x weapon x skill (build makers in the game's Discord, 2026-12-22)
     // shortcut: a skill's damage is split evenly over its hits; no skill upgrades or boosts (War Cry, Giant Slayer, Batter, Armorbreaker), add those when someone needs them
@@ -166,7 +182,7 @@ var Calc = (function (E) {
     if (pick && hit) {
       var r, left = plain.attack_rate * (1 - pick.busy), power = (left + pick.swings) / (left + pick.hits);   // (power: what a trigger is worth on average, in swings)
       w.interval = interval * plain.attack_rate / (left + pick.hits);
-      try { r = E.calculate(build, G.game); } finally { w.interval = interval; }
+      try { r = run(); } finally { w.interval = interval; }
       r.total_dps += pick.dps;
       ['weapon_dps', 'reverberation_dps'].forEach(function (k) { var own = plain[k] * (1 - pick.busy); r.total_dps += own - r[k]; r[k] = own; });   // (the weapon itself and its echo: only on a swing)
       ON_HIT.forEach(function (k) { r.total_dps += r[k] * (power - 1); r[k] *= power; });
@@ -184,6 +200,10 @@ var Calc = (function (E) {
     if (stronger) {
       ['fire_dps', 'poison_dps', 'blackhole_dps', 'lightning_dps'].forEach(function (k) { var more = b[k] * stronger / 100; b[k] += more; b.total_dps += more; });
     }
+    // (a Wendigo howls on a parry, and its dash marks the enemy: +15% for 4 of 12 s)
+    var wendigo = o.race === 'Wendigo';
+    b.race_moves_dps = b.unforged_damage * ((HEAVY[o.race] || 0) + (o.macro ? 0 : DASH[o.race] || 0) + (wendigo ? +o.blocks || 0 : 0)) + (wendigo && !o.macro ? b.total_dps * 0.15 * 4 / 12 : 0);
+    b.total_dps += b.race_moves_dps;
     b.hp = hp.hp; b.ehp = hp.ehp; b.defence = hp;
     // Full Shogun: 3 blocks or parries, and the next attack deals 150% more, a skill too (the wiki; "it works on skills": nuke builds in the Discord, 2026-12-20)
     var focus = fullSet(ARMOR.map(function (s) { return (items[s] || {}).name; })) === 'Shogun' ? 1.5 : 0, charges = focus && (+o.blocks || 0) / 3;
@@ -228,12 +248,14 @@ var Calc = (function (E) {
     return (RHYTHMS[key] = { casts: list.map(function (s, j) { return n[j] / (t - from); }), free: list.map(function (s, j) { return n[j] ? free[j] / n[j] : 0; }) });
   }
 
+  function lightPieces(G, items) { return ARMOR.filter(function (s) { return (G.pieces[(items[s] || {}).name] || {}).category === 'Light'; }).length; }
+
   function health(G, items, o, add, wslots) {
     var flat = BASE_HP, vit = add.vitality || 0, neg = add.neg_vitality || 0, red = add.reduction || 0, regen = 0, steal = add.life_steal || 0;
     var best = { shield_chance: 0, phantom: 0, void_phase: 0, parry: 0, kindness: 0, sacred: 0, patience: 0 }, vital = false, shield = add.shield || 0, skill = add.skill_dmg || 0, galaxite = false, pieces = {};
     var r = race(G, o.race);
     if (r.health > 0) { vit += r.health; } else { neg -= r.health || 0; }   // (what takes health away works on the total, after all Vitality)
-    if (o.race === 'Wendigo') { ARMOR.forEach(function (s) { if ((G.pieces[(items[s] || {}).name] || {}).category === 'Light') { vit += 40; } }); }
+    if (o.race === 'Wendigo') { vit += 40 * lightPieces(G, items); }
     steal += r.life_steal || 0;
     ARMOR.forEach(function (s) { slots(items[s]).forEach(function (x) { if (x.name === 'Galaxite') { galaxite = true; } }); });
     best.shield_chance = add.shield_chance || 0;   // (Shield, ores and Ward Patch runes together: the highest chance counts, the reduction adds up: the user, 2026-12-24)
@@ -675,7 +697,7 @@ var Calc = (function (E) {
       return bestBuild(G, items, o, Object.assign({}, want, { exact: true }), progress);
     }
     if (!list.length) { return null; }
-    var shogun = suits.filter(function (l) { return setName(l[0]) === 'Shogun'; })[0], focus = want.objective === 'nuke' || o.blocks > 0;
+    var shogun = suits.filter(function (l) { return setName(l[0]) === 'Shogun'; })[0], focus = want.objective === 'nuke' || o.blocks > 0 && !o.macro;
     /* This type's weapon with everything else of the best build so far: good armor for one is mostly good for all, and so the types are compared fairly. */
     function carry(best, s) {
       var c = copy(best);
