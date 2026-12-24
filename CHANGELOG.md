@@ -6,6 +6,14 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - Raids: new aiming to beat your times (optional, not yet tried in the game), skill timing in the calculator
+- **New aiming in raids (test)**, off unless you turn it on (app: Settings, Raids; launcher: "Raids with the new aiming"; or `--turn-aim`). Shift lock on, the camera turns until the boss takes damage, then it stands still. It never walks, so it stays in the middle. It sees damage in milliseconds instead of 1.4 seconds: finding the boss took 9 to 16 seconds a wave.
+- With it, wave 10 goes for **Asura first** and for both bosses when one direction hits both.
+- With it, **both skills on any weapon**: as soon as they are ready, the stronger one first (it gets the whole Ewalkerite build-up), the other right behind it.
+- Shift lock is switched off before every click on a menu and on again in the fight. If shift lock does not come on or nothing is hit for 20 seconds, that raid goes on with the old aiming.
+- Your raid times say "turn" for these raids, so you can compare. Turn on Shift Lock Switch in Roblox's own settings.
+- **Calculator:** two skills are timed the best way (each as soon as it is ready, or together with the stronger one first), and Ewalkerite goes to the skill that really gets it. Builds with two skills change by a few percent.
+
 ## 2026-12-24 - App: five mistakes in the calculator
 - **Glacier Explosion** (Frost Star) has a 50% chance on a crit, as the ore's text says. The wiki's calculator uses 30%.
 - **Gear score** leaves out what only works in a fight for Golemites too (Polar Shift, sigils), and what depends on your health, hits and allies.

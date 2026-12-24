@@ -142,7 +142,7 @@ class Macro:
             if self.job or self.run.running() or raids_window():
                 raise ValueError("Something is already running. Stop it first.")
             if what == "raids":
-                self.dog = subprocess.Popen([loot.ahk_exe(), os.path.join(HERE, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", str(raid_hours())],
+                self.dog = subprocess.Popen([loot.ahk_exe(), os.path.join(HERE, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", str(raid_hours())] + ["--turn-aim"] * turn_aim(),
                                             cwd=HERE)
                 self.job, self.state, self.label = "raids", "running", "Boss + raids"
                 self.say("[app] starting: boss + raids")
@@ -224,6 +224,10 @@ def raid_hours():
     return launcher.load_prefs().get("raid_hours", 8)
 
 
+def turn_aim():
+    return launcher.load_prefs().get("raid_turn_aim") is True
+
+
 def version():
     try:
         with open(os.path.join(HERE, "CHANGELOG.md"), encoding="utf-8") as f:
@@ -299,6 +303,8 @@ def save_setting(name, value):
         if not isinstance(value, int) or not 1 <= value <= 24:
             raise ValueError("a number of hours from 1 to 24")
         return launcher.save_prefs(dict(launcher.load_prefs(), raid_hours=value))
+    if name == "raid_turn_aim":
+        return launcher.save_prefs(dict(launcher.load_prefs(), raid_turn_aim=value is True))
     row = next((r for r in launcher.App.SETTINGS if f"{r[0]}.{r[1]}" == name), None)
     if row is None:
         raise ValueError("unknown setting")
@@ -501,7 +507,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {}
         if name == "setup":
             return {"modes": [[m[0], m[2]] for m in launcher.MODES], "tools": [[t[0], t[2]] for t in launcher.TOOLS], "settings": settings(),
-                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr()}
+                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr()}
         if name == "loot":
             s = read_loot()
             return {"raids": s["raids"], "eclipse": s["eclipse"], "stash": s.get("stash"), "problem": s.get("problem"), "goal": raid_report.read("goal.json") or None}

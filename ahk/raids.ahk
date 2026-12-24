@@ -3,6 +3,7 @@
 #Include raidlib.ahk
 #Include raiddetect.ahk
 #Include boss.ahk
+#Include turnaim.ahk
 ; Raids. One cycle = the BOSS half (boss.ahk: M map -> Asura's Temple -> door -> mythic boss -> 4 tickets) then the RAID half
 ; (Tower of Hell, solo): F3 menu -> Dungeons -> Tower of Hell -> squad 1 -> FIND MATCH -> fight (hold the attack, spin with
 ; W A S D, z and x now and then) until "RAID VICTORY" -> Reveal All -> Retry -> ... for RAIDS raids -> Go To Island.
@@ -168,6 +169,8 @@ while i <= A_Args.Length {
         HOLD_MODE := "spin"
     else if a = "--ab"
         HOLD_MODE := "ab"
+    else if a = "--turn-aim"
+        TURN_AIM := true, gShiftLock := -1    ; (a macro that was killed may have left it on)
     else if a = "--record"
         REC := true
     else if a = "--capture-waves"
@@ -190,7 +193,7 @@ if autoStart                    ; (started by ahk\watchdog.ahk: no F6 needed)
 F6::Toggle()
 F8::Quit()
 OnMessage(0x5555, (*) => (Quit(), 0))   ; the launcher (ahk\main.ahk) stops a run by posting this message: the same as F8, and unlike a Send it reaches this script
-OnExit((*) => ReleaseAll())   ; whatever ends this script (a second copy replacing it included) lets go of the mouse and the keys
+OnExit((*) => (ReleaseAll(), ShiftLock(false), 0))   ; whatever ends this script (a second copy replacing it included) lets go of the mouse and the keys
 
 try {
     if checkOnly
@@ -1060,6 +1063,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     testRaid := FACING_TEST && Mod(n, 4) = 3          ; the facing experiment runs on every 4th raid (the 3rd of a cycle)
     fmode := "spin", fAt := 0, fBase := -1, fDirI := 0, fRates := [], fBest := 0, holdAt := 0, fRescans := 0, fWave := -1
     swWas := false, swMode := "sweep", swSide := 0, swHeld := 0, swSideAt := Map(), swLaunchSeen := 0, swResSeen := 0, swLockRate := 0, swMiss := 0, swGrace := 0
+    turnState := TURN_AIM ? TurnState() : "", turn := false
     lastSign := start                                 ; when the screen last showed anything of a raid
     BossBarsReset()
     ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
@@ -1077,9 +1081,11 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             Run(Format('"python" "{1}\capture_shot.py" "{1}\research\raids\burst_{2}_{3}" 10 500', ROOT, tag, A_Now), ROOT, "Hide")
             Log("  screenshot burst " tag)
         }
-        BossBarsTick()
+        turn := IsObject(turnState) && TurnAim(turnState, n, wave)
+        if !turn
+            BossBarsTick()
         faceNow := false
-        if (FACING || testRaid) && bbSeen && bbPresent {   ; boss waves: measure spinning, then try the four sides, keep the best only if it beats spinning
+        if !turn && (FACING || testRaid) && bbSeen && bbPresent {   ; boss waves: measure spinning, then try the four sides, keep the best only if it beats spinning
             if wave != fWave && fmode != "spin"
                 fmode := "spin"                              ; a new wave: start over
             if fmode = "spin" && wave != fWave {
@@ -1144,7 +1150,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             fixKey := st.key, fixUntil := now + st.ms
             KeyDown(fixKey)
         }
-        sweepOn := holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && bbSeen && bbPresent   ; boss waves in hold mode: face ONE side per bar reading and stand still on the side that took the damage (a spin stops wherever it is when the reading arrives, ~1.3 s after the hit: that was the wrong direction)
+        sweepOn := !turn && holdVar && wave >= BOSS_WAVE_FROM && wave <= HOLD_MAX_WAVE && bbSeen && bbPresent   ; boss waves in hold mode: face ONE side per bar reading and stand still on the side that took the damage (a spin stops wherever it is when the reading arrives, ~1.3 s after the hit: that was the wrong direction)
         if sweepOn {
             if !swWas {
                 swWas := true, swMode := "sweep", swSide := 0, swHeld := SWEEP_LAUNCHES, swSideAt := Map(), swLaunchSeen := bbLaunchN, swResSeen := bbResN, swMiss := 0, swGrace := 0
@@ -1195,7 +1201,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
         holdStill := sweepOn && swMode = "locked"
         if (holdStill || sweepOn) && cur != ""
             KeyUp(cur), cur := "", keyUntil := 0
-        if fixKey = "" && !fixQueue.Length && !faceNow && !sweepOn {   ; otherwise: spin on the spot (not on a boss wave: there the character stands facing the boss)
+        if fixKey = "" && !fixQueue.Length && !faceNow && !sweepOn && !turn {   ; otherwise: spin on the spot (not on a boss wave: there the character stands facing the boss)
             if now >= keyUntil {
                 if cur != ""
                     KeyUp(cur)
@@ -1206,7 +1212,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 KeyDown(cur)
         }
         AttackDown()
-        canSkill := wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || (bbSum > SKILL_MIN_BOSS_HP && bbDmgRun >= SKILL_MIN_HITS)))) && (bbSeen ? (bbPresent && now - bbDmgAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
+        canSkill := !turn && wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || (bbSum > SKILL_MIN_BOSS_HP && bbDmgRun >= SKILL_MIN_HITS)))) && (bbSeen ? (bbPresent && now - bbDmgAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill - SKILL_LEAD_MS {   ; (the cooldown runs from the last press)
             castAt := A_TickCount
             fired := UseSkill("raid " n ", wave " wave)
@@ -1271,7 +1277,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     for bw in [8, 9, 10]
         if waveAt.Has(bw)
             times .= "  wave " bw ": " ((waveAt.Has(bw + 1) ? waveAt[bw + 1] : A_TickCount) - waveAt[bw]) // 1000 " s;"
-    variant := FACING ? "facing" : (testRaid ? "facing-test" : (holdVar ? "hold" : "spin"))
+    variant := turn ? "turn" : FACING ? "facing" : (testRaid ? "facing-test" : (holdVar ? "hold" : "spin"))
     Log("raid " n " summary: " result ", " (A_TickCount - start) // 1000 " s, " variant " on the boss waves;" times)
     wt := ""
     for bw in [8, 9, 10]
@@ -1443,6 +1449,8 @@ Gate() {   ; called all the time: quit, pause, and "Roblox isn't in front" all l
         return
     }
     ReleaseAll()
+    if TURN_AIM
+        ShiftLock(false)                 ; (you want the mouse back; the fight loop turns it on again)
     Log(paused ? "paused (F6 to go on)" : "Roblox isn't in front: waiting")
     waitStart := A_TickCount, told := false, goneAt := 0
     while !quitting && (paused || !WinActive(ROBLOX)) {

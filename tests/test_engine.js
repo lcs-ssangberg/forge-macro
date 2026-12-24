@@ -125,6 +125,13 @@ assert.deepStrictEqual(w1.skills_used, ['Windcaller']); near(w1.skill_dmg, 100 *
 near(wind({}, [['skill_cdr', 20]]).skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * (6 - 1.786)) / 6); assert(wind({}, [['skill_dmg', 50]]).skills_dps > w1.skills_dps);
 // the Cooldown upgrade of a skill: 6% shorter a level, 30% at most; it goes by the skill's place, and more than 5 levels don't exist
 [[5, 5.25], [2, 6.6], [9, 5.25]].forEach(([level, every]) => near(wind({ cooldowns: [0, level, 0] }, []).skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * (every - 1.786)) / every)); near(wind({ cooldowns: [5, 0, 5] }, []).skills_dps, w1.skills_dps);
+// two skills: the stronger one gets the whole build-up of Ewalkerite and the other follows right behind it, when that beats using each as soon as it is ready
+{
+  const two = Calc.evaluate(G, Object.assign({}, post, { belt: { rows: [] } }), Object.assign({ skills: { 'Great Axe': [[400, 1], [1000, 1], null] } }, night)), h = a1.weapon_dps / a1.attack_rate;   // Mightfall every 8 s, Windcaller every 7.5 s: both every 8 s, 6 s apart from the last one
+  assert.deepStrictEqual(two.skills_used, ['Windcaller', 'Mightfall']); near(two.skills_busy, 2 / 8); near(two.skills_dps, h * (10 * 1.72 * (1 + 0.04 * 6) + 4 * 1.72) / 8);
+  const apart = Calc.evaluate(G, Object.assign({}, post, { belt: { rows: [] } }), Object.assign({ skills: { 'Great Axe': [[1000, 1], null, [1000, 1]] } }, night));   // every 8 s and every 12 s: waiting for each other would cost too much
+  assert(apart.skills_dps > h * (10 * 1.72 * (1 + 0.04 * 10) + 10 * 1.72) / 12 * 1.05);
+}
 // Frost Wyrm: +22% on swings and skills against slowed enemies (Frost Star, or a Chill Dust rune in an open socket), not on effects, gear score or the weapon's own number
 { const prey = (n, x, race = 'Frost Wyrm') => Calc.evaluate(G, { weapon: Object.assign({ kind: 'weapon', name: "Executioner's Greataxe", ores: [['Aidaite', 40 - n], ['Frost Star', n]], enhance: 9 }, x) }, { race, mastery: 100, with_skills: true }), chill = { runes: [{ name: 'Chill Dust', main: [], rows: [] }] };
   const hit = r => r.weapon_dps / r.attack_rate / (1 - r.skills_busy) / r.forged_damage / (1 + r.lethality) / r.crit_blend, slow = prey(12, {}), not = prey(3, {});

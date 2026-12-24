@@ -20,6 +20,7 @@ MODES := [
     ["Mining: moon rocks only", "--moon-only", "MINING. Mines only the grey Moon rocks and leaves the yellow ones for you. Press Start, then Run / Pause."],
     ["Mining: record ores", "--all --record-ores", "MINING. Mines everything and saves close-ups of every yellow rock (for checking the ore colours). Press Start, then Run / Pause."],
     ["Raids: boss + 4 raids + sell", "(raids)", "RAIDS. Kills the boss, plays 4 raids, sells, and does it again. Before you press Start: be in the game on the island with Roblox in FULLSCREEN (F11). Then leave the mouse and keyboard alone. It starts by itself: Stop (or F8) ends it."],
+    ["Raids with the new aiming (test)", "(raids-turn)", "RAIDS as above, with a new way of aiming: shift lock, turn until it hits the boss, both skills. Not tried in the game yet: send your logs. Turn on Shift Lock Switch in Roblox's own settings."],
 ]
 
 ; (name, what to run, what it does, brings Roblox forward) - as launcher.pyw's tools
@@ -108,8 +109,8 @@ HotkeyName(which, default) {  ; the key names in config.json (hotkeys section), 
 
 Start() {
     mode := MODES[modeBox.Value]
-    if mode[2] = "(raids)"
-        return StartRaids(mode[1])
+    if InStr(mode[2], "(raids") = 1
+        return StartRaids(mode[1], mode[2] = "(raids-turn)" ? " --turn-aim" : "")
     Launch("macro", "forge_topdown.py " mode[2], true, "paused", mode[1])  ; it starts paused: Run / Pause (or the key in Roblox) sets it going
 }
 
@@ -137,13 +138,13 @@ RAIDS_QUIT_MSG := 0x5555             ; raids.ahk quits through its own Quit() wh
 RAIDS_GRACE_MS := 40000
 raidsLogAt := 0
 
-StartRaids(label) {  ; the watchdog (ahk\watchdog.ahk) runs raids.ahk and starts it again if it dies; it ends when raids.ahk says "finished"
+StartRaids(label, extra := "") {  ; the watchdog (ahk\watchdog.ahk) runs raids.ahk and starts it again if it dies; it ends when raids.ahk says "finished"
     global proc, job, jobLabel, zipPath, raidsLogAt
     if proc
         return
     Say("[launcher] " label "  (" FormatTime(, "HH:mm:ss") ")")
     try
-        proc := ProcPipe(Format('"{1}" "{2}\watchdog.ahk" --live --cycles 0 --max-hours 8', A_AhkPath, A_ScriptDir), ROOT)
+        proc := ProcPipe(Format('"{1}" "{2}\watchdog.ahk" --live --cycles 0 --max-hours 8{3}', A_AhkPath, A_ScriptDir, extra), ROOT)
     catch as e {
         Say("[launcher] couldn't start it: " e.Message)
         return

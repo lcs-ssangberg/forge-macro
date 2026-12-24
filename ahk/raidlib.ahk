@@ -231,6 +231,8 @@ ReleaseAll() {  ; always safe to call (pause, quit, error, focus lost)
 CAM_KEY_DEG_PER_S := 120   ; Roblox's own camera turn rate on the Left/Right arrow keys: measured on the compass (250 ms = 30 degrees, 500 ms = 61); the camera sensitivity does not change it (tested 2026-12-16 at 0.2, 0.52 and 1.0)
 
 TurnDeg(deg) {   ; turn the camera `deg` degrees clockwise by holding the Right (Left) arrow
+    if gMode != "live"
+        return
     k := deg >= 0 ? "Right" : "Left"
     DllCall("winmm\timeBeginPeriod", "uint", 1)   ; Sleep ticks of 1 ms instead of 15 (15 ms = 1.8 degrees)
     try {
@@ -308,7 +310,39 @@ FindE(region := [0.25, 0.30, 0.75, 0.70]) {   ; the E prompt in a part of the ga
     return ""
 }
 
+gShiftLock := false            ; is Roblox's shift lock on (-1: not known). Only --turn-aim ever turns it on
+
+ShiftLock(on) {   ; Ctrl switches it. True when it is as asked. While it is on the game holds the mouse in the middle and clicks on menus do nothing
+    global gShiftLock
+    if on = gShiftLock
+        return true
+    if gMode != "live" || !WinActive(ROBLOX)
+        return false
+    ReleaseAll()
+    Loop 3 {
+        if MouseHeld() = on {
+            gShiftLock := on
+            return true
+        }
+        if A_Index < 3 {                             ; (two presses and still not: it is back where it was)
+            TapKey("LCtrl", 80)
+            Sleep(250)
+        }
+    }
+    gShiftLock := false
+    return false
+}
+
+MouseHeld() {   ; does the game pull the mouse back to the middle?
+    g := GameRect(), cx := g.x + g.w // 2, x := cx + g.w // 8
+    MouseMove(x, g.y + g.h // 2, 0)
+    Sleep(120)
+    MouseGetPos(&now)
+    return Abs(now - cx) < Abs(now - x)
+}
+
 RealClick(x, y) {  ; as the Python macro's real_click: move on, wiggle so Roblox sees a hover, press and release with a gap
+    ShiftLock(false)
     MouseMove(x, y, 0)
     Sleep(50)
     MouseMove(x + 3, y, 0)

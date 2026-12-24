@@ -147,17 +147,19 @@ var Calc = (function (E) {
       var typed = ((o.skills || {})[type] || [])[i], known = SKILLS[m[0]];
       var s = typed && typed[0] > 0 ? [typed[0] / 100, +typed[1] || 0]
         : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = Math.max(m[2] * faster * (1 - 0.06 * Math.min(5, Math.max(0, +(o.cooldowns || [])[i] || 0))), s[1]);   // (an upgrade: -6% a level, the wiki; the cooldown starts when the skill is pressed: the user, 2026-12-24)
-      return { name: m[0], swings: s[0] / every, busy: s[1] / every, casts: 1 / every, hits: (known ? known[3] : 1) / every };   // (a second)
-    }).filter(function (s) { return s.swings > 0; });
-    usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { sets.push([a, c]); }); });
+      return { name: m[0], swings: s[0], cast: s[1], every: every, hits: known ? known[3] : 1 };   // (each time it is used)
+    }).filter(function (s) { return s.swings > 0; }).sort(function (x, y) { return y.swings - x.swings; });
+    usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { sets.push([a, c], [a, c, true]); }); });
     var pick = null;
     sets.forEach(function (list) {
-      function sum(k) { return list.reduce(function (t, s) { return t + s[k]; }, 0); }
-      var p = { list: list, busy: sum('busy'), hits: sum('hits'), swings: sum('swings') };
-      if (p.busy >= 1) { return; }
-      // Ewalkerite: so much a second without a skill, all spent on the next one (the time between two casts, on average)
-      p.boost = (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience * (1 - p.busy) / sum('casts')) / 100);
-      p.dps = hit * p.swings * p.boost;
+      var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together);
+      function sum(f) { return list.reduce(function (t, s, i) { return t + f(s, i) * when.casts[i]; }, 0); }
+      var p = { list: list, casts: when.casts, busy: sum(function (s) { return s.cast; }), hits: sum(function (s) { return s.hits; }), swings: sum(function (s) { return s.swings; }) };
+      if (p.busy >= 1 - 1e-9) { return; }
+      // Ewalkerite: so much a second without a skill, all spent on the next one
+      p.boosts = when.free.map(function (f) { return (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience * f) / 100); });
+      p.dps = hit * sum(function (s, i) { return s.swings * p.boosts[i]; });
+      p.boost = p.dps / hit / p.swings;
       p.gain = p.dps - (plain.weapon_dps + plain.reverberation_dps) * p.busy + effects * (p.swings / plain.attack_rate - p.busy);   // (about: cooldowns left out)
       if (!pick || p.gain > pick.gain) { pick = p; }
     });
@@ -188,8 +190,8 @@ var Calc = (function (E) {
     var big = mastery.skills.reduce(function (t, m) { var s = SKILLS[m[0]]; return s && s[0] <= (+o.mastery || 0) ? Math.max(t, s[1]) : t; }, 1);
     b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100) * (1 + focus);   // (Ewalkerite charged up)
     if (charges) {   // spent on the strongest skill used, what is left on plain hits
-      var best = b.skills_dps ? pick.list.slice().sort(function (x, y) { return y.swings / y.casts - x.swings / x.casts; })[0] : null, on = best ? Math.min(charges, best.casts) : 0;
-      b.focus_dps = focus * (on * (best ? hit * best.swings / best.casts * pick.boost : 0) + Math.min(charges - on, plain.attack_rate) * hit);
+      var best = b.skills_dps ? pick.list[0] : null, on = best ? Math.min(charges, pick.casts[0]) : 0;
+      b.focus_dps = focus * (on * (best ? hit * best.swings * pick.boosts[0] : 0) + Math.min(charges - on, plain.attack_rate) * hit);
       b.total_dps += b.focus_dps;
     }
     b.life_steal = hp.life_steal;
@@ -207,6 +209,23 @@ var Calc = (function (E) {
     } });
     b.balance = Math.sqrt(Math.max(0, b.total_dps) * Math.max(0, hp.ehp));
     return b;
+  }
+
+  /* How often a second each skill is used and how long none was used before it. The stronger one comes first in the list and goes first when both are
+     ready; with `together` it waits until the other can follow right behind it, so that it gets the whole build-up of Ewalkerite. */
+  var RHYTHMS = {};
+  function rhythm(list, together) {
+    var key = together + list.map(function (s) { return s.every + ',' + s.cast; }).join();
+    if (RHYTHMS[key]) { return RHYTHMS[key]; }
+    var ready = [0, 0], n = [0, 0], free = [0, 0], t = 0, from = 0;
+    for (var i = 0; i < 220; i++) {
+      if (i === 20) { from = t; n = [0, 0]; free = [0, 0]; }   // (settled)
+      var k = together ? i % 2 : 0, at = Math.max(t, ready[0]);
+      if (together) { at = k ? Math.max(t, ready[1]) : Math.max(at, ready[1] - list[0].cast); }
+      else if (list[1] && at > Math.max(t, ready[1])) { k = 1; at = Math.max(t, ready[1]); }
+      n[k]++; free[k] += at - t; ready[k] = at + list[k].every; t = at + list[k].cast;
+    }
+    return (RHYTHMS[key] = { casts: list.map(function (s, j) { return n[j] / (t - from); }), free: list.map(function (s, j) { return n[j] ? free[j] / n[j] : 0; }) });
   }
 
   function health(G, items, o, add, wslots) {
