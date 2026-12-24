@@ -6,6 +6,14 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-24 - App: health, gear score, burn and skills checked against the game
+- **Health:** an ore's minus health now counts in a Golemite too (Kokorite). A real build now gives 29,945 health; the game shows 29,941.
+- **Gear score** no longer counts what only works in a fight: Polar Shift, Constellation, Heaven's Ascent, and Aidaite's 8% damage reduction with 2 enemies close by. The same build now gives 32,687; the game shows 32,673.
+- **Dragon** also gives +25% damage and +10% attack speed, as the game's profile shows.
+- **Weapon mastery** gives its damage reduction too (3-4% for some weapons), and Dreadhorn's Helmet gives 1.3% instead of 5.3%.
+- **Burn, poison and Soul Burn:** one that is set off again while it is still active does nothing, so they deal less than the app said.
+- **Skills:** the cooldown starts when you press the skill, not when it ends, so skills come a little more often.
+
 ## 2026-12-22 - App: it opens again right after its window was closed, and mastery 100
 - With the app still running in the background (up to 3 minutes after closing its window, or as long as a macro or test runs), opening it again could show nothing: it took an unseen Windows window with the same name for its own. Now it opens its window.
 - Weapon mastery starts at 100 instead of 0, also in the setups you have, so skills and mastery bonuses count in the Optimizer. Lower? Fill yours in under **You** in the Calculator.

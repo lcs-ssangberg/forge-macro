@@ -72,6 +72,9 @@ PATCHES = [
     ("? hit * procs.arcane_dmg", "? unforged * procs.arcane_dmg"),
     ("? hit * procs.supernova_dmg", "? unforged * procs.supernova_dmg"),
     ("? hit * procs.soulburn_dmg", "? unforged * procs.soulburn_dmg"),
+    # a burn that is set off again while it burns does nothing: no longer time (the user, in the game, 2026-12-24)
+    ("    var refreshGain = procRate * duration / 2;\n    if (refreshGain >= 1) { return 1.0; }\n    var episode = duration / (1 - refreshGain);\n",
+     "    var episode = duration;\n"),
     ("function trickOrTreatDps(base, hit,", "function trickOrTreatDps(unforged, base, hit,"),
     ("trickOrTreatDps(baseHit, hit,", "trickOrTreatDps(unforged, baseHit, hit,"),
     ("hit * TRICK_OR_TREAT_BURN[0]", "unforged * TRICK_OR_TREAT_BURN[0]"),

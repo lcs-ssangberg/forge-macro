@@ -1321,9 +1321,7 @@ var ForgeEngine = (function () {
   function dotTickRate(chance, atkRate, duration, tickOffset) {
     var procRate = chance * atkRate;
     if (procRate <= 0 || duration <= 0) { return 0.0; }
-    var refreshGain = procRate * duration / 2;
-    if (refreshGain >= 1) { return 1.0; }
-    var episode = duration / (1 - refreshGain);
+    var episode = duration;
     var ticks = Math.max(0.0, episode + tickOffset);
     return Math.min(1.0, ticks / (episode + 1 / procRate));
   }

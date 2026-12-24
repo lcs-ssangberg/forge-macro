@@ -17,15 +17,15 @@ var Calc = (function (E) {
   var ARMOR_SMITH = [5, 10, 15, 20, 25].map(function (n) { return 'Vitality +' + n + '%'; });   // (an achievement the wiki's calculator leaves out)
   var ABILITIES = ['blast_dmg', 'blast_chance', 'fire_dmg', 'fire_chance', 'fire_time', 'poison_dmg', 'poison_chance', 'poison_time',
     'lightning_dmg', 'lightning_chance', 'lightning_cooldown'];
-  // damage reduction of armor pieces themselves (from the community's armour calculator: the wiki doesn't list it)
-  var SET_REDUCTION = { "Dreadhorn's Helmet": 5.3, "Juggernaut's Chestplate": 5, "Juggernaut's Leggings": 5 };
+  // damage reduction of armor pieces themselves (from the community's armour calculator: the wiki doesn't list it; its 5.3 for the helmet had mastery's 4 in it: the game's profile, 2026-12-24)
+  var SET_REDUCTION = { "Dreadhorn's Helmet": 1.3, "Juggernaut's Chestplate": 5, "Juggernaut's Leggings": 5 };
   // what the wiki's calculator doesn't know yet: races newer than it (from their pages: only what always works)
   var RACE_EXTRA = { 'Frost Wyrm': { lethality: 35, atk_speed: 20 }, 'Wendigo': { lethality: 10 }, 'Ice Dwarf': { lethality: 20 },
-    'Dragon': { fire_dmg: 45, fire_chance: 75, fire_time: 5 } };
+    'Dragon': { lethality: 25, atk_speed: 10 /* (the game's profile, 2026-12-24: the wiki leaves these two out) */, fire_dmg: 45, fire_chance: 75, fire_time: 5 } };
   // effects a hit sets off (not what comes by itself or when you are hit)
   var ON_HIT = ['explosion', 'fire', 'poison', 'smite', 'blackhole', 'lightning', 'smash', 'fox_claws', 'foxfire', 'archangel_smite', 'dark_smite', 'trident_toss', 'frost_slash',
     'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn', 'reverberation'].map(function (k) { return k + '_dps'; });
-  var MASTERY = { 'Attack Speed': 'atk_speed', 'Critical Chance': 'crit_chance', 'Critical Damage': 'crit_dmg', 'Vitality': 'vitality', 'Life Steal': 'life_steal' };
+  var MASTERY = { 'Attack Speed': 'atk_speed', 'Critical Chance': 'crit_chance', 'Critical Damage': 'crit_dmg', 'Vitality': 'vitality', 'Life Steal': 'life_steal', 'Shield': 'reduction' };
   // each skill: [mastery level it opens at, damage in normal hits, seconds it takes, hits] (damage and hits: a "Skills" sheet by build makers in the game's Discord, 2026-12-22;
   // the rest: theforge.gg)
   var SKILLS = {
@@ -43,9 +43,15 @@ var Calc = (function (E) {
 
   function load(data) {
     var game = E.buildGameData(data.calc);
+    // the same without what only builds up in a fight (Polar Shift, Constellation, Heaven's Ascent): the game's gear score leaves it out
+    var calm = JSON.parse(JSON.stringify(data.calc));
+    calm.ores.ores.forEach(function (o) {
+      if (o.name === 'Frost Star') { ['lethality', 'crit_dmg', 'atk_speed'].forEach(function (k) { delete o.stats[k]; }); }
+      if (o.armor_stats) { delete o.armor_stats.constellation; delete o.armor_stats.heavens_ascent; }
+    });
     var pieces = {};
     data.armor.forEach(function (a) { pieces[a.name] = a; });
-    return { data: data, game: game, pieces: pieces, golems: {}, achievements: data.calc.achievements.achievements.map(function (a) { return a.name; }).concat(ARMOR_SMITH) };
+    return { data: data, game: game, calm: E.buildGameData(calm), pieces: pieces, golems: {}, achievements: data.calc.achievements.achievements.map(function (a) { return a.name; }).concat(ARMOR_SMITH) };
   }
   function slots(item) {
     return ((item && item.ores) || []).filter(function (o) { return o[0] && o[1] > 0; })
@@ -94,7 +100,7 @@ var Calc = (function (E) {
       var key = slots(g).map(function (x) { return x.name + x.amount; }).join(), made = G.golems[key] || (G.golems[key] = E.golem(slots(g), G.game)), st = Object.assign({}, made.stats), list = E.mergeSlots(slots(g), G.game.select_ore), shares = E.slotShares(list);
       list.forEach(function (x, i) {   // a Golemite has its ores' armor traits as well as their weapon traits
         var ore = G.game._ore_index.get(x.name) || {}, d = (G.data.ores[x.name] || {}).defence || {}, k = strength(shares[i]) * made.scaling;
-        put('vitality', (d.vitality || 0) * k); put('skill_dmg', (d.skill_dmg || 0) * k);
+        put('vitality', (d.vitality || 0) * k); put('skill_dmg', (d.skill_dmg || 0) * k); put('neg_vitality', (d.neg_vitality || 0) * k);
         ['lethality', 'crit_chance', 'crit_dmg', 'atk_speed'].forEach(function (s) {
           if (!(ore.stats || {})[s] && (ore.armor_stats || {})[s]) { put(s, ore.armor_stats[s].max * k); }
         });
@@ -126,7 +132,7 @@ var Calc = (function (E) {
     var usable = mastery.skills.map(function (m, i) {
       var typed = ((o.skills || {})[type] || [])[i], known = SKILLS[m[0]];
       var s = typed && typed[0] > 0 ? [typed[0] / 100, +typed[1] || 0]
-        : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = m[2] * faster + s[1];
+        : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = Math.max(m[2] * faster, s[1]);   // (the cooldown starts when the skill is pressed: the user, 2026-12-24)
       return { name: m[0], swings: s[0] / every, busy: s[1] / every, casts: 1 / every, hits: (known ? known[3] : 1) / every };   // (a second)
     }).filter(function (s) { return s.swings > 0; });
     usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { sets.push([a, c]); }); });
@@ -173,8 +179,8 @@ var Calc = (function (E) {
     // or timed ones (theforge.gg/gear-score; players in the Discord 2026-12-14). Kitsune's bonuses come after it, those of the other races are in it (the user,
     // 2026-12-22). It is the same by day and at night (the user, in the game)
     Object.defineProperty(b, 'gear_score', { enumerable: true, get: function () {
-      var dps = build.race === 'Kitsune' || night ? E.calculate(Object.assign({}, build, { race: build.race === 'Kitsune' ? '' : build.race, night: false,
-        weapon_damage: build.weapon_damage - (set === 'Dusk' && night ? 0.2 : 0) }), G.game).weapon_dps : plain.weapon_dps;
+      var dps = E.calculate(Object.assign({}, build, { race: build.race === 'Kitsune' ? '' : build.race, night: false,
+        weapon_damage: build.weapon_damage - (set === 'Dusk' && night ? 0.2 : 0) }), G.calm).weapon_dps;
       return Math.sqrt(Math.max(0, dps) * Math.max(0, hp.hp / (1 - hp.lasting / 100)));
     } });
     b.balance = Math.sqrt(Math.max(0, b.total_dps) * Math.max(0, hp.ehp));
@@ -182,7 +188,7 @@ var Calc = (function (E) {
   }
 
   function health(G, items, o, add, wslots) {
-    var flat = BASE_HP, vit = add.vitality || 0, neg = 0, red = add.reduction || 0, regen = 0, steal = add.life_steal || 0;
+    var flat = BASE_HP, vit = add.vitality || 0, neg = add.neg_vitality || 0, red = add.reduction || 0, regen = 0, steal = add.life_steal || 0;
     var best = { shield_chance: 0, phantom: 0, void_phase: 0, parry: 0, kindness: 0, sacred: 0, patience: 0 }, vital = false, shield = 0, skill = add.skill_dmg || 0, galaxite = false, pieces = {};
     var r = race(G, o.race);
     if (r.health > 0) { vit += r.health; } else { neg -= r.health || 0; }   // (what takes health away works on the total, after all Vitality)
@@ -219,7 +225,7 @@ var Calc = (function (E) {
       flat += pieces[s];
       red += SET_REDUCTION[it.name] || 0;
     });
-    var lasting = Math.min(CAP.reduction, red + best.sacred);   // (Ewalkerite's stacks are gone after a fight)
+    var lasting = Math.min(CAP.reduction, red);   // (Ewalkerite's stacks are gone after a fight, and Aidaite's 8% needs 2 enemies close by)
     red = Math.min(CAP.reduction, red + best.kindness + best.sacred);
     shield = Math.min(CAP.shield, shield);
     neg = Math.min(CAP.neg_vitality, neg);
