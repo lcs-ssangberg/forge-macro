@@ -118,7 +118,7 @@ var Sim = (function (E, Calc) {
             t = from + s.cast * j / s.hits; m = now(); crit = rnd() < m.crit_chance;
             add('skills', strike(m, crit) * s.swings / s.hits * boost); effects(m, crit, s.swings / s.hits);
           }
-          t = free = from + s.cast;
+          t = from + s.cast; free = from;   // (Ewalkerite charges again from the press)
           if (s.mark) { more = 1 + s.mark[0] / 100; moreTill = t + s.mark[1]; }   // (Armorbreaker, Batter)
           continue;
         }

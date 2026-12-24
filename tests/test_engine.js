@@ -109,7 +109,7 @@ assert.deepStrictEqual([["Dreadhorn's Helmet", "Juggernaut's Chestplate", "Jugge
 // mastery gives its bonuses at their levels, and a skill's activation time is taken off the swings
 const m60 = Calc.evaluate(G, legend, { mastery: 60 }), m0 = Calc.evaluate(G, legend, {});
 near(m60.crit_dmg, m0.crit_dmg + 0.08); near(m60.life_steal, m0.life_steal + 2); near(m60.defence.vitality, m0.defence.vitality);
-const sk = Calc.evaluate(G, legend, { skills: { 'Great Axe': [[1000, 2], [0, 5], null] } }), hit1 = m0.weapon_dps / m0.attack_rate * 1.72 * (1 + 0.04 * 6);   // Mightfall: every 8 s from the press, 2 of them casting; Aidaite's 72% Skill Damage, 6 s of Ewalkerite
+const sk = Calc.evaluate(G, legend, { skills: { 'Great Axe': [[1000, 2], [0, 5], null] } }), hit1 = m0.weapon_dps / m0.attack_rate * 1.72 * (1 + 0.04 * 8);   // Mightfall: every 8 s from the press, 2 of them casting; Aidaite's 72% Skill Damage, 8 s of Ewalkerite (from press to press: the user, 2026-12-24)
 near(sk.skills_dps, hit1 * 10 / 8); near(sk.skills_busy, 0.25); near(sk.weapon_dps, m0.weapon_dps * 0.75);
 assert(sk.total_dps > m0.total_dps * 0.75 + hit1 * 1.25 && sk.total_dps < m0.total_dps + hit1 * 1.25 + 1.25 * (m0.total_dps - m0.weapon_dps) / m0.attack_rate); near(sk.gear_score, m0.gear_score); near(Calc.evaluate(G, legend, {}).total_dps, m0.total_dps);
 // the known skills: every one has numbers, only the ones mastery has opened count, at most two, and typed numbers win
@@ -145,17 +145,17 @@ near(a1.weapon_dps, 2332.5 * 4.05 * 3.1 * 1.84 * a1.attack_rate); near(a1.total_
 // ... its Skill Damage (72%, before Ewalkerite) and Windcaller for 602,418
 near(a1.defence.skill_dmg, 72); near(a1.weapon_dps / a1.attack_rate * Calc.SKILLS.Windcaller[1] * (1 + a1.defence.skill_dmg / 100), 602418);
 // Ewalkerite: 4% a second between two casts, up to 140%, on top of the other Skill Damage; cooldown reduction makes casts come sooner
-const wind = (o, rows) => Calc.evaluate(G, Object.assign({}, post, { belt: { rows } }), Object.assign({ skills: { 'Great Axe': [null, [650, 1.786], null] } }, night, o)), w1 = wind({}, []), free = 7.5 - 1.786;
+const wind = (o, rows) => Calc.evaluate(G, Object.assign({}, post, { belt: { rows } }), Object.assign({ skills: { 'Great Axe': [null, [650, 1.786], null] } }, night, o)), w1 = wind({}, []), free = 7.5;
 assert.deepStrictEqual(w1.skills_used, ['Windcaller']); near(w1.skill_dmg, 100 * (1.72 * (1 + 0.04 * free) - 1)); near(w1.skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * free) / 7.5);
-near(wind({}, [['skill_cdr', 20]]).skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * (6 - 1.786)) / 6); assert(wind({}, [['skill_dmg', 50]]).skills_dps > w1.skills_dps);
+near(wind({}, [['skill_cdr', 20]]).skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * 6) / 6); assert(wind({}, [['skill_dmg', 50]]).skills_dps > w1.skills_dps);
 // the Cooldown upgrade of a skill: 6% shorter a level, 30% at most; it goes by the skill's place, and more than 5 levels don't exist
-[[5, 5.25], [2, 6.6], [9, 5.25]].forEach(([level, every]) => near(wind({ cooldowns: [0, level, 0] }, []).skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * (every - 1.786)) / every)); near(wind({ cooldowns: [5, 0, 5] }, []).skills_dps, w1.skills_dps);
-// two skills: the stronger one gets the whole build-up of Ewalkerite and the other follows right behind it, when that beats using each as soon as it is ready
+[[5, 5.25], [2, 6.6], [9, 5.25]].forEach(([level, every]) => near(wind({ cooldowns: [0, level, 0] }, []).skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * every) / every)); near(wind({ cooldowns: [5, 0, 5] }, []).skills_dps, w1.skills_dps);
+// two skills: the stronger one gets most of the build-up of Ewalkerite and the other follows right behind it, when that beats using each as soon as it is ready
 {
-  const two = Calc.evaluate(G, Object.assign({}, post, { belt: { rows: [] } }), Object.assign({ skills: { 'Great Axe': [[400, 1], [1000, 1], null] } }, night)), h = a1.weapon_dps / a1.attack_rate;   // Mightfall every 8 s, Windcaller every 7.5 s: both every 8 s, 6 s apart from the last one
-  assert.deepStrictEqual(two.skills_used, ['Windcaller', 'Mightfall']); near(two.skills_busy, 2 / 8); near(two.skills_dps, h * (10 * 1.72 * (1 + 0.04 * 6) + 4 * 1.72) / 8);
+  const two = Calc.evaluate(G, Object.assign({}, post, { belt: { rows: [] } }), Object.assign({ skills: { 'Great Axe': [[400, 1], [1000, 1], null] } }, night)), h = a1.weapon_dps / a1.attack_rate;   // Mightfall every 8 s, Windcaller every 7.5 s: both every 8 s, pressed 7 s and 1 s after the other
+  assert.deepStrictEqual(two.skills_used, ['Windcaller', 'Mightfall']); near(two.skills_busy, 2 / 8); near(two.skills_dps, h * 1.72 * (10 * (1 + 0.04 * 7) + 4 * (1 + 0.04 * 1)) / 8);
   const apart = Calc.evaluate(G, Object.assign({}, post, { belt: { rows: [] } }), Object.assign({ skills: { 'Great Axe': [[1000, 1], null, [1000, 1]] } }, night));   // every 8 s and every 12 s: waiting for each other would cost too much
-  assert(apart.skills_dps > h * (10 * 1.72 * (1 + 0.04 * 10) + 10 * 1.72) / 12 * 1.05);
+  assert(apart.skills_dps > h * 1.72 * (10 * (1 + 0.04 * 11) + 10 * (1 + 0.04 * 1)) / 12 * 1.05);
 }
 // Frost Wyrm: +22% on swings and skills against slowed enemies (Frost Star, or a Chill Dust rune in an open socket), not on effects, gear score or the weapon's own number
 { const prey = (n, x, race = 'Frost Wyrm') => Calc.evaluate(G, { weapon: Object.assign({ kind: 'weapon', name: "Executioner's Greataxe", ores: [['Aidaite', 40 - n], ['Frost Star', n]], enhance: 9 }, x) }, { race, mastery: 100, with_skills: true }), chill = { runes: [{ name: 'Chill Dust', main: [], rows: [] }] };

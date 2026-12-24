@@ -174,7 +174,7 @@ var Calc = (function (E) {
       function sum(f) { return list.reduce(function (t, s, i) { return t + f(s, i) * when.casts[i]; }, 0); }
       var p = { list: list, together: together, casts: when.casts, busy: sum(function (s) { return s.cast; }), hits: sum(function (s) { return s.hits; }), swings: sum(function (s) { return s.swings; }) };
       if (p.busy >= 1 - 1e-9) { return; }
-      // Ewalkerite: so much a second without a skill, all spent on the next one
+      // Ewalkerite: so much a second, from the moment a skill is pressed (its cast too: the user, 2026-12-24), all spent on the next one
       p.boosts = when.free.map(function (f) { return (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience * f) / 100); });
       var bare = plain.attack_rate * (1 - p.busy);
       p.boost = sum(function (s, i) { return s.swings * p.boosts[i]; }) / p.swings;
@@ -240,25 +240,25 @@ var Calc = (function (E) {
     return b;
   }
 
-  /* How often a second each skill is used and how long none was used before it. The stronger one comes first in the list and goes first when both are
+  /* How often a second each skill is used and how long ago another one was pressed then (`free`). The stronger one comes first in the list and goes first when both are
      ready; with `together` it waits until the other can follow right behind it, so that it gets the whole build-up of Ewalkerite. */
   var RHYTHMS = {};
   function rhythm(list, together) {
     var key = together + list.map(function (s) { return s.every + ',' + s.cast + ',' + (s.mark || ''); }).join();
     if (RHYTHMS[key]) { return RHYTHMS[key]; }
-    var ready = [0, 0], n = [0, 0], free = [0, 0], t = 0, from = 0, till = 0, idle = 0, casting = [0, 0], mark = list.reduce(function (x, s) { return s.mark || x; }, null);
+    var ready = [0, 0], n = [0, 0], free = [0, 0], t = 0, from = 0, last = 0, rest = 0, till = 0, idle = 0, casting = [0, 0], mark = list.reduce(function (x, s) { return s.mark || x; }, null);
     function marked(a, z) { return Math.max(0, Math.min(z, till) - a); }   // (seconds of a to z in which the enemy takes more damage)
     for (var i = 0; i < 220; i++) {
-      if (i === 20) { from = t; n = [0, 0]; free = [0, 0]; idle = 0; casting = [0, 0]; }   // (settled)
+      if (i === 20) { from = t; n = [0, 0]; free = [0, 0]; rest = 0; idle = 0; casting = [0, 0]; }   // (settled)
       var k = together ? i % 2 : 0, at = Math.max(t, ready[0]);
       if (together) { at = k ? Math.max(t, ready[1]) : Math.max(at, ready[1] - list[0].cast); }
       else if (list[1] && at > Math.max(t, ready[1])) { k = 1; at = Math.max(t, ready[1]); }
       idle += marked(t, at); casting[k] += marked(at, at + list[k].cast);
-      n[k]++; free[k] += at - t; ready[k] = at + list[k].every; t = at + list[k].cast;
+      n[k]++; rest += at - t; free[k] += at - last; last = at; ready[k] = at + list[k].every; t = at + list[k].cast;
       if (list[k].mark) { till = t + mark[1]; }
     }
     return (RHYTHMS[key] = { casts: list.map(function (s, j) { return n[j] / (t - from); }), free: list.map(function (s, j) { return n[j] ? free[j] / n[j] : 0; }),
-      more: mark ? mark[0] / 100 : 0, marked: list.map(function (s, j) { return n[j] && s.cast ? casting[j] / n[j] / s.cast : 0; }), idle: free[0] + free[1] ? idle / (free[0] + free[1]) : 0, share: (idle + casting[0] + casting[1]) / (t - from) });
+      more: mark ? mark[0] / 100 : 0, marked: list.map(function (s, j) { return n[j] && s.cast ? casting[j] / n[j] / s.cast : 0; }), idle: rest ? idle / rest : 0, share: (idle + casting[0] + casting[1]) / (t - from) });
   }
 
   function lightPieces(G, items) { return ARMOR.filter(function (s) { return (G.pieces[(items[s] || {}).name] || {}).category === 'Light'; }).length; }
