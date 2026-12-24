@@ -6,7 +6,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
-## 2026-12-24 - App: Foxfire no longer counts too high
+## 2026-12-24 - App: Echotite and Foxfire no longer count too high
+- **Echotite's second hit** only comes on normal swings, not on skills. The app let it double skills too, so the Optimizer picked 10% Echotite for builds that use skills.
 - Foxfire (Kitsune) that is set off again while it is active does nothing, like burn and poison. The app counted it as if the time started over, which made Foxfire's own damage about 25 to 30% too high at normal attack speeds. Other races are not affected.
 
 ## 2026-12-24 - Raids: no rejoin at the start (not yet tried in the game)

@@ -151,6 +151,8 @@ assert.deepStrictEqual(Calc.newOres(G, [runs, []], '2026-01-01 10:00:00').ores, 
 
 // Echotite's echo is a full second swing, crit and Lethality too (the user, 2026-12-24), more often with a Dagger; getting hit makes a Krampus' skills come back sooner
 const echo = (name, rows) => { const r = Calc.evaluate(G, { weapon: { name, ores: [['Aidaite', 45], ['Echotite', 5]], rows } }, {}); return r.reverberation_dps / r.weapon_dps; }; near(echo('Excalibur', []), 9 / 101); near(echo('Excalibur', [['lethality', 100]]), 9 / 101); near(echo('Dagger', []), 21 / 101);   // (the engine's rolls are 0 to 100)
+// ... and only of a swing, never of a skill (the user, 2026-12-24)
+const echoed = Calc.evaluate(G, { weapon: { name: "Executioner's Greataxe", ores: [['Aidaite', 36], ['Echotite', 4]] } }, { mastery: 100, with_skills: true }); assert(echoed.skills_dps > 0); near(echoed.reverberation_dps / echoed.weapon_dps, 9 / 101);
 const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Krampus', hits_taken }); near(kr(1).skills_dps / kr(0).skills_dps, 1.3);
 
 // more attack speed never means less damage

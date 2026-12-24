@@ -22,9 +22,9 @@ var Calc = (function (E) {
   // what the wiki's calculator doesn't know yet: races newer than it (from their pages: only what always works)
   var RACE_EXTRA = { 'Frost Wyrm': { lethality: 35, atk_speed: 20 }, 'Wendigo': { lethality: 10 }, 'Ice Dwarf': { lethality: 20 },
     'Dragon': { lethality: 25, atk_speed: 10 /* (the game's profile, 2026-12-24: the wiki leaves these two out) */, fire_dmg: 45, fire_chance: 75, fire_time: 5 } };
-  // effects a hit sets off (not what comes by itself or when you are hit)
+  // effects a hit sets off (not what comes by itself or when you are hit, and not Echotite's echo: only a swing has one, a skill never, the user, 2026-12-24)
   var ON_HIT = ['explosion', 'fire', 'poison', 'smite', 'blackhole', 'lightning', 'smash', 'fox_claws', 'foxfire', 'archangel_smite', 'dark_smite', 'trident_toss', 'frost_slash',
-    'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn', 'reverberation'].map(function (k) { return k + '_dps'; });
+    'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn'].map(function (k) { return k + '_dps'; });
   var MASTERY = { 'Attack Speed': 'atk_speed', 'Critical Chance': 'crit_chance', 'Critical Damage': 'crit_dmg', 'Vitality': 'vitality', 'Life Steal': 'life_steal', 'Shield': 'reduction' };
   // each skill: [mastery level it opens at, damage in normal hits, seconds it takes, hits] (damage and hits: a "Skills" sheet by build makers in the game's Discord, 2026-12-22;
   // the rest: theforge.gg)
@@ -147,15 +147,15 @@ var Calc = (function (E) {
       // Ewalkerite: so much a second without a skill, all spent on the next one (the time between two casts, on average)
       p.boost = (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience * (1 - p.busy) / sum('casts')) / 100);
       p.dps = hit * p.swings * p.boost;
-      p.gain = p.dps - plain.weapon_dps * p.busy + effects * (p.swings / plain.attack_rate - p.busy);   // (about: cooldowns left out)
+      p.gain = p.dps - (plain.weapon_dps + plain.reverberation_dps) * p.busy + effects * (p.swings / plain.attack_rate - p.busy);   // (about: cooldowns left out)
       if (!pick || p.gain > pick.gain) { pick = p; }
     });
     if (pick && hit) {
       var r, left = plain.attack_rate * (1 - pick.busy), power = (left + pick.swings) / (left + pick.hits);   // (power: what a trigger is worth on average, in swings)
       w.interval = interval * plain.attack_rate / (left + pick.hits);
       try { r = E.calculate(build, G.game); } finally { w.interval = interval; }
-      r.total_dps += plain.weapon_dps * (1 - pick.busy) - r.weapon_dps + pick.dps;   // (the weapon itself only hits on a swing)
-      r.weapon_dps = plain.weapon_dps * (1 - pick.busy);
+      r.total_dps += pick.dps;
+      ['weapon_dps', 'reverberation_dps'].forEach(function (k) { var own = plain[k] * (1 - pick.busy); r.total_dps += own - r[k]; r[k] = own; });   // (the weapon itself and its echo: only on a swing)
       ON_HIT.forEach(function (k) { r.total_dps += r[k] * (power - 1); r[k] *= power; });
       if (r.total_dps > plain.total_dps) {
         r.skills_dps = pick.dps; r.skills_busy = pick.busy; r.skills_used = pick.list.map(function (s) { return s.name; }); r.skill_dmg = 100 * (pick.boost - 1);
