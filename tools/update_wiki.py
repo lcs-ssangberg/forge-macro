@@ -59,10 +59,10 @@ PATCHES = [
     ("    var forged = bases[1];\n", "    var forged = bases[1] * (1 + build.weapon_damage);\n"),
     # a list of traits as text that the app doesn't show: half the time of a calculation, and the optimizer does tens of thousands
     ("      active_traits: activeTraits(build, shares, game),\n", ""),
+    # (Echotite's echo is left as it is: a full second swing, the user, 2026-12-24)
     # every effect that deals damage takes the weapon's damage before enhancing, without Lethality, crit or weapon damage bonuses: a build maker in
     # the game's Discord (2026-12-22), and meteors in the game (Excalibur +8, 1,670 (2,338): about 8 thousand = 500% of 1,670)
     ("var explosion_dps = hit * ", "var explosion_dps = unforged * "),
-    ("var reverberation_dps = weapon_dps * gameChance(", "var reverberation_dps = unforged * atkRate * gameChance("),   # (Echotite's echo too: unconfirmed, the wiki only says "hits twice")
     ("? hit * procs.fire_dmg", "? unforged * procs.fire_dmg"),
     ("? hit * procs.poison_dmg", "? unforged * procs.poison_dmg"),
     ("? hit * procs.lightning_dmg", "? unforged * procs.lightning_dmg"),

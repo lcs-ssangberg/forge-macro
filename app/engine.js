@@ -1511,7 +1511,7 @@ var ForgeEngine = (function () {
     var trident = TRIDENT_TOSS[race + ',' + weaponType] || [0.0, 0.0, 0.0];
     var trident_toss_dps = trident[2] ? unforged * trident[0] * trident[1] * Math.min(atkRate, 1 / trident[2]) : 0.0;
 
-    var reverberation_dps = unforged * atkRate * gameChance(procs.reverberation_chance, procs.reverberation_chance > 0);
+    var reverberation_dps = weapon_dps * gameChance(procs.reverberation_chance, procs.reverberation_chance > 0);
     var frost_slash_dps = unforged * procs.frost_slash_dmg
       * gameChance(procs.frost_slash_chance, procs.frost_slash_dmg > 0) * atkRate;
     var critShare = Math.min(build.base_crit_chance + totals.crit_chance, 1.0);
