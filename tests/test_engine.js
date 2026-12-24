@@ -263,7 +263,7 @@ part(1, () => {
 const made = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, traits: 'good' }), M = Calc.evaluate(G, made.items, made.o);
 console.log('best build', Date.now() - t, 'ms', Math.round(M.total_dps), 'dps', Math.round(M.hp), 'hp', made.items.weapon.name, made.o.race);
 for (const s of ['weapon', ...Calc.ARMOR]) { const i = made.items[s]; assert.strictEqual(count(i), Calc.lockCount(G, i.name)); assert(i.ores.length <= 4 && i.enhance === 9); assert.strictEqual(new Set(i.ores.map(x => x[0])).size, i.ores.length); }
-assert.deepStrictEqual(Calc.ARMOR.map(s => made.items[s].rows), Calc.ARMOR.map(() => [['vitality', 30]]));
+assert.deepStrictEqual(Calc.ARMOR.map(s => made.items[s].rows), Calc.ARMOR.map(() => [['vitality', 30], ['shield_chance', 33], ['shield', 84]]));   // (three Ward Patch runes)
 assert(made.runes.length === 3 && made.runes.every(l => new Set(l.map(x => x[0])).size === 3));
 for (const s in Calc.ACCESSORIES) { const i = made.items[s]; assert(i.name.startsWith('Eclipse')); assert.strictEqual(new Set(i.rows.map(r => r[0])).size, 3); assert(!i.rows.some(r => r[0] === (s === 'belt' ? i.stat : Calc.ACCESSORIES[s]))); }
 for (const [k, s] of Object.entries(Calc.breakdown(G, made.items, made.o))) assert(!s.cap || s.total < s.cap * 1.15, `${k} ${s.total} of ${s.cap}`);
