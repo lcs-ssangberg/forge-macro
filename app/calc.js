@@ -54,8 +54,6 @@ var Calc = (function (E) {
     });
     var game = E.buildGameData(fight);
     // the same without what only builds up in a fight (sigils, Polar Shift, Constellation, Heaven's Ascent): the game's gear score leaves it out
-    // Bizzarite is whole from 10% on (the user and a build maker, 2026-12-25): Void Mark here, Void Phase with the armor
-    fight.ores.ores.forEach(function (o) { if (o.name === 'Bizzarite') { ['void_mark_chance', 'void_mark_boost'].forEach(function (k) { o.armor_stats[k].base = o.armor_stats[k].max; }); } });
     var calm = JSON.parse(JSON.stringify(data.calc));
     calm.ores.ores.forEach(function (o) {
       if (o.name === 'Frost Star') { ['lethality', 'crit_dmg', 'atk_speed'].forEach(function (k) { delete o.stats[k]; }); }
@@ -293,7 +291,7 @@ var Calc = (function (E) {
         shield += (d.shield || 0) * k;
         best.shield_chance = Math.max(best.shield_chance, (d.shield_chance || 0) * k);
         best.phantom = Math.max(best.phantom, (d.phantom || 0) * k);
-        best.void_phase = Math.max(best.void_phase, galaxite && d.void_phase_galaxite || d.void_phase || 0);   // (Bizzarite: whole from 10% on)
+        best.void_phase = Math.max(best.void_phase, galaxite && d.void_phase_galaxite || (d.void_phase || 0) * k);   // (a forge preview with 10% Bizzarite, 2026-12-25: 1.2%, with Galaxite 15%)
         best.kindness = Math.max(best.kindness, (d.kindness || 0) * 12);   // (whole from 10% on)
         best.sacred = Math.max(best.sacred, (d.sacred || 0) * k);
         if (x.name === 'Merfarukite') { best.parry = Math.max(best.parry, 20 * k); }

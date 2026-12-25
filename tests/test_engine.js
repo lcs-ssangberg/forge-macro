@@ -252,9 +252,11 @@ const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Kram
   [['lethality', 3, 0.0213, 0.025], ['crit_dmg', 1.5, 0.016, 0.025], ['atk_speed', 1.5, 0.016, 0.025]].forEach(([k, cap, sigils, polar]) => { near(plain[k], cap); near(both[k], cap + sigils + polar, 1e-3); });
   near(at([['Kitsunite', 50]], { golem1: { ores: [['Frost Star', 10]], level: 25 } }).crit_dmg, 1.5 + 0.025 * 0.28); assert(at([['Kitsunite', 50]], { helmet: { name: "Dreadhorn's Helmet", ores: [['Aidaite', 40]] } }).atk_speed > 1.5); }
 
-// Bizzarite is whole from 10% on: 30% of it dodges and marks no more than 10%, and less than 10% does nothing
-{ const biz = (n, o) => Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Kitsunite', 50]] }, chestplate: { name: "Juggernaut's Chestplate", ores: [['Bizzarite', n], ['Kitsunite', 60 - n]] }, helmet: { name: "Dreadhorn's Helmet", ores: [['Galaxite', 4], ['Kitsunite', 36]] } }, Object.assign({ hits_taken: 0.5 }, o));
-  assert.deepStrictEqual([5, 6, 18].map(n => biz(n).defence.void_phase), [0, 15, 15]); near(biz(6).weapon_dps / biz(6, { hits_taken: 0 }).weapon_dps, biz(18).weapon_dps / biz(18, { hits_taken: 0 }).weapon_dps); assert(biz(6).weapon_dps > 1.05 * biz(6, { hits_taken: 0 }).weapon_dps); near(biz(5).weapon_dps, biz(5, { hits_taken: 0 }).weapon_dps); }
+// Bizzarite at 10% (the game's forge preview, 2026-12-25): marks 3% of hits for 1.5%, dodges 1.2%; all of it at 30%. With Galaxite the dodge is 15% and the mark 22.5% at any share from 10%; less than 10% does nothing
+{ const biz = (n, o, gal) => Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Kitsunite', 50]] }, chestplate: { name: "Juggernaut's Chestplate", ores: [['Bizzarite', n], ['Kitsunite', 60 - n]] }, helmet: { name: "Dreadhorn's Helmet", ores: gal ? [['Galaxite', 4], ['Kitsunite', 36]] : [['Kitsunite', 40]] } }, Object.assign({ hits_taken: 0.5 }, o));
+  const mark = (n, gal) => biz(n, {}, gal).weapon_dps / biz(n, { hits_taken: 0 }, gal).weapon_dps;
+  [[5, 0], [6, 1.2], [18, 12]].forEach(([n, want]) => near(biz(n).defence.void_phase, want)); assert.deepStrictEqual([5, 6, 18].map(n => biz(n, {}, true).defence.void_phase), [0, 15, 15]);
+  near(mark(5), 1); assert(mark(6) > 1 && mark(6) < 1.015 && mark(18) > 1.05 && mark(18) < 1.15 && mark(6, true) > mark(6) && mark(18, true) > mark(6, true)); }
 
 // Graven Might in Golemites: 1.8% Lethality and Attack Speed each, with a Graveyard weapon only (a build maker, 2026-12-25)
 { const adds = name => { const w = { weapon: { name, ores: [['Kitsunite', 40]] } }, r = Calc.evaluate(G, Object.assign({ golem1: gol, golem2: gol }, w), {}), n = Calc.evaluate(G, w, {}); return [r.lethality - n.lethality, r.atk_speed - n.atk_speed]; };
