@@ -3,9 +3,9 @@
 Where the raids macro stands: 310 raids won and 0 lost since 2026-12-19. A cycle takes about 17 minutes, 14 of them the four raids themselves
 (waves 3-7 run on the game's own timer), so speed can only come from the other 3 minutes. The bigger gains are in what happens around the raids.
 
-## Macro, best first
-1. **Raids, then mining.** When the raid tickets are gone, go to the Eclipse Temple and run the ore hunt, and come back when there are tickets again. Now it can't switch by itself.
-2. **Comet Star, Fungi Shop and World Event alerts.** The app shows the timers; the macro could send a message a few minutes before.
+## Macro
+- Later: a long live raid run, to see the way out of a stuck wave work once.
+- Not wanted (2026-12-25): switching from raids to mining (the tickets never run out), and alerts for Comet Star, the Fungi Shop and World Events.
 
 ## Screen sizes (the raid detectors on our 2880x1800 screenshots, shrunk; blurrier than the real game, so only a hint)
 Since 2026-12-24 a scan is enlarged with smooth edges (raidlib.ahk ReadEnlarged): 2x below 1700 wide, and every second look at about 1920 wide.
