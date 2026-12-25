@@ -882,19 +882,19 @@ var Calc = (function (E) {
   /* What to improve first: every single change to what is worn, the best one of each sort, the biggest gain first: [{slot, text, item (the changed piece) or
      o (changed settings), roll: how far a new trait's value is from the lowest to the highest, 0 to 1 (1), gain: % of the objective, dps, ehp, gs: % too}]. allowed: ore names. A swap of ores keeps the amounts.
      own: other pieces you have (with their id and kind): wearing one of those counts as a change too. other: true for a different piece, not a better one of what you wear.
-     fine: a test a change must pass, (the numbers with it, those now, its swap). swap: true for a change that needs no better luck or level, only another choice. */
-  function upgrades(G, items, o, objective, allowed, roll, own, fine) {
+     each: called with every swap instead ({slot, text, item, o, r: the numbers with it}), and nothing else is tried: a swap needs no better luck or level, only another choice. */
+  function upgrades(G, items, o, objective, allowed, roll, own, each) {
     if (roll == null) { roll = 1; }
     var field = OBJECTIVES[objective], now = evaluate(G, items, o), best = {}, type = (G.game._weapon_index.get((items.weapon || {}).name) || {}).type;
     function stat(k) { return STATS.filter(function (s) { return s[0] === k; })[0][1]; }
     function tryIt(sort, slot, text, change, use) {
       var i = slot && (change.id ? change : Object.assign({}, items[slot], change)), set = Object.assign({}, items);
       if (i) { set[slot] = i; }
+      if (each && ['ores', 'trait', 'belt', 'achievement'].indexOf(sort) < 0) { return; }
       var r = evaluate(G, set, use || o), key = sort + (sort === 'ward' ? '' : slot);   // (blocked damage has one cap for all armor: after one piece the next adds little)
-      var swap = ['ores', 'trait', 'belt', 'achievement'].indexOf(sort) >= 0;
-      if (fine && !fine(r, now, swap)) { return; }
+      if (each) { each({ slot: slot, text: text, item: i, o: use, r: r }); return; }
       if (sort === 'roll') { key = 'trait' + slot; }
-      if (r[field] > now[field] * 1.001 && (!best[key] || r[field] > best[key].r[field])) { best[key] = { slot: slot, text: text, item: i, o: use, r: r, other: sort === 'piece' || sort === 'own', swap: swap }; }
+      if (r[field] > now[field] * 1.001 && (!best[key] || r[field] > best[key].r[field])) { best[key] = { slot: slot, text: text, item: i, o: use, r: r, other: sort === 'piece' || sort === 'own' }; }
     }
     var ores = allowed.filter(function (n) { return G.game._ore_index.has(n); });
     ['weapon'].concat(ARMOR, ['golem1', 'golem2']).forEach(function (s) {
@@ -981,25 +981,50 @@ var Calc = (function (E) {
     ['Damage Boost +20%', 'Attack Speed +20%', 'Crit Chance +35%', 'Vitality +25%'].forEach(function (n) { if (n !== o.achievement) { tryIt('achievement', '', 'Achievement ' + n + (o.achievement ? ' in place of ' + o.achievement : ''), null, Object.assign({}, o, { achievement: n })); } });
     if ((+o.mastery || 0) < 100) { tryIt('mastery', '', 'Weapon mastery ' + (+o.mastery || 0) + ' to 100', null, Object.assign({}, o, { mastery: 100 })); }
     function more(r, k) { return now[k] > 0 ? 100 * (r[k] / now[k] - 1) : 0; }
-    return Object.keys(best).map(function (k) { var b = best[k]; return { slot: b.slot, text: b.text, item: b.item, o: b.o, other: b.other, swap: b.swap, gain: more(b.r, field), dps: more(b.r, 'total_dps'), ehp: more(b.r, 'ehp'), gs: more(b.r, 'gear_score') }; })
+    return Object.keys(best).map(function (k) { var b = best[k]; return { slot: b.slot, text: b.text, item: b.item, o: b.o, other: b.other, gain: more(b.r, field), dps: more(b.r, 'total_dps'), ehp: more(b.r, 'ehp'), gs: more(b.r, 'gear_score') }; })
       .sort(function (a, b) { return b.gain - a.gain; });
   }
 
-  /* A few swaps one after the other, each the best one left: [{slot, text, item, o, free: true when it only adds EHP (or damage, for a tank) and costs nothing, gain: % of the
-     objective, dps, ehp: what the setup has after it}]. want: {objective, allowed, roll, min_ehp}. The same level, quality and luck as now.
-     shortcut: one at a time, so two swaps that only help together are missed; the Optimizer finds those */
-  function improve(G, items, o, want) {
-    var out = [], most = 6, field = OBJECTIVES[want.objective], other = want.objective === 'ehp' ? 'dps' : 'ehp';
-    function best(objective, least, fine) { return upgrades(G, items, o, objective, want.allowed, want.roll, [], fine).filter(function (u) { return u.gain >= least; })[0]; }
-    for (var n = 0; n < most; n++) {
-      var x = best(want.objective, 0.3, function (r, now, swap) { return swap && !(r.ehp < want.min_ehp && r.ehp < now.ehp); }), free = !x;
-      if (free) { x = best(other, 2, function (r, now, swap) { return swap && r[field] >= now[field] * 0.9995; }); }   // (what goes over a cap is worth something elsewhere)
-      if (!x) { break; }
-      if (x.item) { items = Object.assign({}, items); items[x.slot] = x.item; } else { o = x.o; }
-      var r = evaluate(G, items, o);
-      out.push({ slot: x.slot, text: x.text, item: x.item, o: x.o, free: free, gain: free ? 0 : x.gain, dps: r.total_dps, ehp: r.ehp });
+  /* The few swaps that together help most: [{slot, text, item, o, free: true when it only adds EHP (or damage, for a tank) and costs nothing, gain: % of the objective against
+     the one before it (one that only helps with the next can lose), dps, ehp: what the setup has after it}]. want: {objective, allowed, roll, min_ehp}. The same level,
+     quality and luck as now. After every swap the best one of each piece stays in the race, also when it costs too much EHP: another can give that back.
+     shortcut: within about 0.3% of a search three times as long (four builds, 2026-12-25), not provably the best */
+  function improve(G, items, o, want, progress) {
+    var field = OBJECTIVES[want.objective], other = want.objective === 'ehp' ? 'total_dps' : 'ehp', start = { items: items, o: o, r: evaluate(G, items, o), path: [] }, least = Math.min(want.min_ehp || 0, start.r.ehp), DEEP = 4, AT_ONCE = 11, done = 0;
+    function tries(at, each) { upgrades(G, at.items, at.o, want.objective, want.allowed, want.roll, [], each); }
+    function next(at, x) {
+      var c = x.item ? Object.assign({}, at.items) : at.items; if (x.item) { c[x.slot] = x.item; }
+      return { items: c, o: x.o || at.o, r: x.r, path: at.path.concat({ slot: x.slot, text: x.text, item: x.item, o: x.o, gain: 100 * (x.r[field] / at.r[field] - 1), dps: x.r.total_dps, ehp: x.r.ehp }) };
     }
-    return out;
+    function round(from) {
+      var race = [from], best = from, top = from.r[field], seen = {};
+      for (var d = 0; d < DEEP; d++) {
+        var l = [], had = {};
+        race.forEach(function (at) {
+          tries(at, function (x) { if (x.r[field] > at.r[field] * 0.96) { l.push([x.r[field] * (x.r.ehp < least ? Math.pow(x.r.ehp / least, 1.5) : 1), at, x]); } });
+          if (progress) { progress(Math.min(0.99, ++done / (1 + (DEEP - 1) * AT_ONCE))); }
+        });
+        l.sort(function (a, b) { return b[0] - a[0]; }); race = [];
+        for (var n = 0; n < l.length && race.length < AT_ONCE; n++) {
+          var x = l[n][2], key = x.r[field].toFixed(3) + ' ' + x.r.ehp.toFixed(1);   // (the same swaps in another order)
+          if (had[x.slot] || seen[key]) { continue; }
+          had[x.slot] = seen[key] = true;
+          var to = next(l[n][1], x), v = x.r[field] * Math.pow(0.997, to.path.length - from.path.length);   // (a swap has to be worth making)
+          race.push(to);
+          if (x.r.ehp >= least && v > top) { top = v; best = to; }
+        }
+      }
+      return best;
+    }
+    var at = round(start);
+    if (at.path.length === DEEP) { done = 0; at = round(at); }   // (a build with a lot to win)
+    for (var k = 0; k < 2; k++) {   // what goes over a cap is worth something elsewhere
+      var free = null;
+      tries(at, function (x) { if (x.r[field] >= at.r[field] * 0.9995 && x.r[other] > at.r[other] * 1.02 && (!free || x.r[other] > free.r[other])) { free = x; } });
+      if (!free) { break; }
+      at = next(at, free); Object.assign(at.path[at.path.length - 1], { free: true, gain: 0 });
+    }
+    return at.path;
   }
 
   /* The setup with every trait of its accessories this far (0 to 1) from the lowest to the highest roll at its level. */

@@ -7,7 +7,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 
 ## 2026-12-25 - App: Improve this build, Paste a build, Undo, and the newest weapons
-- **Improve this build** (Gear page): the few swaps that help most, one after the other, with what each gives: "Earring: Critical Damage to Vitality". Choose the goal and the EHP it must keep. Nothing here needs better luck or new pieces. When something goes over a cap, it shows what to have instead for free.
+- **Improve this build** (Gear page): the few swaps that help most together, with what each gives, also ones that only work as a pair or three at once: "Earring: Critical Damage to Vitality". Choose the goal and the EHP it must keep. Nothing here needs better luck or new pieces. When something goes over a cap, it shows what to have instead for free.
 - **Paste a build** (Calculator): paste a post from the Discord and it becomes a setup. It knows short names ("DD", "Jugg Leggings", "5 Bis/Gal", "30% fs") and typing mistakes, shows what it made of them, and asks when it isn't sure. The code of someone's Share button goes in the same box (it was *Open a code*).
 - **With other accessory rolls** (Calculator): your damage and EHP with the lowest, middle and highest rolls of the same traits.
 - **Compare all weapons** (Optimizer, *Only better ores, another weapon, ...*): every weapon with your ores, armor and accessories, the best first.

@@ -914,7 +914,7 @@ function nextUp() {   // what to upgrade first, worked out again when the build 
     rest.length > 0 && fold('smaller', false, `${rest.length} more for what you wear`, table(rest)), others.length > 0 && fold('otherpiece', false, `A different piece instead (${others.length})`, table(others)),
     h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'New ores mean forging the piece again: it is counted at the enhance level, quality and runes you have now. Rolls are the best ones possible. "Try it" puts a copy in this setup and keeps the piece you had.'));
 }
-/* A few swaps one after the other, for what is worn now */
+/* The few swaps that help most together, for what is worn now */
 let improver;
 function improveCard() {
   const items = worn(), goal = ui.build.goal, o = Object.assign({}, setup.o, { with_skills: goal !== 'dps' });
@@ -924,7 +924,7 @@ function improveCard() {
   const run = () => {
     const job = ui.improve = { key, busy: true }, done = x => { if (ui.improve !== job) return; Object.assign(job, { busy: false }, x); redo(); };
     improver?.terminate(); improver = new Worker('/worker.js');
-    improver.onerror = () => done({ failed: true }); improver.onmessage = e => done(e.data.error ? { failed: true } : { list: e.data.done });
+    improver.onerror = () => done({ failed: true }); improver.onmessage = e => e.data.progress ? $('#swaps') && ($('#swaps').textContent = `Trying swaps… ${fmt(100 * e.data.progress)}%`) : done(e.data.error ? { failed: true } : { list: e.data.done });
     improver.postMessage({ data: D, items, o, want: { objective: goal === 'skills' ? 'dps' : goal, allowed: oreOptions('').map(x => x.name), roll, min_ehp: +least.value || 0 }, improve: true });
     redo();
   };
@@ -935,11 +935,11 @@ function improveCard() {
     store.setups.push(n); store.current = store.setups.length - 1; setup = store.setups[store.current]; save(); go('calc');
   };
   const pc = (a, b) => (a >= b ? '+' : '') + fmt(100 * (a / b - 1), 1) + '%', end = mine?.list?.length ? mine.list[mine.list.length - 1] : null, other = !['total_dps', 'ehp'].includes(field);
-  return [h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', {}, 'Improve this build'), h('div', { class: 'row' }, h('label', {}, 'Best for ', select(goal, GOALS.map(g => [g[0], g[1]]), v => { ui.build.goal = v; ui.build.hp = null; render(); })), h('label', {}, 'EHP at least ', least), h('button', { class: 'go', disabled: mine?.busy, onclick: run }, mine?.busy ? 'Trying swaps…' : 'Find the best swaps'))),
-    h('p', { class: 'dim small' }, 'A few other choices of ores, accessory traits and achievement, one after the other, at the same enhance levels and with the "Accessory rerolls" below. No new pieces.'),
+  return [h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', {}, 'Improve this build'), h('div', { class: 'row' }, h('label', {}, 'Best for ', select(goal, GOALS.map(g => [g[0], g[1]]), v => { ui.build.goal = v; ui.build.hp = null; render(); })), h('label', {}, 'EHP at least ', least), h('button', { class: 'go', id: 'swaps', disabled: mine?.busy, onclick: run }, mine?.busy ? 'Trying swaps…' : 'Find the best swaps'))),
+    h('p', { class: 'dim small' }, 'A few other choices of ores, accessory traits and achievement that help most together, at the same enhance levels and with the "Accessory rerolls" below. No new pieces. Takes about 15 seconds.'),
     mine?.failed && h('p', { class: 'bad', style: 'margin-bottom:0' }, 'This could not be worked out.'), mine?.list && !end && h('p', { class: 'good', style: 'margin-bottom:0' }, 'Nothing to swap: no other choice makes this build better at this goal.'),
-    end && [h('table', {}, h('tr', {}, ['Swap', 'Gain', 'Damage after it', 'EHP after it'].map((t, i) => h('th', { class: i ? 'num' : '' }, t))), mine.list.map((x, i) => h('tr', {}, h('td', {}, h('b', {}, `${i + 1}. ${x.slot ? x.slot.startsWith('golem') ? SLOT_NAMES[x.slot] : x.item.name : 'You'}`), h('div', { class: 'dim small' }, x.text)), h('td', { class: 'num good' }, x.free ? field === 'ehp' ? 'free damage' : 'free EHP' : '+' + fmt(x.gain, 1) + '%'), h('td', { class: 'num' }, fmt(x.dps)), h('td', { class: 'num' }, fmt(x.ehp))))),
-      h('div', { class: 'row between', style: 'margin-top:12px' }, h('span', {}, 'All together: damage ', h('b', { class: end.dps >= now.total_dps * 0.999 ? 'good' : 'bad' }, pc(end.dps, now.total_dps)), ', EHP ', h('b', { class: end.ehp >= now.ehp * 0.999 ? 'good' : 'bad' }, pc(end.ehp, now.ehp)), other && ' (the gains above are for the goal you chose)'), h('button', { onclick: wear }, 'Open as a new setup'))])];
+    end && [h('table', {}, h('tr', {}, ['Swap', 'Gain', 'Damage after it', 'EHP after it'].map((t, i) => h('th', { class: i ? 'num' : '' }, t))), mine.list.map((x, i) => h('tr', {}, h('td', {}, h('b', {}, `${i + 1}. ${x.slot ? x.slot.startsWith('golem') ? SLOT_NAMES[x.slot] : x.item.name : 'You'}`), h('div', { class: 'dim small' }, x.text)), h('td', { class: 'num ' + (x.free || x.gain >= 0 ? 'good' : 'bad') }, x.free ? field === 'ehp' ? 'free damage' : 'free EHP' : (x.gain >= 0 ? '+' : '') + fmt(x.gain, 1) + '%'), h('td', { class: 'num' }, fmt(x.dps)), h('td', { class: 'num' }, fmt(x.ehp))))),
+      h('div', { class: 'row between', style: 'margin-top:12px' }, h('span', {}, 'All together: damage ', h('b', { class: end.dps >= now.total_dps * 0.999 ? 'good' : 'bad' }, pc(end.dps, now.total_dps)), ', EHP ', h('b', { class: end.ehp >= now.ehp * 0.999 ? 'good' : 'bad' }, pc(end.ehp, now.ehp)), other && ' (the gains above are for the goal you chose)', mine.list.some(x => x.gain < 0) && '. One that loses makes room for another'), h('button', { onclick: wear }, 'Open as a new setup'))])];
 }
 async function compareArmor() {
   if (!Calc.ARMOR.some(s => itemIn(s) && itemIn(s).ores.length)) throw new Error('Put ores in one of your armor pieces first.');

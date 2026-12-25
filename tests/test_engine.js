@@ -363,12 +363,13 @@ assert.strictEqual(dpsOf({ runes: [null, inlaid[1]] }), dpsOf({ rows: [['atk_spe
 assert(!Calc.traits(G, { kind: 'ring', name: 'Eclipse Ring' }).some(t => t[0] === 'lethality'));
 assert(!Calc.traits(G, { kind: 'necklace', name: 'Eclipse Necklace' }).some(t => t[0] === 'vitality'));
 assert.deepStrictEqual(Calc.traits(G, { kind: 'belt', name: 'Eclipse Belt' }).find(t => t[0] === 'lethality'), ['lethality', 5, 14.3]);
-// a few swaps in a row: each gives what it says, the EHP stays above what is asked, and no luckier rolls are counted
+// the swaps that help most together: each gives what it says, the EHP stays above what is asked, and no luckier rolls are counted
 {
   const you = { race: 'Dragon', achievement: 'Attack Speed +16%', mastery: 100 }, ores = ['Bismuth', 'Galaxite', 'Aidaite', 'Frost Star', 'Vanegos', 'Invertite'], worn = Object.fromEntries(Object.entries(real).map(([k, v]) => [k, { kind: k.replace(/\d/, ''), ...v }])), base = Calc.evaluate(G, worn, you);
-  const l = Calc.improve(G, worn, you, { objective: 'dps', allowed: ores, roll: 0.5, min_ehp: base.ehp }); assert(l.length && l.length <= 6);
-  let on = worn, o = you, was = base; for (const x of l) { if (x.item) on = { ...on, [x.slot]: x.item }; else o = x.o; const r = Calc.evaluate(G, on, o); near(r.total_dps, x.dps); near(r.ehp, x.ehp); assert(r.ehp >= base.ehp && (x.free ? r.ehp > was.ehp * 1.019 && r.total_dps >= was.total_dps * 0.9994 : r.total_dps > was.total_dps * 1.0029), x.text); was = r; }
-  assert(!l.some(x => /Enhance|Quality|Level/.test(x.text)));
+  const l = Calc.improve(G, worn, you, { objective: 'dps', allowed: ores, roll: 0.5, min_ehp: base.ehp }); assert(l.length && l.length <= 10);
+  let on = worn, o = you, was = base; for (const x of l) { if (x.item) on = { ...on, [x.slot]: x.item }; else o = x.o; const r = Calc.evaluate(G, on, o); near(r.total_dps, x.dps); near(r.ehp, x.ehp); if (x.free) assert(r.ehp > was.ehp * 1.019 && r.total_dps >= was.total_dps * 0.9994, x.text); else near(100 * (r.total_dps / was.total_dps - 1), x.gain); was = r; }
+  assert(was.ehp >= base.ehp && !l.some(x => /Enhance|Quality|Level/.test(x.text)));
+  const single = Math.max(...(() => { const all = []; Calc.upgrades(G, worn, you, 'dps', ores, 0.5, [], x => { if (x.r.ehp >= base.ehp) all.push(x.r.total_dps); }); return all; })()); assert(was.total_dps >= single * 0.999);
   // the same traits with other rolls, and every weapon
   const [low, mid, high] = [0, 0.5, 1].map(f => Calc.atRolls(G, worn, you, f)); assert(low.total_dps < mid.total_dps && mid.total_dps < high.total_dps);
   const w = Calc.weapons(G, worn, you, 'dps'); assert(w.length === 100 && w.every((x, i) => !i || w[i - 1].value >= x.value)); near(w.find(x => x.name === worn.weapon.name).dps, base.total_dps);
