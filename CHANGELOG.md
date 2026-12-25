@@ -6,6 +6,14 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-25 - App: a new look, everything about a piece, and ores as a ratio or as amounts
+- **A new look, after the game's own menus:** dark panels with bright corners, the game's lettering, and items framed in the colour of their rarity (the colours are now the game's too).
+- **Ores as a ratio or as amounts.** In the Calculator, each piece has a switch. With *Ratio* you type 3 / 3 / 3 / 1 and how many ores go in (it starts with as many as lock the type); with *Amounts* you type the real numbers. *Ores still needed* now counts the real ores: 12, not 3. Pieces you typed in before with too few ores to lock the type are now a ratio. Did you really forge one with that few? Switch it to *Amounts*.
+- **Everything about a piece.** Click a piece on the Gear page or on Home, or press *Details* in the Calculator: what it adds to your setup, its stats, its ores and what they do, runes, its set, what it takes to forge it, and its strength at every enhance level. Weapons, armor and accessories in the Guide open the same way.
+- **Gear page:** a new *What I need* tab lists what to forge for a setup and which ores are missing. Tick *Already forged* on what you have, and its ores are not counted. Your gear is now in groups, with the real number of each ore.
+- **Home:** Boss + raids is the big button, the last raid takes less room, and the ores still to farm are there too.
+
+
 ## 2026-12-25 - Raids: the new aiming works, and is the main way now
 - **Fixed: no swinging in raids.** With the new aiming on, every raid stopped with an error right after taking out the weapon: your character stood there, and after a while the macro rejoined and went back to the boss.
 - **The new aiming is the main way of raiding.** Turn on Shift Lock Switch in Roblox's own settings (without it the raid goes on the old way). The old aiming is still there: launcher "Raids with the old aiming", app: Settings, Raids.
