@@ -265,11 +265,16 @@ def program():
     return [sys.executable] if getattr(sys, "frozen", False) else [launcher.python_exe(windowless=True), os.path.abspath(__file__)]
 
 
+def has_shortcut():
+    return os.path.exists(os.path.join(os.environ.get("APPDATA", ""), r"Microsoft\Windows\Start Menu\Programs\Forge.lnk"))
+
+
 def shortcut():
+    """An icon on the desktop and one in the Start menu, so that nobody has to find this folder again."""
     exe, *args = program()
     env = dict(os.environ, FM_TARGET=exe, FM_ARGS=" ".join(f'"{a}"' for a in args), FM_HERE=os.path.dirname(exe) if not args else HERE, FM_ICON=ICON)
-    ps = ("$d=[Environment]::GetFolderPath('Desktop');$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'Forge.lnk'));"
-          "$s.TargetPath=$env:FM_TARGET;$s.Arguments=$env:FM_ARGS;$s.WorkingDirectory=$env:FM_HERE;$s.IconLocation=$env:FM_ICON;$s.Save()")
+    ps = ("foreach($d in [Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('Programs')){$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'Forge.lnk'));"
+          "$s.TargetPath=$env:FM_TARGET;$s.Arguments=$env:FM_ARGS;$s.WorkingDirectory=$env:FM_HERE;$s.IconLocation=$env:FM_ICON;$s.Save()}")
     r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], env=env, capture_output=True, text=True,
                        creationflags=launcher.NO_WINDOW, timeout=30)
     if r.returncode or r.stderr.strip():
@@ -509,7 +514,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {}
         if name == "setup":
             return {"modes": [[m[0], m[2]] for m in launcher.MODES], "tools": [[t[0], t[2]] for t in launcher.TOOLS], "settings": settings(),
-                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr()}
+                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr(), "shortcut": has_shortcut()}
         if name == "loot":
             s = read_loot()
             return {"raids": s["raids"], "eclipse": s["eclipse"], "stash": s.get("stash"), "problem": s.get("problem"), "goal": raid_report.read("goal.json") or None}
