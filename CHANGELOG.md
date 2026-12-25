@@ -10,7 +10,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **A new look, after the game's own menus:** dark panels with bright corners, the game's lettering, and items framed in the colour of their rarity (the colours are now the game's too).
 - **Ores as a ratio or as amounts.** In the Calculator, each piece has a switch. With *Ratio* you type 3 / 3 / 3 / 1 and how many ores go in (it starts with as many as lock the type); with *Amounts* you type the real numbers. *Ores still needed* now counts the real ores: 12, not 3. Pieces you typed in before with too few ores to lock the type are now a ratio. Did you really forge one with that few? Switch it to *Amounts*.
 - **Everything about a piece.** Click a piece on the Gear page or on Home, or press *Details* in the Calculator: what it adds to your setup, its stats, its ores and what they do, runes, its set, what it takes to forge it, and its strength at every enhance level. Weapons, armor and accessories in the Guide open the same way.
-- **Gear page:** a new *What I need* tab lists what to forge for a setup and which ores are missing. Tick *Already forged* on what you have, and its ores are not counted. Your gear is now in groups, with the real number of each ore.
+- **Gear page: now about the setup you have open.** On top its damage, gear score, health, EHP and healing; below that what you wear, with *Swap* to try another piece of yours (it shows what that changes), and all your numbers. Beside it you: race, achievement, mastery. The race list shows your damage and EHP with each race.
+- **Worth fixing:** the Gear page says what is missing or does nothing: empty rune sockets (one press puts Ward Patch in your armor), an earring for another weapon, stats over their cap, empty slots.
+- **Other tabs on the Gear page:** *All my gear* is the list of every piece, much shorter now. *What I need* lists what to forge for a setup and which ores are missing. Tick *Already forged* on what you have, and its ores are not counted.
 - **Home:** Boss + raids is the big button, the last raid takes less room, and the ores still to farm are there too.
 
 

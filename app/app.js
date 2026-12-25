@@ -42,7 +42,7 @@ const WORDS = {
   'Gear, pieces and setups': 'Gear is everything you own. A setup says which piece you wear in each slot, so one piece can be in two setups: change it, and it changes in both, unless you press "Make it separate".',
 };
 let D, G, CAPS, store, setup, live = { job: null, state: 'stopped', label: '' }, log = [], since = 0, page = 'home', slot = 'weapon', lootData = null;
-const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'items', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7,
+const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7,
   one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false, traits: '', deep: false } };
 
 /* h('div', {class: 'x', onclick: f}, children...): text is always text, never HTML */
@@ -57,7 +57,7 @@ function h(tag, attrs, ...kids) {
   return e;
 }
 const fmt = (n, d = 0) => n == null || !isFinite(n) ? '–' : n.toLocaleString('en-US', { maximumFractionDigits: d });
-const colour = r => RARITY[String(r || '').toLowerCase()] || '#8a7a62';
+const colour = r => RARITY[String(r || '').toLowerCase().replace('mythical', 'mythic')] || '#8a7a62';
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 async function api(name, body) {
@@ -131,7 +131,7 @@ const GOALS = [['balance', 'Balanced', 'Damage, with skills, and survival'], ['d
 const GEAR = ['weapon', ...Calc.ARMOR], KINDS = [...GEAR, ...Object.keys(Calc.ACCESSORIES), 'golem'], kindName = k => SLOT_NAMES[k] || 'Golemite';
 const mainOre = i => i.ores.slice().sort((a, b) => b[1] - a[1])[0]?.[0];
 const setOf = name => D.substats.sets.find(s => name.startsWith(s.set)) || {};
-const tint = i => i ? colour(i.kind in Calc.ACCESSORIES ? setOf(i.name).rarity : D.ores[mainOre(i)]?.rarity) : 'var(--line)';
+const rarityOf = i => i.kind in Calc.ACCESSORIES ? setOf(i.name).rarity : D.ores[mainOre(i)]?.rarity, tint = i => i ? colour(rarityOf(i)) : 'var(--line)';
 const badge = i => i.enhance > 0 && h('span', { class: 'badge num' }, '+' + i.enhance);
 const amounts = i => Calc.amounts(G, i), copyOf = (i, more) => Object.assign(JSON.parse(JSON.stringify(i)), { id: uid() }, more);
 const mixBar = ores => h('div', { class: 'mix' }, ores.map((o, k) => h('i', { style: `flex:${o[1]} 0 0;background:${PARTS[k]}`, title: `${o[1]} ${o[0]}` })));
@@ -194,7 +194,7 @@ const view = {
       lootData?.goal && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'Raids stop by themselves '), `once you have ${Object.entries(lootData.goal.need).map(([n, k]) => `${k} ${n}`).join(', ')}.`), h('button', { onclick: act(async () => { await setGoal({}); toast('The raids go on until you stop them.'); }) }, 'Keep raiding instead')),
       h('div', { id: 'today' }),
       h('div', { class: 'cols c2 homecols' },
-        h('div', {}, h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, `Your build: ${setup.name}`), h('button', { class: 'flat', onclick: () => go('calc') }, 'Open')),
+        h('div', {}, h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, `Your build: ${setup.name}`), h('button', { class: 'flat', onclick: () => { ui.gear = 'setup'; go('gear'); } }, 'Open')),
           r ? [h('div', { class: 'figures small4' }, figure('Gear score', fmt(r.gear_score)), figure('Damage a second', fmt(r.total_dps), '', 'gold'), figure('Health', fmt(r.hp), '', 'good'), figure('EHP', fmt(r.ehp))), loadout(s => { slot = s; itemIn(s) ? details(itemIn(s)) : go('calc'); })]
             : h('div', {}, h('p', { class: 'dim', style: 'margin-top:0' }, 'Fill in your weapon, armor and accessories to see your damage and health, or let the app find a build. Nothing here changes the game.'), h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => go('calc') }, 'Fill in my gear'), h('button', { onclick: () => go('opt') }, 'Find the best build'))))),
         h('div', { class: 'card compact' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, last ? `Last raid: ${when(last.t)}` : 'Last raid'), h('button', { class: 'flat', onclick: () => go('loot') }, 'All loot')),
@@ -209,12 +209,7 @@ const view = {
       h('div', {}, h('div', { class: 'card' }, it ? editor(it) : [h('div', { class: 'row' }, h('b', { class: 'grow' }, `${SLOT_NAMES[slot]}: empty`), slotButtons()), h('p', { class: 'dim', style: 'margin-bottom:0' }, '"New" picks it from everything in the game.' + (store.items.some(i => i.kind === kindOf(slot)) ? ' "From my gear" is a piece you filled in before.' : ''))]),
         Object.values(worn()).some(i => i.ores?.length) && h('div', { class: 'card', id: 'need' }, needed(worn())),
         h('div', { class: 'card' }, h('h3', {}, 'You'), h('div', { class: 'fields' },
-          field('Race', select(o.race, [['', 'None'], ...D.races.map(r => r.name)], v => { o.race = v; save(); results(); })),
-          field('Achievement', select(o.achievement, G.achievements.map(a => [a === 'None' ? '' : a, a]), v => { o.achievement = v; save(); results(); }), 'The one you wear (T, Mastery, Achievements).'),
-          field('Weapon mastery', number(o.mastery, v => { o.mastery = v; }, { min: 0, max: 100 }), 'Your level with this weapon type: it opens skills and gives bonuses.'),
-          field('How you play', select(o.macro ? 'macro' : 'play', [['play', 'Playing: everything'], ['macro', 'Macroing: standing still']], v => { o.macro = v === 'macro'; save(); results(); }), 'Macroing: no movement, dashes, blocks or parries. Playing: also what your race does with those, as often as it can.'),
-          tick('At night', o.night !== false, v => { o.night = v; save(); results(); }, 'Moon Knight and other night bonuses count.'),
-          tick('Count skills', !!o.with_skills, v => { o.with_skills = v; save(); results(); }, 'Your two best skills, whenever they are ready.'),
+          youFields(),
           tick('Simulate the fight too', !!o.sim, v => { o.sim = v; save(); render(); }, 'Plays it hit by hit and shows how far that is from the calculator, and why.'),
           o.sim && field('Length of the fight, seconds', number(o.sim_secs || 40, v => { o.sim_secs = v; }, { min: 10, max: 600 }), '10 to 600. A raid boss takes about 30 to 45.')),
           skillBox(o),
@@ -255,11 +250,12 @@ const view = {
         h('div', { id: 'found', style: 'margin-top:12px' }, found(it)))];
   },
   gear() {
-    const tabs = seg('What to show', [['items', `My gear (${store.items.length})`], ['need', 'What I need'], ['ores', `My ores (${Object.keys(store.ores).length})`], ['stash', 'My stash']], ui.gear, k => { ui.gear = k; ui.search = ''; });
+    const tabs = seg('What to show', [['setup', 'My setup'], ['items', `All my gear (${store.items.length})`], ['need', 'What I need'], ['ores', `My ores (${Object.keys(store.ores).length})`], ['stash', 'My stash']], ui.gear, k => { ui.gear = k; ui.search = ''; });
     const box = h('div', { class: ui.gear === 'ores' ? 'tiles' : '' }), has = text => text.toLowerCase().includes(ui.search.toLowerCase());
     const find = h('input', { type: 'search', class: 'grow', placeholder: 'Search', 'aria-label': 'Search', value: ui.search, oninput: e => { ui.search = e.target.value; fill(); } });
-    const top = kids => [head('Gear', ui.gear === 'ores' ? 'How many of each ore you have. The Optimizer can keep to these, and "What I need" tells you what is still missing.' : 'Every piece you own. Click one to see everything about it.', tabs), h('div', { class: 'row', style: 'margin-bottom:14px' }, kids)];
+    const top = kids => [head('Gear', ui.gear === 'ores' ? 'How many of each ore you have. The Optimizer can keep to these, and "What I need" tells you what is still missing.' : 'Every piece you own, also those of other setups. Click one to see everything about it, wear it, copy or delete it.', tabs), h('div', { class: 'row', style: 'margin-bottom:14px' }, kids)];
     let fill;
+    if (ui.gear === 'setup') return [head('Gear', '', tabs), setupPage()];
     if (ui.gear === 'stash') return [head('Gear', 'Everything in your stash, read from the game by the macro.', tabs), stashPage()];
     if (ui.gear === 'need') return [head('Gear', 'What is still to be farmed for a setup. Tick the pieces you have forged already: their ores are not counted.', tabs), needPage()];
     if (ui.gear === 'ores') {
@@ -271,12 +267,12 @@ const view = {
         lootData?.stash && h('div', { class: 'card' }, followTick()),
         !list.length && h('p', { class: 'dim' }, 'No ores yet. Add them here, or let the macro read them from your inventory: "My stash" above.'), box];
     }
-    const used = i => store.setups.filter(s => Object.values(s.slots).includes(i.id)).map(s => s.name), kinds = KINDS.filter(k => store.items.some(i => i.kind === k));
+    const kinds = KINDS.filter(k => store.items.some(i => i.kind === k));
     if (!kinds.includes(ui.kind)) ui.kind = '';
     fill = () => {
-      const list = store.items.filter(i => (!ui.kind || i.kind === ui.kind) && has(`${i.name} ${describe(i)} ${used(i)}`)).sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
+      const list = store.items.filter(i => (!ui.kind || i.kind === ui.kind) && has(`${i.name} ${describe(i)} ${usedIn(i)}`)).sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
       const groups = [['Weapons', ['weapon']], ['Armor', Calc.ARMOR], ['Accessories', Object.keys(Calc.ACCESSORIES)], ['Golemites', ['golem']]].map(([t, k]) => [t, list.filter(i => k.includes(i.kind))]).filter(g => g[1].length);
-      box.replaceChildren(...(groups.length ? groups.flatMap(([t, l]) => [h('h3', { class: 'group' }, t, h('span', { class: 'dim' }, l.length)), h('div', { class: 'gearcards' }, l.map(i => gearCard(i, used(i))))]) : [h('p', { class: 'dim' }, 'Nothing found.')]));
+      box.replaceChildren(...(groups.length ? groups.flatMap(([t, l]) => [h('h3', { class: 'group' }, t, h('span', { class: 'dim' }, l.length)), h('div', { class: 'gearcards' }, l.map(i => gearCard(i, 'All')))]) : [h('p', { class: 'dim' }, 'Nothing found.')]));
     };
     fill();
     const add = () => pick('Add gear', KINDS.flatMap(k => namesFor(k).map(n => Object.assign(n, { group: kindName(k), value: [k, n.name] }))), ([k, n]) => edit(newItem(k, n)), ui.kind && kindName(ui.kind));
@@ -432,9 +428,16 @@ function openCode(text) {   // someone else's: only known names and plain number
   store.current = store.setups.length - 1; setup = store.setups[store.current];
   save(); go('calc');
 }
+function swapButton(s, text, attrs) {   // another piece of yours in this slot, with what it would change
+  const mine = store.items.filter(i => i.kind === kindOf(s) && i.id !== setup.slots[s]), pc = (a, b) => b > 0 ? `${a >= b ? '+' : ''}${fmt(100 * (a / b - 1), 1)}%` : fmt(a);
+  return mine.length > 0 && h('button', Object.assign({ onclick: () => {
+    const now = Calc.evaluate(G, worn(), setup.o);
+    pick(`${SLOT_NAMES[s]}: from my gear`, mine.map(i => { const r = Calc.evaluate(G, Object.assign(worn(), { [s]: i }), setup.o); return { name: i.name + (i.enhance ? ' +' + i.enhance : ''), value: i.id, image: imageOf(i), rarity: rarityOf(i), title: describe(i), note: `Damage ${pc(r.total_dps, now.total_dps)}, EHP ${pc(r.ehp, now.ehp)}` + (i.note ? ` · ${i.note}` : '') }; }), id => { setup.slots[s] = id; save(); render(); });
+  } }, attrs), text);
+}
 function slotButtons() {
-  const kind = kindOf(slot), mine = store.items.filter(i => i.kind === kind && i.id !== setup.slots[slot]);
-  return [mine.length > 0 && h('button', { onclick: () => pick('From my gear', mine.map(i => ({ name: i.name, value: i.id, image: imageOf(i), note: describe(i) })), id => { setup.slots[slot] = id; save(); render(); }) }, 'From my gear'),
+  const kind = kindOf(slot);
+  return [swapButton(slot, 'From my gear'),
     h('button', { class: 'go', onclick: () => pick('New ' + SLOT_NAMES[slot], namesFor(kind), n => { setup.slots[slot] = newItem(kind, n).id; save(); render(); }) }, 'New')];
 }
 /* ---- one piece: its card on the Gear page, and everything about it */
@@ -446,15 +449,55 @@ function sameRunes(i) {   // [[rune, how many just like it]]
   inRunes(i).forEach(r => { (m[JSON.stringify(r)] ||= [r, 0])[1]++; });
   return Object.values(m);
 }
-function gearCard(i, used) {
-  const real = GEAR.includes(i.kind) && i.ores.length > 0;
+const usedIn = i => store.setups.filter(s => Object.values(s.slots).includes(i.id)).map(s => s.name);
+// open sockets without a rune; stats typed in by hand on a weapon are taken for its runes (on armor they never hold a Ward Patch's shield)
+const bareSockets = i => i.kind === 'weapon' && i.rows.some(r => r[1]) ? 0 : Calc.sockets(i) - inRunes(i).length;
+function gearCard(i, slotOf) {   // on My setup (with its slot) or in the list of everything
+  const real = GEAR.includes(i.kind) && i.ores.length > 0, free = bareSockets(i), all = slotOf === 'All';
   return h('div', { class: 'gearcard', style: `--r:${tint(i)}` },
-    h('button', { class: 'open', 'aria-label': 'Everything about ' + i.name, onclick: () => details(i) }, h('span', { class: 'framed' }, pic(imageOf(i), i.name), badge(i)),
-      h('span', { class: 'grow' }, h('span', { class: 'iname' }, i.name), h('span', { class: 'dim small' }, (G.game._weapon_index.get(i.name)?.type || kindName(i.kind)) + (i.kind === 'golem' && i.level ? `, level ${i.level}` : '')), real && h('span', { class: 'small' }, power(i)[0] + ' ', h('b', { class: 'num gold' }, power(i)[1])))),
-    i.ores.length > 0 && [mixBar(i.ores), oreList(i)],
-    sameRunes(i).map(([r, n]) => h('div', { class: 'small' }, n > 1 && h('b', { class: 'gold' }, n + ' × '), r.name, h('span', { class: 'dim' }, r.rows.map(x => ` · ${statName(x[0])} ${x[1]}%`)))), statsOf(i) && h('div', { class: 'small' }, statsOf(i)), i.note && h('div', { class: 'small dim' }, i.note),
-    h('div', { class: 'foot' }, h('div', { class: 'small ' + (used.length ? 'gold' : 'dim') }, used.length ? 'In ' + used.join(', ') : 'Not in a setup'), h('div', { class: 'row', style: 'gap:2px' }, h('button', { class: 'flat', 'aria-label': 'Wear and edit ' + i.name, onclick: () => edit(i) }, 'Wear and edit'),
-      h('button', { class: 'flat', 'aria-label': 'Copy ' + i.name, onclick: () => { store.items.push(copyOf(i)); save(); render(); } }, 'Copy'), sure('Delete', () => { store.items = store.items.filter(x => x !== i); store.setups.forEach(s => { for (const q in s.slots) if (s.slots[q] === i.id) delete s.slots[q]; }); save(); render(); }, 'Delete ' + i.name))));
+    h('button', { class: 'open', 'aria-label': 'Everything about ' + i.name, title: describe(i), onclick: () => details(i) }, h('span', { class: 'framed' }, pic(imageOf(i), i.name), badge(i)),
+      h('span', { class: 'grow' }, h('span', { class: 'iname' }, i.name), h('span', { class: 'dim small' }, (all ? G.game._weapon_index.get(i.name)?.type || kindName(i.kind) : SLOT_NAMES[slotOf]) + (i.level ? `, level ${i.level}` : ''), real && [' · ', power(i)[0].toLowerCase() + ' ', h('b', { class: 'num gold' }, power(i)[1])]),
+        h('span', { class: 'small' }, i.ores.length ? i.ores.map((o, k) => [k ? ' · ' : '', h('span', { style: `color:${colour(D.ores[o[0]].rarity)}` }, o[0])]) : statsOf(i) || h('span', { class: 'dim' }, 'No ores or stats yet')),
+        all ? h('span', { class: 'small ' + (usedIn(i).length ? 'gold' : 'dim') }, usedIn(i).length ? 'In ' + usedIn(i).join(', ') : 'Not worn') : GEAR.includes(i.kind) && [h('span', { class: 'small dim' }, [sameRunes(i).map(([r, n]) => `${n > 1 ? n + ' × ' : ''}${r.name}`).join(', '), statsOf(i)].filter(Boolean).join(', ')), free > 0 && h('span', { class: 'small bad' }, `${free} empty rune ${free === 1 ? 'socket' : 'sockets'}`)])),
+    !all && swapButton(slotOf, 'Swap', { class: 'flat', 'aria-label': `Swap ${SLOT_NAMES[slotOf]}` }));
+}
+/* The setup you have open on one page: what it does, what is wrong with it, what you wear and who you are */
+function setupPage() {
+  const me = worn(), fix = toFix(me), part = (title, slots) => [h('h3', { class: 'group' }, title), h('div', { class: 'gearcards' }, slots.map(s => me[s] ? gearCard(me[s], s) : h('button', { class: 'gearcard none', onclick: () => { slot = s; go('calc'); } }, h('span', { class: 'framed' }, pic(null, '+')), h('span', {}, h('b', {}, SLOT_NAMES[s]), h('span', { class: 'dim small' }, ' Empty: press to add one')))))];
+  return [h('div', { class: 'row setups' }, h('label', {}, 'Setup ', setupSelect()), h('button', { onclick: () => go('calc') }, 'Edit in the Calculator'), h('button', { onclick: () => go('opt') }, 'Find upgrades')), h('div', { id: 'sum', class: 'sum' }),
+    fix.length > 0 && h('div', { class: 'card fix' }, h('h3', {}, 'Worth fixing'), fix.map(([text, label, f]) => h('div', { class: 'line' }, h('span', {}, text), h('button', { onclick: f }, label)))),
+    h('div', { class: 'cols now' }, h('div', { class: 'first' }, part('Weapon and armor', GEAR), part('Accessories', Object.keys(Calc.ACCESSORIES)), part('Golemites', ['golem1', 'golem2']), h('h3', { class: 'group' }, 'All your numbers'), h('div', { id: 'results', class: 'wide' })),
+      h('div', { class: 'card you' }, h('h3', {}, 'You'), h('div', { class: 'fields' }, youFields()), setup.o.race && fold('racetraits', true, `What ${setup.o.race} does`, h('div', { class: 'small', style: 'margin-top:8px' }, traitList(D.races.find(r => r.name === setup.o.race)?.traits || [])))))];
+}
+function youFields() {
+  const o = setup.o, put = (k, v) => { o[k] = v; save(); results(); }, race = D.races.find(r => r.name === o.race);
+  return [field('Race', h('button', { class: 'race', 'aria-label': `Race: ${o.race || 'none'}. Change it`, onclick: () => pick('Your race, and what this setup does with it', [...Calc.races(G, worn(), o, 'balance').map(r => { const x = D.races.find(q => q.name === r.name); return { name: r.name, image: x.image, rarity: x.rarity, title: x.traits.join('\n'), note: `${fmt(r.dps)} damage, ${fmt(r.ehp)} EHP` + (r.partial ? ' (partly counted)' : '') }; }), { name: 'None', value: '' }], v => { o.race = v; save(); render(); }) }, pic(race?.image, o.race || '–'), h('b', { class: 'grow' }, o.race || 'None'), h('span', { class: 'gold small' }, 'Change'))),
+    field('Achievement', select(o.achievement, G.achievements.map(a => [a === 'None' ? '' : a, a]), v => put('achievement', v)), 'The one you wear (T, Mastery, Achievements).'),
+    field('Weapon mastery', number(o.mastery, v => { o.mastery = v; }, { min: 0, max: 100 }), 'Your level with this weapon type: it opens skills and gives bonuses.'),
+    field('How you play', select(o.macro ? 'macro' : 'play', [['play', 'Playing: everything'], ['macro', 'Macroing: standing still']], v => put('macro', v === 'macro')), 'Macroing: no movement, dashes, blocks or parries. Playing: also what your race does with those, as often as it can.'),
+    tick('At night', o.night !== false, v => put('night', v), 'Moon Knight and other night bonuses count.'),
+    tick('Count skills', !!o.with_skills, v => put('with_skills', v), 'Your two best skills, whenever they are ready.')];
+}
+/* What is missing or does nothing in the open setup: [text, button, what it does] */
+function toFix(me) {
+  const out = [], open = s => () => { slot = s; go('calc'); }, now = Calc.evaluate(G, me, setup.o), free = bareSockets;
+  if (!Object.keys(me).length) return out;
+  const bare = Calc.ARMOR.filter(s => me[s]?.ores.length && free(me[s]) > 0);
+  if (bare.length) {
+    const patched = i => ({ runes: Array.from({ length: Calc.sockets(i) }, (_, n) => i.runes?.[n] || { name: 'Ward Patch', main: Calc.bestRoll('Ward Patch'), rows: i.rows.some(r => r[0] === 'vitality') ? [] : [['vitality', 10]] }) });   // (Vitality typed in by hand is that of these runes)
+    const ehp = Calc.evaluate(G, Object.assign({}, me, Object.fromEntries(bare.map(s => [s, Object.assign({}, me[s], patched(me[s]))]))), setup.o).ehp, more = 100 * (ehp / now.ehp - 1);
+    out.push([`Empty rune sockets: ${bare.map(s => `${SLOT_NAMES[s].toLowerCase()} ${free(me[s])}`).join(', ')}. Ward Patch in them gives ${more > 0.05 ? `${fmt(ehp)} EHP, +${fmt(more, 1)}%` : 'no more EHP here'}.`, 'Put them in', () => { bare.forEach(s => Object.assign(me[s], patched(me[s]))); save(); render(); toast('Ward Patch is in, with the best rolls. Set what yours have in the Calculator.'); }]);
+  }
+  if (me.weapon?.ores.length && free(me.weapon) > 0) out.push([`Empty rune sockets in your weapon: ${free(me.weapon)}.`, 'Add runes', open('weapon')]);
+  const type = weaponType(), ear = me.earring;
+  if (ear?.main && type && ear.stat !== type) out.push([ear.stat ? `Your ${ear.name} is for a ${ear.stat}: its main stat does nothing with your ${type}.` : `Your ${ear.name} has no weapon type filled in: its main stat only works with that type.`, 'Open it', open('earring')]);
+  for (const [s, i] of Object.entries(me)) if (!i.ores.length && !(s in Calc.ACCESSORIES)) out.push([`No ores filled in for your ${i.name}.`, 'Fill them in', open(s)]);
+  const none = Calc.SLOTS.filter(s => !me[s]);
+  if (none.length) out.push([`Nothing in: ${none.map(s => SLOT_NAMES[s].toLowerCase()).join(', ')}.`, 'Add one', open(none[0])]);
+  const over = Object.entries(Calc.breakdown(G, me, setup.o)).filter(([, b]) => b.cap && b.total > b.cap + 0.5);
+  if (over.length) out.push([`Over the cap, so it does nothing: ${over.map(([k, b]) => `${fmt(b.total - b.cap, 1)}% ${k === 'moon' ? 'Moon Knight' : statName(k)}`).join(', ')}.`, 'See upgrades', () => go('opt')]);
+  if (!setup.o.race) out.push(['No race chosen.', 'Choose', () => $('.race').click()]);
+  return out;
 }
 function needPage() {
   const mine = worn(), list = Object.entries(mine).filter(([, i]) => i.ores?.length);
@@ -470,7 +513,7 @@ function details(i) {
   const total = Calc.oreCount(G, i), have = amounts(i), named = l => l.join(' or ');
   // what it does for the setup that is open: with it against without it, or against what is worn there now
   const swap = () => { const gone = Object.assign({}, me); delete gone[at]; const a = Calc.evaluate(G, Object.assign({}, me, { [at]: i }), setup.o), b = Calc.evaluate(G, on ? gone : me, setup.o);
-    return block(on ? `What it adds to ${setup.name}` : me[at] ? `In ${setup.name}, instead of your ${me[at].name}` : `If you wear it in ${setup.name}`, h('div', { class: 'figures small4' }, [['Damage a second', 'total_dps'], ['Health', 'hp'], ['EHP', 'ehp'], ['Gear score', 'gear_score']].map(([t, k]) => { const v = (a[k] || 0) - (b[k] || 0); return Math.abs(v) < 0.5 ? figure(t, 'The same', '', 'dim') : figure(t, (v >= 0 ? '+' : '') + fmt(v), b[k] > 0 && `${v >= 0 ? '+' : ''}${fmt(100 * v / b[k], 1)}%`, v > 0 ? 'good' : 'bad'); })), h('p', { class: 'dim small' }, on ? 'The setup with it, against the same setup with this slot empty.' : 'Nothing changes until you press "Wear and edit".')); };
+    return block(on ? `What it adds to ${setup.name}` : me[at] ? `In ${setup.name}, instead of your ${me[at].name}` : `If you wear it in ${setup.name}`, h('div', { class: 'figures small4' }, [['Damage a second', 'total_dps'], ['Health', 'hp'], ['EHP', 'ehp'], ['Gear score', 'gear_score']].map(([t, k]) => { const v = (a[k] || 0) - (b[k] || 0); return Math.abs(v) < 0.5 ? figure(t, 'The same', '', 'dim') : figure(t, (v >= 0 ? '+' : '') + fmt(v), b[k] > 0 && `${v >= 0 ? '+' : ''}${fmt(100 * v / b[k], 1)}%`, v > 0 ? 'good' : 'bad'); })), h('p', { class: 'dim small' }, on ? 'The setup with it, against the same setup with this slot empty.' : 'Nothing changes until you wear it.')); };
   const gives = () => { const names = { lethality: 'Lethality', moon: 'Moon Knight (at night)', crit_chance: 'Critical Chance', crit_dmg: 'Critical Damage', atk_speed: 'Attack Speed', vitality: 'Vitality', life_steal: 'Life Steal' }, b = Calc.breakdown(G, { [at]: i }, {});
     return [Object.entries(b).map(([k, s]) => { const f = s.from.filter(q => !['Race', 'Mastery', 'Achievement'].includes(q[0])), sum = f.reduce((t, q) => t + q[1], 0); return Math.abs(sum) > 0.04 && line(names[k], `${sum > 0 ? '+' : ''}${fmt(sum, 1)}%` + (f.length > 1 ? ` (${f.map(q => `${q[0].replace(/^.* ores$/, 'ores').toLowerCase()} ${fmt(q[1], 1)}`).join(', ')})` : '')); }),
       [['Damage reduction', def.reduction], ['Chance to block (Shield)', def.shield_chance], ['Blocked of that hit', def.shield], ['Dodge', def.phantom], ['Phase', def.void_phase], ['Parry', def.parry], ['Skill Damage', def.skill_dmg], ['Health taken away', def.neg_vitality]].map(([t, v]) => v > 0 && line(t, fmt(v, 1) + '%'))]; };
@@ -480,7 +523,7 @@ function details(i) {
   const roll = (v, low, high) => `${fmt(v, 1)}% · rolls ${low} to ${high}` + (high > low ? ` · ${fmt(Math.max(0, Math.min(100, 100 * (v - low) / (high - low))))}% of the way up` : ''), can = acc ? Calc.traits(G, i) : [];
   d.replaceChildren(h('div', { class: 'row', style: `--r:${i.id ? tint(i) : colour(x.rarity || acc?.rarity)};flex-wrap:nowrap` }, h('span', { class: 'framed large' }, pic(imageOf(i) || x.image, i.name), badge(i)),
       h('div', { class: 'grow' }, h('div', { class: 'iname', style: 'font-size:24px;line-height:1.2' }, i.name), h('div', { class: 'dim' }, [w ? w.type : x.category ? `${x.category} ${SLOT_NAMES[i.kind].toLowerCase()}` : kindName(i.kind) + (i.level ? `, level ${i.level}` : ''), w && named(w.classes), set && set + ' set', accSet && `${accSet.title} set, ${accSet.rarity}`, i.note].filter(Boolean).join(' · '))),
-      h('button', { class: 'go', onclick: () => { d.close(); edit(i.id ? i : newItem(i.kind, i.name)); } }, i.id ? 'Wear and edit' : 'Try it in the calculator'), h('button', { onclick: () => d.close() }, 'Close')),
+      i.id && !on && h('button', { onclick: () => { d.close(); setup.slots[i.kind === 'golem' ? ['golem1', 'golem2'].find(s => !itemIn(s)) || 'golem1' : at] = i.id; save(); render(); toast(`You wear it in ${setup.name} now.`); } }, 'Wear'), h('button', { class: 'go', onclick: () => { d.close(); edit(i.id ? i : newItem(i.kind, i.name)); } }, i.id ? on ? 'Edit' : 'Wear and edit' : 'Try it in the calculator'), h('button', { onclick: () => d.close() }, 'Close')),
     h('div', { class: 'scroll', tabindex: 0, role: 'group', 'aria-label': 'Everything about ' + i.name },
       filled && swap(),
       h('div', { class: 'cols c2' }, h('div', {},
@@ -495,7 +538,9 @@ function details(i) {
           gear && inRunes(i).length > 0 && block('Runes', sameRunes(i).map(([r, n]) => { const q = D.runes.find(z => z.name === r.name); return h('div', { class: 'row part' }, pic(q?.image, r.name), h('div', { class: 'grow' }, n > 1 && h('b', { class: 'gold' }, n + ' × '), h('b', {}, r.name), h('div', { class: 'small' }, [...r.main, ...r.rows].map(m => `${statName(m[0])} ${m[1]}${unit(m[0])}`).join(' · ')), q && h('div', { class: 'dim small' }, q.text))); })))),
       have.length > 0 && block(`Ores: ${fmt(total)} in the forge`, mixBar(i.ores), have.map(([n, c], k) => { const s = c / (total || 1), o = D.ores[n], own = store.ores[n] || 0, full = Calc.strength(s); return h('div', { class: 'row part' }, pic(o.image, n), h('div', { class: 'grow' }, h('div', { class: 'row between' }, h('span', {}, h('span', { class: 'legend', style: `background:${PARTS[k]}` }), h('b', { class: 'num' }, c + ' '), oreName(n)), h('span', { class: 'dim small num' }, `${fmt(100 * s, 1)}% of the mix · traits at ${fmt(100 * full)}% · ×${G.game._ore_index.get(n)?.multiplier} · `, h('span', { class: i.made || own >= c ? 'good' : 'bad' }, i.made ? 'forged' : `you have ${fmt(own)}`))),
         h('div', { class: 'small' }, does(n).length ? traitList(does(n)) : h('span', { class: 'dim' }, 'No traits here, only its multiplier.')), o.where && h('div', { class: 'dim small' }, 'From: ' + o.where))); }), h('p', { class: 'dim small' }, 'The numbers in the traits are those at 30% of the mix. An ore gives nothing below 10%, and nothing extra above 30%.')),
-      gear && i.ores.length > 0 && block('At every enhance level', h('div', { class: 'levels' }, Array.from({ length: 10 }, (_, n) => h('div', { class: n === +i.enhance ? 'now' : '' }, h('b', {}, '+' + n), h('span', { class: 'num' }, level(n)[1]), h('span', { class: 'dim small' }, n && n % 3 === 0 ? 'socket' : '')))))));
+      gear && i.ores.length > 0 && block('At every enhance level', h('div', { class: 'levels' }, Array.from({ length: 10 }, (_, n) => h('div', { class: n === +i.enhance ? 'now' : '' }, h('b', {}, '+' + n), h('span', { class: 'num' }, level(n)[1]), h('span', { class: 'dim small' }, n && n % 3 === 0 ? 'socket' : ''))))),
+      i.id && h('div', { class: 'row between foot' }, h('span', { class: 'dim small' }, usedIn(i).length ? 'Worn in ' + usedIn(i).join(', ') : 'Not worn in a setup'), h('div', { class: 'row' }, h('button', { onclick: () => { d.close(); store.items.push(copyOf(i)); save(); render(); toast('There is a copy in All my gear.'); } }, 'Copy'),
+        sure('Delete', () => { d.close(); store.items = store.items.filter(q => q !== i); store.setups.forEach(s => { for (const q in s.slots) if (s.slots[q] === i.id) delete s.slots[q]; }); save(); render(); }, 'Delete ' + i.name)))));
   d.setAttribute('aria-label', i.name); d.showModal();
 }
 const runesFor = kind => D.runes.filter(r => r.kind === (kind === 'weapon' ? 'Weapon Runes' : 'Armor Runes'));
@@ -588,8 +633,8 @@ function results(quick) {
   r.heal_ps > 0 && h('div', { class: 'card' }, h('h3', {}, 'Healing'), r.life_steal > 0 && [line('Life Steal', fmt(r.life_steal, 1) + '%', 'Life Steal'), line('Healed by a hit', fmt(r.heal_per_hit)), line('At most a hit (8% of health)', fmt(r.heal_limit)), line('From hits, a second', fmt(r.steal_ps))], d.regen > 0 && line('Regeneration a second', fmt(d.regen, 1)),
     line('Your whole health back in', fmt(r.hp / r.heal_ps, 1) + ' s'), r.life_steal > 0 && r.heal_per_hit >= r.heal_limit && h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'At the limit: more Life Steal does nothing, more health does.'))].filter(Boolean);
   clearTimeout(later);
-  const rest = () => { if (!box.isConnected) return; const c = $('#sources'), made = h('div', { class: 'card', id: 'sources' }, sources(worn(), setup.o)); c ? c.replaceWith(made) : box.append(made); compare(r); simulate(); $('#need')?.replaceChildren(...[needed(worn())].flat().filter(Boolean)); };
-  if (setup.o.sim) cards.unshift($('#sim') || h('div', { class: 'card', id: 'sim' }, h('p', { class: 'dim', style: 'margin:0' }, 'Playing the fight…')));
+  const rest = () => { if (!box.isConnected) return; const c = $('#sources'), made = h('div', { class: 'card', id: 'sources' }, sources(worn(), setup.o)); c ? c.replaceWith(made) : box.append(made); if ($('#compare')) { compare(r); simulate(); } $('#need')?.replaceChildren(...[needed(worn())].flat().filter(Boolean)); };
+  if (setup.o.sim && $('#compare')) cards.unshift($('#sim') || h('div', { class: 'card', id: 'sim' }, h('p', { class: 'dim', style: 'margin:0' }, 'Playing the fight…')));
   if (quick && $('#sources')) { box.replaceChildren(...cards, $('#sources')); later = setTimeout(rest, 150); }
   else { box.replaceChildren(...cards); rest(); }
 }
