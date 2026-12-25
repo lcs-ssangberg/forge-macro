@@ -250,6 +250,10 @@ const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Kram
   [['lethality', 3, 0.0213, 0.025], ['crit_dmg', 1.5, 0.016, 0.025], ['atk_speed', 1.5, 0.016, 0.025]].forEach(([k, cap, sigils, polar]) => { near(plain[k], cap); near(both[k], cap + sigils + polar, 1e-3); });
   near(at([['Kitsunite', 50]], { golem1: { ores: [['Frost Star', 10]], level: 25 } }).crit_dmg, 1.5 + 0.025 * 0.28); assert(at([['Kitsunite', 50]], { helmet: { name: "Dreadhorn's Helmet", ores: [['Aidaite', 40]] } }).atk_speed > 1.5); }
 
+// Bizzarite is whole from 10% on: 30% of it dodges and marks no more than 10%, and less than 10% does nothing
+{ const biz = (n, o) => Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Kitsunite', 50]] }, chestplate: { name: "Juggernaut's Chestplate", ores: [['Bizzarite', n], ['Kitsunite', 60 - n]] }, helmet: { name: "Dreadhorn's Helmet", ores: [['Galaxite', 4], ['Kitsunite', 36]] } }, Object.assign({ hits_taken: 0.5 }, o));
+  assert.deepStrictEqual([5, 6, 18].map(n => biz(n).defence.void_phase), [0, 15, 15]); near(biz(6).weapon_dps / biz(6, { hits_taken: 0 }).weapon_dps, biz(18).weapon_dps / biz(18, { hits_taken: 0 }).weapon_dps); assert(biz(6).weapon_dps > 1.05 * biz(6, { hits_taken: 0 }).weapon_dps); near(biz(5).weapon_dps, biz(5, { hits_taken: 0 }).weapon_dps); }
+
 // Graven Might in Golemites: 1.8% Lethality and Attack Speed each, with a Graveyard weapon only (a build maker, 2026-12-25)
 { const adds = name => { const w = { weapon: { name, ores: [['Kitsunite', 40]] } }, r = Calc.evaluate(G, Object.assign({ golem1: gol, golem2: gol }, w), {}), n = Calc.evaluate(G, w, {}); return [r.lethality - n.lethality, r.atk_speed - n.atk_speed]; };
   const grave = adds("Executioner's Greataxe"), other = adds("Devil's Deed"); near(grave[0], 0.045); near(other[0], 0.009); near(grave[1] - other[1], 0.036); }
@@ -403,7 +407,13 @@ assert.deepStrictEqual(Calc.ARMOR.map(s => made.items[s].rows), Calc.ARMOR.map((
 assert(made.runes.length === 3 && made.runes.every(l => new Set(l.map(x => x[0])).size === 3));
 for (const s in Calc.ACCESSORIES) { const i = made.items[s]; assert(i.name.startsWith('Eclipse')); assert.strictEqual(new Set(i.rows.map(r => r[0])).size, 3); assert(!i.rows.some(r => r[0] === (s === 'belt' ? i.stat : Calc.ACCESSORIES[s]))); }
 for (const [k, s] of Object.entries(Calc.breakdown(G, made.items, made.o))) assert(!s.cap || s.total < s.cap * 1.2, `${k} ${s.total} of ${s.cap}`);   // (one start of the search: 9 to 15% too much crit is common there, old rules or new, and no single swap gained over 0.2%)
-const mult = s => Calc.multiplier(G, made.items[s].ores); console.log('multipliers', ['weapon', ...Calc.ARMOR].map(s => mult(s).toFixed(1)).join(' / ')); assert(mult('chestplate') > 24 && mult('chestplate') > mult('helmet'));
+const mult = s => Calc.multiplier(G, made.items[s].ores); console.log('multipliers', ['weapon', ...Calc.ARMOR].map(s => mult(s).toFixed(1)).join(' / ')); assert(mult('chestplate') > 24 && mult('chestplate') >= mult('leggings') && mult('leggings') >= mult('helmet'));
+// ores with the same share are where the multiplier does most: no trade gives the chestplate (then the leggings) a better one for free (the user, 2026-12-25)
+for (const [k, q] of [['chestplate', 'leggings'], ['chestplate', 'helmet'], ['leggings', 'helmet']]) made.items[k].ores.forEach((m, i) => made.items[q].ores.forEach((x, j) => {
+  const a = made.items[k].ores, z = made.items[q].ores, part = (l, n) => l[n][1] / l.reduce((t, y) => t + y[1], 0), put = (l, n, name) => l.map((y, p) => p === n ? [name, y[1]] : y);
+  if (a.some(y => y[0] === x[0]) || z.some(y => y[0] === m[0]) || Math.abs(part(a, i) - part(z, j)) > 0.02 || Calc.multiplier(G, put(a, i, x[0])) <= Calc.multiplier(G, a) + 1e-9) return;
+  const r = Calc.evaluate(G, Object.assign({}, made.items, { [k]: Object.assign({}, made.items[k], { ores: put(a, i, x[0]) }), [q]: Object.assign({}, made.items[q], { ores: put(z, j, m[0]) }) }), made.o);
+  assert(r.balance < M.balance * 0.9999, `${x[0]} belongs in the ${k}, ${m[0]} in the ${q}`); }));
 assert(M.balance > 1.3 * 104367);   // (the best of the Discord's Eclipse builds in this calculator, 2026-12-22)
 // a race's own bonus counts on top of the cap
 near(Calc.breakdown(G, { weapon: { name: 'Excalibur', ores: [['Aidaite', 45]] } }, { race: 'Kitsune' }).crit_dmg.cap, 165); near(Calc.breakdown(G, { weapon: { name: 'Excalibur', ores: [['Aidaite', 45]] } }, {}).crit_dmg.cap, 150);

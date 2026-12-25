@@ -32,7 +32,7 @@ const WORDS = {
   Shield: 'A chance that a hit does less. With more than one shield the highest chance counts, and what they block adds up.',
   'Life Steal': 'Each hit heals you a part of its damage, at most 8% of your health a hit.',
   Multiplier: 'The average of the multipliers of the ores in a piece, by how many of each you use. It decides the damage of a weapon and the health of armor. Bismuth, Ewalkerite and Fichilliumorite don\'t lower it.',
-  'Share of an ore': 'An ore gives its traits from 10% of the mix, and they grow until 30%. More than 30% adds nothing to them. Bismuth in a weapon and Ewalkerite in armor are whole from 10%.',
+  'Share of an ore': 'An ore gives its traits from 10% of the mix, and they grow until 30%. More than 30% adds nothing to them. Bismuth in a weapon, and Ewalkerite and Bizzarite in armor, are whole from 10%.',
   'Locking the type': 'With enough ores you are sure of the type (a Colossal Sword, a heavy chestplate). Molds then give you the exact item.',
   'Enhancing and sockets': 'Enhancing goes from +0 to +9 and makes a piece stronger. A socket for a rune opens at +3, +6 and +9. On an accessory it raises the main stat and the traits, and a new trait opens at those levels.',
   'Quality': 'How well you did the forging minigame: 100% is the best.',

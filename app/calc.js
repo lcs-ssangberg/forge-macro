@@ -57,6 +57,8 @@ var Calc = (function (E) {
     });
     var game = E.buildGameData(fight);
     // the same without what only builds up in a fight (sigils, Polar Shift, Constellation, Heaven's Ascent): the game's gear score leaves it out
+    // Bizzarite is whole from 10% on (the user and a build maker, 2026-12-25): Void Mark here, Void Phase with the armor
+    fight.ores.ores.forEach(function (o) { if (o.name === 'Bizzarite') { ['void_mark_chance', 'void_mark_boost'].forEach(function (k) { o.armor_stats[k].base = o.armor_stats[k].max; }); } });
     var calm = JSON.parse(JSON.stringify(data.calc));
     calm.ores.ores.forEach(function (o) {
       if (o.name === 'Frost Star') { ['lethality', 'crit_dmg', 'atk_speed'].forEach(function (k) { delete o.stats[k]; }); }
@@ -297,7 +299,7 @@ var Calc = (function (E) {
         shield += (d.shield || 0) * k;
         best.shield_chance = Math.max(best.shield_chance, (d.shield_chance || 0) * k);
         best.phantom = Math.max(best.phantom, (d.phantom || 0) * k);
-        best.void_phase = Math.max(best.void_phase, (galaxite && d.void_phase_galaxite || d.void_phase || 0) * k);
+        best.void_phase = Math.max(best.void_phase, galaxite && d.void_phase_galaxite || d.void_phase || 0);   // (Bizzarite: whole from 10% on)
         best.kindness = Math.max(best.kindness, (d.kindness || 0) * 12);   // (whole from 10% on)
         best.sacred = Math.max(best.sacred, (d.sacred || 0) * k);
         if (x.name === 'Merfarukite') { best.parry = Math.max(best.parry, 20 * k); }
@@ -748,6 +750,29 @@ var Calc = (function (E) {
         if (m[1] === 1) { m[0] = 'Bismuth'; } else if (l.length === 3 && l[0][1] === 4) { l[0][1] = 3; l.push(['Bismuth', 1]); } else { return; }   // (4 / 3 / 3: more than 30% of an ore adds nothing)
         if (ok(c) && score(c) >= floor) { b = { s: c, v: score(c) }; }
       });
+      return order(b);
+    }
+    /* The best multiplier on the chestplate, then the leggings, then the helmet (the user, 2026-12-25): traits work the same in any piece, so whole mixes can trade places, and ores with the same share. */
+    function order(b) {
+      var least = b.v * 0.999;
+      function has(l, n) { return l.some(function (m) { return m[0] === n; }); }
+      function all(l) { return l.reduce(function (t, m) { return t + m[1]; }, 0); }
+      function take(k, c) {
+        if (multiplier(G, c.mix[k]) <= multiplier(G, b.s.mix[k]) + 1e-9 || !ok(c) || score(c) < least) { return false; }
+        b = { s: c, v: score(c) }; return true;
+      }
+      function better(k, q) {   // one trade that helps k, with a piece that comes after it
+        var a = b.s.mix[k], z = b.s.mix[q], whole = copy(b.s);
+        if (!a || !z) { return false; }
+        whole.mix[k] = resize(z, all(a)); whole.mix[q] = resize(a, all(z));
+        return take(k, whole) || a.some(function (m, i) { return z.some(function (x, j) {
+          if (has(a, x[0]) || has(z, m[0]) || Math.abs(m[1] / all(a) - x[1] / all(z)) > 0.02) { return false; }
+          var c = copy(b.s); c.mix[k][i][0] = x[0]; c.mix[q][j][0] = m[0];
+          return take(k, c);
+        }); });
+      }
+      while (better('chestplate', 'leggings') || better('chestplate', 'helmet')) { /* until nothing helps */ }
+      while (better('leggings', 'helmet')) { /* the same */ }
       return b;
     }
     /* Something to start from with this weapon type: the ores there are most of (or any), or null when they can't make it. */

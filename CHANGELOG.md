@@ -19,6 +19,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **Echotite's echo grows with its share of the mix,** like other traits: a tenth of its chance at 10%, all of it at 30%. It counted in full from 10%, so the Optimizer put 10% of it in Golemites.
 - **A Golemite's rarity is that of its main ore** (the one you use most of, or of equals the one with the highest multiplier), as in the game. It was that of its rarest ore, so 1 Bismuth made any Golemite Divine.
 - **Some buffs go past the caps:** Aidaite's Constellation, Fireatacckite's sigils and Frost Star's Polar Shift now count on top of the caps of Lethality, Critical Damage and Attack Speed. About 6% more damage for a build at its caps.
+- **Bizzarite works fully from 10%:** its Void Mark (enemies take more damage) and its Void Phase (you dodge 12% of hits, 15% with Galaxite) no longer need 30%. More damage when you get hit, and more EHP, for builds with 10% of it.
+- **The Optimizer puts the best multiplier on the chestplate,** then the leggings, then the helmet, when that costs no damage.
 - **Golemites get the weapon-kind bonus too:** Invertite with a Graveyard weapon (Cursed Orb with Hellbound, Holy Iris with Holy) gives 1.8% Lethality and Attack Speed for each Golemite with 30% of it.
 - **Reverberation on accessories:** you can pick it as a trait on Eclipse accessories (1 to 4%, the same at every level). Only the highest one counts, and only on normal swings. The Optimizer uses it with perfect rolls only, because it is rare.
 - **Skill Cooldown upgrades count as maxed (level 5)** unless you typed in something else. Yours are lower? Change them under *Skills* in the Calculator.
