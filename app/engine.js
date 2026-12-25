@@ -1074,7 +1074,8 @@ var ForgeEngine = (function () {
       CONSTELLATIONS.forEach(function (c) { total += c[0]; });
       CONSTELLATIONS.forEach(function (c) {
         Object.keys(c[2]).forEach(function (stat) {
-          bonus[stat] += c[0] / total * c[1] * constellation * c[2][stat] / 100;
+          var star = c[0] / total * c[1] * constellation * c[2][stat] / 100;
+          bonus[stat] += star; (bonus.free = bonus.free || {})[stat] = (bonus.free[stat] || 0) + star;
         });
       });
     }
@@ -1094,6 +1095,7 @@ var ForgeEngine = (function () {
 
   function statTotals(build, game, oreContribs, armorBonus) {
     armorBonus = armorBonus || {};
+    function free(stat) { return (build.free[stat] || 0.0) + ((armorBonus.free || {})[stat] || 0.0); }
     var runes = runeTotals(build.rune_cells);
     var ach = parseTrait(build.achievement);
     var achStat = ach ? ach.stat : null;
@@ -1146,15 +1148,15 @@ var ForgeEngine = (function () {
     }
 
     return {
-      lethality: Math.min(lethality, CAPS.lethality)
+      lethality: Math.min(lethality - free('lethality'), CAPS.lethality) + free('lethality')
         + raceValue(UNCAPPED_RACE_LETHALITY, race)
         + raceValue(UNCAPPED_CLASS_LETHALITY, cls)
         + warbringer + (race === 'Minotaur' && build.hp_missing > 0.5 ? RACE_BERSERK.Minotaur : 0.0),
       crit_chance: Math.min(crit_chance, CAPS.crit_chance) + (inGrove ? DRYAD_GROVE_CRIT_CHANCE : 0.0),
-      crit_dmg: Math.min(crit_dmg, CAPS.crit_dmg)
+      crit_dmg: Math.min(crit_dmg - free('crit_dmg'), CAPS.crit_dmg) + free('crit_dmg')
         + raceValue(UNCAPPED_RACE_CRIT_DMG, race)
         + (inGrove ? DRYAD_GROVE_CRIT_DMG : 0.0),
-      atk_speed: Math.min(atk_speed, CAPS.atk_speed)
+      atk_speed: Math.min(atk_speed - free('atk_speed'), CAPS.atk_speed) + free('atk_speed')
         + raceValue(UNCAPPED_RACE_ATK_SPEED, race)
         + raceValue(UNCAPPED_CLASS_ATK_SPEED, cls)
         + lordOfWar
@@ -1385,6 +1387,7 @@ var ForgeEngine = (function () {
       night: b.night === true,
       armor_crit_dmg: num(b.armor_crit_dmg),
       armor_lethality: num(b.armor_lethality),
+      free: b.free || {},
       armor_atk_speed: num(b.armor_atk_speed),
       weapon_damage: num(b.weapon_damage),
       armor_helmet: typeof b.armor_helmet === 'string' ? b.armor_helmet : '',

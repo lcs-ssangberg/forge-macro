@@ -50,8 +50,8 @@ var Sim = (function (E, Calc) {
       var t = 0, cool = {}, burning = {}, hits = 0, spirits = [], shift = -1, shiftTill = 0, con = null, conAt = -1, mark = -1, markAt = -99, free = 0, ready = [0, 0], turn = 0, more = 1, moreTill = 0;
       var polarAt = rnd() * 40, starsAt = rnd() * 15;   // (when they change is not known: any moment)
       function add(k, v) { sum[k] = (sum[k] || 0) + v * (t <= moreTill ? more : 1); }
-      function now() {   // the four stats at this moment
-        var m = Object.assign({}, base), phase = Math.floor((t + polarAt) / 10) % 4, c = Math.floor((t + starsAt) / 15);
+      function now() {   // the four stats at this moment: those three buffs go past the caps
+        var m = STATS.reduce(function (r, k) { r[k] = Math.min(E.CAPS[k], base[k] - over[k]) + over[k]; return r; }, {}), phase = Math.floor((t + polarAt) / 10) % 4, c = Math.floor((t + starsAt) / 15);
         if (phase === 0) { m.atk_speed += 4 * polar.atk_speed; } else if (phase === 2) { m.lethality += 4 * polar.lethality; } else if (phase === 3) { m.crit_dmg += 4 * polar.crit_dmg; }
         if (c !== conAt) { conAt = c; var r = rnd() * weight; con = E.CONSTELLATIONS.filter(function (x) { return (r -= x[0]) < 0; })[0] || E.CONSTELLATIONS[0]; }
         // (each lasts the 15 s until the next one)
@@ -61,7 +61,6 @@ var Sim = (function (E, Calc) {
           if (t - markAt >= 15) { markAt = t; mark = Math.floor(rnd() * 5); }
           if (t - markAt < 8) { if (mark < 3) { var k = Object.keys(SIGIL)[mark]; m[k] += SIGIL[k] / 100 * sigil; } else if (mark === 3) { m.blast = 1 + Calc.SIGIL_BLAST * sigil; } }
         }
-        STATS.forEach(function (k) { m[k] = Math.min(E.CAPS[k], m[k] - over[k]) + over[k]; });
         return m;
       }
       function strike(m, crit) { return pl.parts.forged * (1 + m.lethality) * night * (crit ? pl.parts.crit - pl.crit_dmg + m.crit_dmg : 1); }

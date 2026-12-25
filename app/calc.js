@@ -87,7 +87,7 @@ var Calc = (function (E) {
   function evaluate(G, items, o) {
     o = o || {};
     if (o.macro) { o = Object.assign({}, o, { blocks: 0 }); }   // (standing still: no movement, dashes, blocks or parries)
-    var add = {}, golems = [], calmGolems = [], weapon = items.weapon || {}, wslots = slots(weapon);
+    var add = {}, free = { lethality: 0, crit_dmg: 0, atk_speed: 0 }, FREE = Object.keys(free), golems = [], calmGolems = [], weapon = items.weapon || {}, wslots = slots(weapon);
     function put(k, v) {
       var how = (STATS.filter(function (s) { return s[0] === k; })[0] || [])[2];
       if (!(v > 0 || v < 0)) { return; }
@@ -126,11 +126,17 @@ var Calc = (function (E) {
       });
       st.level = +g.level || 0;
       golems.push(st); calmGolems.push(made.calm);
+      FREE.forEach(function (k) { free[k] += made.stats[k] - made.calm[k]; });
     });
     // Frost Wyrm: +22% weapon damage against slowed enemies (skills too: a build maker in the Discord, 2026-12-24). Frost Star or a Chill Dust rune keeps them slowed
     // shortcut: only a slow that is nearly always on counts, not freezes and stuns; add those when their share of the time is known. Burning or poisoned: +10% (below)
     // Wendigo: +14% below half health, so the second half goes that much faster
     var list = E.mergeSlots(wslots, G.game.select_ore), shares = E.slotShares(list);
+    // what goes past the caps: sigils and Polar Shift (the build maker, 2026-12-25), which are what the fight's ores have more than the calm ones. Constellation: in the engine
+    FREE.forEach(function (k) { list.forEach(function (x, i) {
+      function most(game) { return (((game._ore_index.get(x.name) || {}).stats || {})[k] || { max: 0 }).max; }
+      free[k] += (most(G.game) - most(G.calm)) * strength(shares[i]) / 100;
+    }); });
     var prey = o.race === 'Frost Wyrm' && (list.some(function (x, i) { return x.name === 'Frost Star' && strength(shares[i]); }) || (weapon.runes || []).slice(0, sockets(weapon)).some(function (r) { return r && r.name === 'Chill Dust'; })) ? 1.22 : o.race === 'Wendigo' ? 2 / (1 + 1 / 1.14) : 1;
     var hp = health(G, items, o, add, wslots);
     var ab = {};
@@ -142,7 +148,7 @@ var Calc = (function (E) {
       slots: wslots, weapon_name: weapon.name || '', quality: weapon.quality == null ? 100 : +weapon.quality, forge_level: +weapon.enhance || 0,
       race: known ? known.name : '', bonus_weapon_type: w ? w.type : '', achievement: ARMOR_SMITH.indexOf(o.achievement) < 0 && o.achievement || '',
       night: night, armor_lethality: (add.lethality || 0) / 100, armor_crit_chance: (add.crit_chance || 0) / 100, armor_crit_dmg: (add.crit_dmg || 0) / 100,
-      armor_atk_speed: (add.atk_speed || 0) / 100, weapon_damage: (1 + (add.weapon_damage || 0) / 100) * prey - 1, abilities: ab, golemites: golems,
+      free: free, armor_atk_speed: (add.atk_speed || 0) / 100, weapon_damage: (1 + (add.weapon_damage || 0) / 100) * prey - 1, abilities: ab, golemites: golems,
       armor_helmet: setName((items.helmet || {}).name || ''), armor_chestplate: setName((items.chestplate || {}).name || ''),
       armor_leggings: setName((items.leggings || {}).name || ''), armor_ores: ARMOR.map(function (s) { return slots(items[s]); }),
       hits_taken: +o.hits_taken || 0, damage_taken: +o.damage_taken || 0, hp_missing: (+o.hp_missing || 0) / 100, orc_lord_hp_missing: (+o.hp_missing || 0) / 100, allies: +o.allies || 0, max_hp: hp.hp
@@ -231,7 +237,7 @@ var Calc = (function (E) {
     // or timed ones (theforge.gg/gear-score; players in the Discord 2026-12-14). Kitsune's bonuses come after it, those of the other races are in it (the user,
     // 2026-12-22). It is the same by day and at night (the user, in the game)
     Object.defineProperty(b, 'gear_score', { enumerable: true, get: function () {
-      var dps = E.calculate(Object.assign({}, build, { race: build.race === 'Kitsune' ? '' : build.race, night: false, golemites: calmGolems, hp_missing: 0, orc_lord_hp_missing: 0, hits_taken: 0, allies: 0,
+      var dps = E.calculate(Object.assign({}, build, { race: build.race === 'Kitsune' ? '' : build.race, night: false, free: {}, golemites: calmGolems, hp_missing: 0, orc_lord_hp_missing: 0, hits_taken: 0, allies: 0,
         weapon_damage: (add.weapon_damage || 0) / 100 - (set === 'Dusk' && night ? 0.2 : 0) }), G.calm).weapon_dps;
       return Math.sqrt(Math.max(0, dps) * Math.max(0, hp.hp / (1 - hp.lasting / 100)));
     } });

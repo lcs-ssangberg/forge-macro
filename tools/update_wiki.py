@@ -87,6 +87,19 @@ PATCHES = [
     ("      active_traits: activeTraits(build, shares, game),\n", ""),
     # what the simulated fight (app/sim.js) needs
     ("      trait_damage_multiplier: tdm\n", "      trait_damage_multiplier: tdm,\n      parts: { procs: procs, crit: critMult, forged: forged * bravery * voidMult }\n"),
+    # Constellation, sigils and Polar Shift go past the caps (the build maker, 2026-12-25); free = the last two, from calc.js
+    ("          bonus[stat] += c[0] / total * c[1] * constellation * c[2][stat] / 100;",
+     "          var star = c[0] / total * c[1] * constellation * c[2][stat] / 100;\n          bonus[stat] += star; (bonus.free = bonus.free || {})[stat] = (bonus.free[stat] || 0) + star;"),
+    ("      armor_lethality: num(b.armor_lethality),\n",
+     "      armor_lethality: num(b.armor_lethality),\n      free: b.free || {},\n"),
+    ("    armorBonus = armorBonus || {};\n",
+     "    armorBonus = armorBonus || {};\n    function free(stat) { return (build.free[stat] || 0.0) + ((armorBonus.free || {})[stat] || 0.0); }\n"),
+    ("      lethality: Math.min(lethality, CAPS.lethality)\n",
+     "      lethality: Math.min(lethality - free('lethality'), CAPS.lethality) + free('lethality')\n"),
+    ("      crit_dmg: Math.min(crit_dmg, CAPS.crit_dmg)\n",
+     "      crit_dmg: Math.min(crit_dmg - free('crit_dmg'), CAPS.crit_dmg) + free('crit_dmg')\n"),
+    ("      atk_speed: Math.min(atk_speed, CAPS.atk_speed)\n",
+     "      atk_speed: Math.min(atk_speed - free('atk_speed'), CAPS.atk_speed) + free('atk_speed')\n"),
     # a Golemite's rarity is that of its main ore: the most of it, of equals the highest multiplier (the user and the game's own text, 2026-12-25), not the rarest one in it
     ("    var rarities = game.ore_rarity || {};\n    var best = -1;",
      "    var rarities = game.ore_rarity || {};\n    var main = null, best = -1;"),

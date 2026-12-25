@@ -169,8 +169,8 @@ near(Calc.evaluate(G, post, Object.assign({ skills: { 'Great Axe': [[460, 1.55],
 near(Calc.evaluate(G, post, Object.assign({ mastery: 100 }, night)).lethality, a1.lethality + 0.1); near(Calc.evaluate(G, bare, { mastery: 50 }).lethality, 0.05);
 
 // Kitsune's bonuses come on top of the caps
-const over = Object.assign({}, legend, { ring: { rows: [['lethality', 900], ['atk_speed', 900], ['crit_dmg', 900]] } }), kit = Calc.evaluate(G, over, { race: 'Kitsune' });
-near(kit.lethality, 3.2); near(kit.atk_speed, 1.7); near(kit.crit_dmg, 1.65);
+const over = Object.assign({}, legend, { ring: { rows: [['lethality', 900], ['atk_speed', 900], ['crit_dmg', 900]] } }), kit = Calc.evaluate(G, over, { race: 'Kitsune' }), dull = Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Kitsunite', 50]] }, ring: over.ring }, { race: 'Kitsune' });
+near(dull.lethality, 3.2); near(dull.atk_speed, 1.7); near(dull.crit_dmg, 1.65);
 // Foxfire set off again while it is active does nothing: 3 s on, then the wait for the next one (a build maker, 2026-12-24)
 near(kit.foxfire_dps, kit.unforged_damage * 0.3 * 3 / (3 + 1 / (0.5 * kit.attack_rate)));
 const list = Calc.races(G, legend, {}, 'dps');
@@ -244,6 +244,11 @@ const echo = (name, rows, n = 15) => { const r = Calc.evaluate(G, { weapon: { na
 // ... and only of a swing, never of a skill (the user, 2026-12-24)
 const echoed = Calc.evaluate(G, { weapon: { name: "Executioner's Greataxe", ores: [['Aidaite', 28], ['Echotite', 12]] } }, { mastery: 100, with_skills: true }); assert(echoed.skills_dps > 0); near(echoed.reverberation_dps / echoed.weapon_dps, 9 / 101);
 const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Krampus', hits_taken }); near(kr(1).skills_dps / kr(0).skills_dps, 1.3);
+
+// sigils, Polar Shift and Constellation go past the caps (the build maker, 2026-12-25), everything else stops there; the gear score has none of them
+{ const full = [['lethality', 1000], ['crit_dmg', 1000], ['atk_speed', 1000]], at = (ores, x) => Calc.evaluate(G, Object.assign({ weapon: { name: 'Excalibur', ores, rows: full } }, x), {}), plain = at([['Kitsunite', 50]]), both = at([['Fireatacckite', 15], ['Frost Star', 15], ['Kitsunite', 20]]);
+  [['lethality', 3, 0.0213, 0.025], ['crit_dmg', 1.5, 0.016, 0.025], ['atk_speed', 1.5, 0.016, 0.025]].forEach(([k, cap, sigils, polar]) => { near(plain[k], cap); near(both[k], cap + sigils + polar, 1e-3); });
+  near(at([['Kitsunite', 50]], { golem1: { ores: [['Frost Star', 10]], level: 25 } }).crit_dmg, 1.5 + 0.025 * 0.28); assert(at([['Kitsunite', 50]], { helmet: { name: "Dreadhorn's Helmet", ores: [['Aidaite', 40]] } }).atk_speed > 1.5); }
 
 // a Golemite is as rare as its main ore, and one of 9 Kitsunite and 1 Bismuth has what the game shows (the user's screenshots, 2026-12-25)
 const golem = (...ores) => require('../app/engine.js').golem(ores.map(([name, amount]) => ({ name, amount })), G.game);
