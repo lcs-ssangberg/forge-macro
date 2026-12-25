@@ -37,7 +37,7 @@ const WORDS = {
   'Enhancing and sockets': 'Enhancing goes from +0 to +9 and makes a piece stronger. A socket for a rune opens at +3, +6 and +9. On an accessory it raises the main stat and the traits, and a new trait opens at those levels.',
   'Quality': 'How well you did the forging minigame: 100% is the best.',
   'Weapon mastery': 'Your level with this type of weapon (T, Mastery). It opens skills and gives bonuses at 30, 60, 90 and 100.',
-  Golemite: 'It fights beside you, and passes a part of its ores\' weapon traits on to you.',
+  Golemite: 'It fights beside you, and passes a part of its ores\' traits on to you. How big a part depends on the rarity of its main ore: the one you use most of, or of equals the one with the highest multiplier. Divine gives the most, 30%.',
   Cap: 'Most stats stop at a maximum: what goes over it does nothing. "Where your stats come from" in the Calculator shows what is wasted. Kitsune\'s bonuses come on top of the caps.',
   'Gear, pieces and setups': 'Gear is everything you own. A setup says which piece you wear in each slot, so one piece can be in two setups: change it, and it changes in both, unless you press "Make it separate".',
 };

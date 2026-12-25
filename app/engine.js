@@ -878,12 +878,12 @@ var ForgeEngine = (function () {
 
   function golemiteRarity(slots, game) {
     var rarities = game.ore_rarity || {};
-    var best = -1;
+    var main = null, best = -1;
     for (var i = 0; i < slots.length; i++) {
       var slot = slots[i];
       if (!(slot.amount > 0) || slot.name === game.select_ore) { continue; }
       var rank = GOLEMITE_RARITY_ORDER.indexOf(rarities[slot.name]);
-      if (rank > best) { best = rank; }
+      if (!main || slot.amount > main.amount || (slot.amount === main.amount && slotPower(slot, game) > slotPower(main, game))) { main = slot; best = rank; }
     }
     return best < 0 ? null : GOLEMITE_RARITY_ORDER[best];
   }
