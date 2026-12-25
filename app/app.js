@@ -34,7 +34,7 @@ const WORDS = {
   Multiplier: 'The average of the multipliers of the ores in a piece, by how many of each you use. It decides the damage of a weapon and the health of armor. Bismuth, Ewalkerite and Fichilliumorite don\'t lower it.',
   'Share of an ore': 'An ore gives its traits from 10% of the mix, and they grow until 30%. More than 30% adds nothing to them. Bismuth in a weapon and Ewalkerite in armor are whole from 10%.',
   'Locking the type': 'With enough ores you are sure of the type (a Colossal Sword, a heavy chestplate). Molds then give you the exact item.',
-  'Enhancing and sockets': 'Enhancing goes from +0 to +9 and makes a piece stronger. A socket for a rune opens at +3, +6 and +9.',
+  'Enhancing and sockets': 'Enhancing goes from +0 to +9 and makes a piece stronger. A socket for a rune opens at +3, +6 and +9. On an accessory it raises the main stat and the traits, and a new trait opens at those levels.',
   'Quality': 'How well you did the forging minigame: 100% is the best.',
   'Weapon mastery': 'Your level with this type of weapon (T, Mastery). It opens skills and gives bonuses at 30, 60, 90 and 100.',
   Golemite: 'It fights beside you, and passes a part of its ores\' weapon traits on to you.',
@@ -140,17 +140,18 @@ function namesFor(kind) {
   if (kind === 'weapon') return D.calc.weapons.weapons.map(w => ({ name: w.name, image: (D.weapons[w.name] || {}).image, group: w.type, note: `${w.type} · ${fmt(w.damage, 2)} dmg · ${fmt(w.interval, 2)}s` }));
   if (Calc.ARMOR.includes(kind)) return D.armor.filter(a => Calc.pieceSlot(a.name) === kind).map(a => ({ name: a.name, image: a.image, group: a.category, note: `${a.category} · ${a.health} health` }));
   if (kind === 'golem') return [{ name: 'Golemite', note: '' }];
-  return D.accessories.accessories.filter(a => a.slot.toLowerCase() === kind).map(a => ({ name: a.name, image: a.image, rarity: setOf(a.name).rarity, note: `${a.min} to ${a.max}` }));
+  return D.accessories.accessories.filter(a => a.slot.toLowerCase() === kind).map(a => ({ name: a.name, image: a.image, rarity: setOf(a.name).rarity, note: `${Calc.mainAt(G, a.name, 0)} to ${Calc.mainAt(G, a.name, setOf(a.name).maxUpgrade)}%` }));
 }
 function newItem(kind, name) {
   const i = { id: uid(), kind, name, ores: [], rows: [], quality: 100, enhance: 0 };
   if (!(kind in Calc.ACCESSORIES)) i.ratio = true;
   if (kind === 'golem') i.level = 1;
   if (kind === 'earring') i.stat = weaponType() || undefined;
-  if (kind in Calc.ACCESSORIES) i.main = parseFloat(D.accessories.accessories.find(a => a.name === name).min) || 0;
+  if (kind in Calc.ACCESSORIES) i.main = Calc.mainAt(G, name, 0);
   store.items.push(i);
   return i;
 }
+const enhance = (i, n) => Object.assign(i, Calc.enhanceTo(G, i, n));   // (accessories: the main stat and the traits go with the level)
 const weaponType = () => (G.game._weapon_index.get(itemIn('weapon')?.name) || {}).type;
 const mainName = i => i.kind === 'belt' ? statName(i.stat || 'lethality') : i.kind === 'earring' ? `${i.stat || 'Weapon'} Damage` : MAIN[i.kind].replace(' %', '');
 const unit = k => /_time$|_cooldown$/.test(k) ? 's' : '%';
@@ -415,6 +416,7 @@ function openCode(text) {   // someone else's: only known names and plain number
     });
     if (kind === 'golem') it.level = num(i.level);
     if (kind === 'belt' && Calc.BELT.includes(i.stat) || kind === 'earring' && D.mastery[i.stat]) it.stat = i.stat;
+    if (kind in Calc.ACCESSORIES) enhance(it, Calc.accLevel(G, it));
     made.push(it); slots[s] = it.id;
   }
   if (!made.length) throw new Error('There is no gear in this code.');
@@ -534,7 +536,7 @@ function details(i) {
       h('div', { class: 'cols c2' }, h('div', {},
         block('The piece itself', w && [line('Base damage', fmt(w.damage, 2)), line('Seconds a hit', fmt(w.interval, 2)), line('Damage a second, bare', fmt(w.damage / w.interval, 1)), line('Range', x.range)], Calc.ARMOR.includes(i.kind) && line('Base health', x.health),
           filled && gear && [line('Ore multiplier', '×' + fmt(Calc.multiplier(G, i.ores), 2), 'Multiplier'), line('Quality', fmt(i.quality) + '%', 'Quality'), line('Enhanced', '+' + (i.enhance || 0) + `, ${Calc.sockets(i)} of 3 sockets open`, 'Enhancing and sockets'), line(`${power(i, solo)[0]} now`, h('b', { class: 'gold' }, power(i, solo)[1]))],
-          acc && [i.id && line(mainName(i), roll(i.main || 0, parseFloat(x.min), parseFloat(x.max))), !i.id && line(MAIN[i.kind].replace(' %', ''), `${x.min} to ${x.max}`), (i.rows || []).map(r => { const t = can.find(q => q[0] === r[0]); return line(statName(r[0]), t ? roll(r[1], t[1], t[2]) : r[1] + unit(r[0])); })]),
+          acc && [i.id && line('Enhanced', `+${i.enhance} of +${acc.maxUpgrade}`, 'Enhancing and sockets'), i.id && line(mainName(i), h('b', { class: 'gold' }, (i.main || 0) + '%')), !i.id && line(MAIN[i.kind].replace(' %', ''), `${Calc.mainAt(G, i.name, 0)} to ${Calc.mainAt(G, i.name, acc.maxUpgrade)}%`), (i.rows || []).map(r => { const t = can.find(q => q[0] === r[0]); return line(statName(r[0]), t ? roll(r[1], t[1], t[2]) : r[1] + unit(r[0])); })]),
         filled && block('Stats it gives', gives(), i.kind === 'golem' && h('p', { class: 'dim small' }, 'Its own hits are counted in "Damage a second" above.'))),
         h('div', {}, gear && x.lock && block('Forging it', line('Ores to be sure of the type', x.lock, 'Locking the type'), line('Fewest ores it can come from', x.min), line('Chance without molds', x.chance), line('Molds for exactly this one', x.molds), line('Price', x.price)),
         bonus && block(`${set} set`, line('Pieces in the set', `${bonus.slots.map(s => SLOT_NAMES[s].toLowerCase()).join(', ')}`), line('Bonus of the full set', [bonus.lethality && `+${fmt(100 * bonus.lethality, 1)}% Lethality`, bonus.atk_speed && `+${fmt(100 * bonus.atk_speed, 1)}% Attack Speed`].filter(Boolean).join(', ')), line('Only with', named([...bonus.types, ...bonus.classes.map(c => c + ' weapons')])),
@@ -543,7 +545,7 @@ function details(i) {
           gear && inRunes(i).length > 0 && block('Runes', sameRunes(i).map(([r, n]) => { const q = D.runes.find(z => z.name === r.name); return h('div', { class: 'row part' }, pic(q?.image, r.name), h('div', { class: 'grow' }, n > 1 && h('b', { class: 'gold' }, n + ' × '), h('b', {}, r.name), h('div', { class: 'small' }, [...r.main, ...r.rows].map(m => `${statName(m[0])} ${m[1]}${unit(m[0])}`).join(' · ')), q && h('div', { class: 'dim small' }, q.text))); })))),
       have.length > 0 && block(`Ores: ${fmt(total)} in the forge`, mixBar(i.ores), have.map(([n, c], k) => { const s = c / (total || 1), o = D.ores[n], own = store.ores[n] || 0, full = Calc.strength(s); return h('div', { class: 'row part' }, pic(o.image, n), h('div', { class: 'grow' }, h('div', { class: 'row between' }, h('span', {}, h('span', { class: 'legend', style: `background:${PARTS[k]}` }), h('b', { class: 'num' }, c + ' '), oreName(n)), h('span', { class: 'dim small num' }, `${fmt(100 * s, 1)}% of the mix · traits at ${fmt(100 * full)}% · ×${G.game._ore_index.get(n)?.multiplier} · `, h('span', { class: i.made || own >= c ? 'good' : 'bad' }, i.made ? 'forged' : `you have ${fmt(own)}`))),
         h('div', { class: 'small' }, does(n).length ? traitList(does(n)) : h('span', { class: 'dim' }, 'No traits here, only its multiplier.')), o.where && h('div', { class: 'dim small' }, 'From: ' + o.where))); }), h('p', { class: 'dim small' }, 'The numbers in the traits are those at 30% of the mix. An ore gives nothing below 10%, and nothing extra above 30%.')),
-      gear && i.ores.length > 0 && block('At every enhance level', h('div', { class: 'levels' }, Array.from({ length: 10 }, (_, n) => h('div', { class: n === +i.enhance ? 'now' : '' }, h('b', {}, '+' + n), h('span', { class: 'num' }, level(n)[1]), h('span', { class: 'dim small' }, n && n % 3 === 0 ? 'socket' : ''))))),
+      (acc || gear && i.ores.length > 0) && block('At every enhance level', h('div', { class: 'levels' }, Array.from({ length: acc ? acc.maxUpgrade + 1 : 10 }, (_, n) => h('div', { class: n === +i.enhance ? 'now' : '' }, h('b', {}, '+' + n), h('span', { class: 'num' }, acc ? Calc.mainAt(G, i.name, n) + '%' : level(n)[1]), h('span', { class: 'dim small' }, n && n % 3 === 0 ? acc ? 'trait' : 'socket' : '')))), acc && h('p', { class: 'dim small' }, 'The main stat at each level. Traits grow by the same 10% a level, and a new one opens at +3, +6 and +9.')),
       i.id && h('div', { class: 'row between foot' }, h('span', { class: 'dim small' }, usedIn(i).length ? 'Worn in ' + usedIn(i).join(', ') : 'Not worn in a setup'), h('div', { class: 'row' }, h('button', { onclick: () => { d.close(); store.items.push(copyOf(i)); save(); render(); toast('There is a copy in All my gear.'); } }, 'Copy'),
         sure('Delete', () => { d.close(); store.items = store.items.filter(q => q !== i); store.setups.forEach(s => { for (const q in s.slots) if (s.slots[q] === i.id) delete s.slots[q]; }); save(); render(); }, 'Delete ' + i.name)))));
   d.setAttribute('aria-label', i.name); d.showModal();
@@ -561,10 +563,10 @@ function roll(name, value, low, high, set, mark = '%') {   // a slider over what
 }
 /* The traits a piece can have, as buttons: at most three. rows is the list to change; gives the parts to show, and which rows they are. */
 function traitRows(can, rows) { const seen = {}; return rows.filter(r => can.some(t => t[0] === r[0]) && !seen[r[0]] && (seen[r[0]] = 1)); }
-function traitPicker(can, rows, again) {
+function traitPicker(can, rows, again, most = 3) {
   const on = traitRows(can, rows);
   return [h('div', { class: 'row chips' }, can.map(([k, low, high]) => { const r = on.find(x => x[0] === k);
-    return h('button', { class: 'chip' + (r ? ' on' : ''), 'aria-pressed': String(!!r), disabled: !r && on.length >= 3, onclick: () => { if (r) rows.splice(rows.indexOf(r), 1); else rows.push([k, high]); again(); } }, statName(k)); })),
+    return h('button', { class: 'chip' + (r ? ' on' : ''), 'aria-pressed': String(!!r), disabled: !r && on.length >= most, onclick: () => { if (r) rows.splice(rows.indexOf(r), 1); else rows.push([k, high]); again(); } }, statName(k)); })),
     on.map(r => { const t = can.find(x => x[0] === r[0]); return roll(statName(r[0]), r[1], t[1], t[2], v => { r[1] = v; }); })];
 }
 function runeBox(i, again) {   // three sockets
@@ -584,6 +586,7 @@ function runeBox(i, again) {   // three sockets
         h('div', { class: 'dim small', style: 'margin:8px 0 6px' }, can.length > 1 ? 'Its traits, at most three. They start at the best roll: set what yours has.' : 'Its trait. The other ones an armor rune can have do nothing for damage or health.'), traitPicker(can, r.rows, again)]);
   })];
 }
+const levels = (i, most, put) => [h('h3', { style: 'margin-top:18px' }, 'Enhanced ', help('Enhancing and sockets')), h('div', { class: 'row' }, h('div', { class: 'seg' }, Array.from({ length: most + 1 }, (_, n) => h('button', { class: +i.enhance === n ? 'on' : '', style: 'padding:5px 9px', 'aria-label': 'Enhance +' + n, 'aria-pressed': String(+i.enhance === n), onclick: () => put(n) }, '+' + n))))];
 function editor(i) {
   const extra = i.kind in Calc.ACCESSORIES, again = () => { save(); render(); };
   const share = k => { const t = i.ores.reduce((s, x) => s + x[1], 0), p = t ? 100 * i.ores[k][1] / t : 0; return t ? (i.ratio ? `${amounts(i)[k][1]} ores · ` : '') + fmt(p) + '%' + (p < 10 ? ' · no traits' : '') : ''; };
@@ -591,16 +594,17 @@ function editor(i) {
   const shares = () => { document.querySelectorAll('.share').forEach((e, k) => { e.textContent = share(k); }); $('#locks').textContent = locks(); document.querySelectorAll('.mix i').forEach((e, k) => { e.style.flexGrow = i.ores[k][1]; }); };
   const does = x => Calc.ARMOR.includes(i.kind) ? x.armor : x.weapon;
   const can = extra ? Calc.traits(G, i) : [], shown = traitRows(can, i.rows).slice(0, 3), others = i.rows.filter(r => !shown.includes(r));
-  const a = extra && D.accessories.accessories.find(x => x.name === i.name), kind = i.kind === 'weapon' ? G.game._weapon_index.get(i.name)?.type : kindName(i.kind);
+  const kind = i.kind === 'weapon' ? G.game._weapon_index.get(i.name)?.type : kindName(i.kind);
   const also = store.setups.filter(x => x !== setup && Object.values(x.slots).includes(i.id)).map(x => x.name);
   return [h('div', { class: 'row', style: `margin-bottom:14px;--r:${tint(i)}` }, h('span', { class: 'framed large' }, pic(imageOf(i), i.name), badge(i)), h('div', { class: 'grow' }, h('div', { class: 'iname', style: 'font-size:20px' }, i.name), h('div', { class: 'dim small' }, kind), h('div', { class: 'row', style: 'margin-top:8px;gap:6px' },
-      i.kind !== 'golem' && h('button', { class: 'flat', onclick: () => pick('Change to another piece with the same ores and stats', namesFor(i.kind), n => { i.name = n; delete i.total; again(); }) }, 'Change'), slotButtons(), h('button', { class: 'flat', onclick: () => details(i) }, 'Details'), h('button', { class: 'flat', onclick: () => { delete setup.slots[slot]; again(); } }, 'Take off')))),
+      i.kind !== 'golem' && h('button', { class: 'flat', onclick: () => pick('Change to another piece with the same ores and stats', namesFor(i.kind), n => { i.name = n; delete i.total; if (extra) enhance(i, i.enhance); again(); }) }, 'Change'), slotButtons(), h('button', { class: 'flat', onclick: () => details(i) }, 'Details'), h('button', { class: 'flat', onclick: () => { delete setup.slots[slot]; again(); } }, 'Take off')))),
     also.length > 0 && h('div', { class: 'note row' }, h('span', { class: 'grow' }, `Also worn in ${also.join(', ')}: what you change here changes there too.`), h('button', { onclick: () => { const c = copyOf(i); store.items.push(c); setup.slots[slot] = c.id; again(); } }, 'Make it separate')),
-    extra ? [
-      h('h3', {}, 'Main stat'), i.kind === 'belt' && h('div', { class: 'row chips' }, Calc.BELT.map(k => h('button', { class: 'chip' + ((i.stat || 'lethality') === k ? ' on' : ''), 'aria-pressed': String((i.stat || 'lethality') === k), onclick: () => { i.stat = k; again(); } }, statName(k)))),
-      i.kind === 'earring' && h('div', { class: 'row chips' }, Object.keys(D.mastery).map(k => h('button', { class: 'chip' + (i.stat === k ? ' on' : ''), 'aria-pressed': String(i.stat === k), onclick: () => { i.stat = k; again(); } }, k))),
-      roll(mainName(i), i.main || 0, parseFloat(a.min), parseFloat(a.max), v => { i.main = v; }), i.kind === 'earring' && (i.stat ? weaponType() && i.stat !== weaponType() && h('p', { class: 'bad small' }, `Not counted: it is for a ${i.stat} and you wear a ${weaponType()}.`) : h('p', { class: 'dim small' }, 'Pick the weapon type it says in the game: its main stat only works with that. Until then it counts for any weapon.')),
-      h('h3', { style: 'margin-top:18px' }, 'Traits'), h('p', { class: 'dim small', style: 'margin:0 0 8px' }, `The ones ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind.toLowerCase()} can have that count for damage or health, at most three. A new one starts at the best roll at the highest upgrade: set what yours has.`), traitPicker(can, i.rows, again)]
+    extra ? [levels(i, setOf(i.name).maxUpgrade, n => { enhance(i, n); again(); }),
+      h('h3', { style: 'margin-top:18px' }, 'Main stat'), i.kind === 'belt' && h('div', { class: 'row chips' }, Calc.BELT.map(k => h('button', { class: 'chip' + ((i.stat || 'lethality') === k ? ' on' : ''), 'aria-pressed': String((i.stat || 'lethality') === k), onclick: () => { i.stat = k; again(); } }, statName(k)))),
+      i.kind === 'earring' && h('div', { class: 'row chips' }, Object.keys(D.mastery).map(k => h('button', { class: 'chip' + (i.stat === k ? ' on' : ''), 'aria-pressed': String(i.stat === k), onclick: () => { i.stat = k; enhance(i, i.enhance); again(); } }, k))),
+      h('div', { class: 'line' }, h('span', {}, mainName(i)), h('b', { class: 'num gold' }, (i.main || 0) + '%')), i.main > 0 && h('p', { class: 'dim small', style: 'margin:0' }, 'It has no roll: the level decides it.'), i.kind === 'earring' && (i.stat ? weaponType() && i.stat !== weaponType() && h('p', { class: 'bad small' }, `Not counted: it is for a ${i.stat} and you wear a ${weaponType()}.`) : h('p', { class: 'dim small' }, 'Pick the weapon type it says in the game: its main stat only works with that. Until then it ' + (i.main ? 'counts for any weapon.' : 'is not counted.'))),
+      h('h3', { style: 'margin-top:18px' }, 'Traits'), h('p', { class: 'dim small', style: 'margin:0 0 8px' }, `The ones ${/^[aeiou]/i.test(kind) ? 'an' : 'a'} ${kind.toLowerCase()} can have that count for damage or health. One opens at +3, +6 and +9. The ranges are those at +${i.enhance || 0}; a new one starts at the best roll: set what yours has.`), traitPicker(can, i.rows, again, Math.floor(i.enhance / 3)),
+      i.shut?.length > 0 && h('p', { class: 'dim small' }, `Not open at +${i.enhance}, so not counted: ${i.shut.map(r => statName(r[0])).join(', ')}. Back when you enhance it further.`)]
     : [h('div', { class: 'row between', style: 'margin-bottom:10px' }, h('h3', { style: 'margin:0' }, 'Ores ', help('Share of an ore')), seg('How you type the ores', [[true, 'Ratio'], [false, 'Amounts']], !!i.ratio, v => {
         if (v) { const n = i.ores.map(o => o[1]).filter(Boolean), by = n.reduce((a, b) => { while (b) [a, b] = [b, a % b]; return a; }, 0) || 1; if (n.length) i.total = n.reduce((a, b) => a + b, 0); i.ores = i.ores.map(o => [o[0], o[1] / by]); }
         else { i.ores = amounts(i).map(o => [...o]); delete i.total; }
@@ -611,7 +615,7 @@ function editor(i) {
       i.ores.length < Calc.MAX_ORES && h('button', { onclick: () => pick('Add an ore', oreOptions(i.kind).filter(x => !i.ores.some(o => o[0] === x.name)), n => { i.ores.push([n, i.ratio ? Math.max(1, ...i.ores.map(o => o[1])) : 1]); again(); }) }, 'Add an ore'),
       i.ores.length > 0 && h('div', { style: 'margin-top:12px' }, madeTick(i)),
       i.ores.some(o => does(D.ores[o[0]]).length) && fold('traits', false, 'What these ores do (numbers at 30% of the mix)', i.ores.filter(o => does(D.ores[o[0]]).length).map(o => h('div', { class: 'small', style: 'margin-top:10px' }, h('div', { style: `color:${colour(D.ores[o[0]].rarity)};font-weight:600` }, o[0]), traitList(does(D.ores[o[0]]))))),
-      i.kind === 'golem' ? h('p', {}, h('label', {}, 'Level ', number(i.level, v => { i.level = v; }, { min: 1 })), ' ', help('Golemite')) : [h('h3', { style: 'margin-top:18px' }, 'Enhanced ', help('Enhancing and sockets')), h('div', { class: 'row' }, h('div', { class: 'seg' }, Array.from({ length: 10 }, (_, n) => h('button', { class: +i.enhance === n ? 'on' : '', style: 'padding:5px 9px', 'aria-label': 'Enhance +' + n, 'aria-pressed': String(+i.enhance === n), onclick: () => { i.enhance = n; again(); } }, '+' + n))),
+      i.kind === 'golem' ? h('p', {}, h('label', {}, 'Level ', number(i.level, v => { i.level = v; }, { min: 1 })), ' ', help('Golemite')) : [levels(i, 9, n => { i.enhance = n; again(); }), h('div', { class: 'row', style: 'margin-top:10px' },
         h('div', { class: 'row', style: 'flex-wrap:nowrap' }, h('label', {}, 'Quality % ', number(i.quality, v => { i.quality = Math.min(100, Math.max(0, v)); }, { min: 0, max: 100 })), help('Quality'))), runeBox(i, again)]],
     i.kind !== 'golem' && [others.length > 0 && [h('h3', { style: 'margin-top:18px' }, 'Other stats'), h('p', { class: 'dim small', style: 'margin:0 0 8px' }, extra ? 'Typed in by hand.' : inRunes(i).length ? 'Typed in by hand and counted on top of the runes above. Are these the same runes? Then remove them here.' : 'Typed in by hand. Are these your runes? Add the runes above, then remove these.')],
       others.map(r => h('div', { class: 'row', style: 'margin-bottom:7px' }, select(r[0], Calc.STATS, v => { r[0] = v; again(); }, { 'aria-label': 'Stat' }), number(r[1], v => { r[1] = v; }, { 'aria-label': 'How much' }), h('span', { class: 'dim' }, unit(r[0])), h('button', { class: 'flat', 'aria-label': 'Remove this stat', onclick: () => { i.rows.splice(i.rows.indexOf(r), 1); again(); } }, '×'))),
@@ -678,7 +682,7 @@ function compare(r) {   // this setup beside another one, in the same fight
   const x = Calc.evaluate(G, worn(b), Object.assign({}, b.o, same)), pc = k => e => 100 * e[k], mine = worn(), theirs = worn(b);
   const rows = [['Damage a second', e => e.total_dps], ['Biggest hit', e => e.nuke], ['Gear score (about)', e => e.gear_score], ['Health', e => e.hp], ['EHP (effective HP)', e => e.ehp], ['Healing a second', e => e.heal_ps], ['Hits a second', e => e.attack_rate, 2], ['Lethality', pc('lethality'), 1, '%'], ['Critical Chance', pc('crit_chance'), 1, '%'],
     ['Critical Damage', pc('crit_dmg'), 1, '%'], ['Attack Speed', pc('atk_speed'), 1, '%'], ['Vitality', e => e.defence.vitality, 1, '%'], ['Damage reduction', e => e.defence.reduction, 1, '%'], ['Life Steal', e => e.life_steal, 1, '%'], ['Skill Damage', e => e.skill_dmg, 1, '%']];
-  const text = i => i ? [h('b', {}, i.name), h('div', { class: 'dim small' }, describe(i))] : h('span', { class: 'dim' }, 'Nothing'), plain = i => i && JSON.stringify([i.name, i.ores, i.rows, inRunes(i), i.quality, i.enhance, i.main, i.stat, i.level]);
+  const text = i => i ? [h('b', {}, i.name), h('div', { class: 'dim small' }, describe(i))] : h('span', { class: 'dim' }, 'Nothing'), plain = i => i && JSON.stringify([i.name, i.ores, i.rows.map(r => r.slice(0, 2)), inRunes(i), i.quality, i.enhance, i.main, i.stat, i.level]);
   const gear = Calc.SLOTS.filter(s => plain(mine[s]) !== plain(theirs[s])), you = [['Race', 'race'], ['Achievement', 'achievement'], ['Weapon mastery', 'mastery']].filter(([, k]) => (setup.o[k] || '') !== (b.o[k] || ''));
   box.replaceChildren(h('div', { class: 'row', style: 'margin-bottom:10px' }, head, select(others.indexOf(b), others.map((s, i) => [i, s.name]), v => { ui.other = others[v]; results(); }, { 'aria-label': 'The other setup' })),
     h('table', {}, h('tr', {}, ['', setup.name, b.name, 'This one has'].map((t, i) => h('th', { class: i ? 'num' : '' }, t))), rows.map(([t, f, n = 0, u = '']) => { const p = f(r) || 0, q = f(x) || 0, d = p - q, more = u ? fmt(d, n) + u : q ? fmt(100 * (p / q - 1), 1) + '%' : fmt(d, n);
@@ -1043,6 +1047,7 @@ function go(p) {
   if (!store.items) store = { items: [], setups: [{ name: 'My setup', slots: {}, o: { race: '', achievement: '', mastery: 100, hits_taken: 0.5 } }], current: 0, ores: {} };
   for (const s of store.setups) s.o.mastery = +s.o.mastery || 100;   // (0 was only what a new setup started with)
   for (const i of store.items) if (i.ratio === undefined && i.ores.length) i.ratio = Calc.looksLikeRatio(G, i);
+  for (const i of store.items) if (i.kind in Calc.ACCESSORIES) enhance(i, Calc.accLevel(G, i));   // (from before they had a level)
   setup = store.setups[store.current] || store.setups[0];
   if (view[location.hash.slice(1)]) page = location.hash.slice(1);   // (http://127.0.0.1:47815/#stats)
   render(); loadLoot(); timers(); setInterval(timers, 15000);
