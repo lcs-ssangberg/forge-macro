@@ -820,16 +820,17 @@ var Calc = (function (E) {
   }
 
   /* What to improve first: every single change to what is worn, the best one of each sort, the biggest gain first: [{slot, text, item (the changed piece) or
-     o (changed settings), roll: how far a new trait's value is from the lowest to the highest, 0 to 1 (1), gain: % of the objective, dps, ehp, gs: % too}]. allowed: ore names. A swap of ores keeps the amounts. */
-  function upgrades(G, items, o, objective, allowed, roll) {
+     o (changed settings), roll: how far a new trait's value is from the lowest to the highest, 0 to 1 (1), gain: % of the objective, dps, ehp, gs: % too}]. allowed: ore names. A swap of ores keeps the amounts.
+     own: other pieces you have (with their id and kind): wearing one of those counts as a change too. other: true for a different piece, not a better one of what you wear. */
+  function upgrades(G, items, o, objective, allowed, roll, own) {
     if (roll == null) { roll = 1; }
     var field = OBJECTIVES[objective], now = evaluate(G, items, o), best = {}, type = (G.game._weapon_index.get((items.weapon || {}).name) || {}).type;
     function stat(k) { return STATS.filter(function (s) { return s[0] === k; })[0][1]; }
     function tryIt(sort, slot, text, change, use) {
-      var i = slot && Object.assign({}, items[slot], change), set = Object.assign({}, items);
+      var i = slot && (change.id ? change : Object.assign({}, items[slot], change)), set = Object.assign({}, items);
       if (i) { set[slot] = i; }
-      var r = evaluate(G, set, use || o), key = sort + slot;
-      if (r[field] > now[field] * 1.001 && (!best[key] || r[field] > best[key].r[field])) { best[key] = { slot: slot, text: text, item: i, o: use, r: r }; }
+      var r = evaluate(G, set, use || o), key = sort + (sort === 'ward' ? '' : slot);   // (blocked damage has one cap for all armor: after one piece the next adds little)
+      if (r[field] > now[field] * 1.001 && (!best[key] || r[field] > best[key].r[field])) { best[key] = { slot: slot, text: text, item: i, o: use, r: r, other: sort === 'piece' || sort === 'own' }; }
     }
     var ores = allowed.filter(function (n) { return G.game._ore_index.has(n); });
     ['weapon'].concat(ARMOR, ['golem1', 'golem2']).forEach(function (s) {
@@ -840,6 +841,12 @@ var Calc = (function (E) {
         var mix = i.ores.slice(), part = Math.round(100 * m[1] / i.ores.reduce(function (t, x) { return t + x[1]; }, 0)) + '% '; mix[k] = [n, m[1]];
         if (plainEnough(mix)) { tryIt('ores', s, 'Forge it with ' + part + n + ' in place of ' + part + m[0], { ores: mix }); }
       }); });
+      if (s.indexOf('golem') !== 0) {
+        (s === 'weapon' ? G.data.calc.weapons.weapons.map(function (w) { return w.name; }) : Object.keys(G.pieces).filter(function (n) { return pieceSlot(n) === s; })).forEach(function (n) {
+          var to = s === 'weapon' && G.game._weapon_index.get(n).type;
+          if (n !== i.name) { tryIt('piece', s, 'Forge this in place of your ' + i.name + ', with the same mix of ores, runes and +' + (+i.enhance || 0) + (to && to !== type ? ' (a ' + to + ': counted with the same weapon mastery)' : ''), { name: n, ratio: true, total: undefined, made: false }); }
+        });
+      }
       if (s.indexOf('golem') === 0) { if (+i.level < 25) { tryIt('level', s, 'Level ' + (+i.level || 0) + ' to 25', { level: 25 }); } return; }
       if (i.quality != null && +i.quality < 100) { tryIt('quality', s, 'Quality ' + i.quality + '% to 100%', { quality: 100 }); }
       var rolls = s === 'weapon' ? RUNE_LINES.map(function (l) { return RUNE_LINES.filter(function (x) { return x !== l; }); }) : [[['vitality', ARMOR_RUNE]]], open = sockets(i), typed = (i.rows || []).length > 0, runes = i.runes || [];
@@ -886,10 +893,13 @@ var Calc = (function (E) {
         });
       });
     });
+    (own || []).forEach(function (i) { SLOTS.forEach(function (s) {
+      if (s.replace(/\d/, '') === i.kind) { tryIt('own', s, 'Wear this one from your gear' + (i.enhance ? ', +' + i.enhance : '') + (items[s] ? ', in place of your ' + items[s].name : ''), i); }
+    }); });
     ['Damage Boost +20%', 'Attack Speed +20%', 'Crit Chance +35%', 'Vitality +25%'].forEach(function (n) { if (n !== o.achievement) { tryIt('achievement', '', 'Achievement ' + n + (o.achievement ? ' in place of ' + o.achievement : ''), null, Object.assign({}, o, { achievement: n })); } });
     if ((+o.mastery || 0) < 100) { tryIt('mastery', '', 'Weapon mastery ' + (+o.mastery || 0) + ' to 100', null, Object.assign({}, o, { mastery: 100 })); }
     function more(r, k) { return now[k] > 0 ? 100 * (r[k] / now[k] - 1) : 0; }
-    return Object.keys(best).map(function (k) { var b = best[k]; return { slot: b.slot, text: b.text, item: b.item, o: b.o, gain: more(b.r, field), dps: more(b.r, 'total_dps'), ehp: more(b.r, 'ehp'), gs: more(b.r, 'gear_score') }; })
+    return Object.keys(best).map(function (k) { var b = best[k]; return { slot: b.slot, text: b.text, item: b.item, o: b.o, other: b.other, gain: more(b.r, field), dps: more(b.r, 'total_dps'), ehp: more(b.r, 'ehp'), gs: more(b.r, 'gear_score') }; })
       .sort(function (a, b) { return b.gain - a.gain; });
   }
 

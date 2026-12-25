@@ -346,13 +346,16 @@ assert.deepStrictEqual(Calc.traits(G, { kind: 'belt', name: 'Eclipse Belt' }).fi
   const wrong = { ...worn, earring: { name: 'Eclipse Earring', kind: 'earring', ores: [], rows: [], main: 24.7, stat: 'Gauntlet' } }, right = Calc.upgrades(G, wrong, you, 'dps', []).find(u => u.slot === 'earring' && /^One for a Colossal Sword/.test(u.text)); assert(right.gain > 5 && right.item.stat === 'Colossal Sword');
   const bare = { weapon: { ...worn.weapon, rows: [], runes: [], enhance: 6 } }, list = Calc.upgrades(G, bare, you, 'dps', []); assert(list.some(u => /^A rune in the empty socket/.test(u.text)) && list.some(u => /^Wear an? .*(Ring|Belt|Earring)/.test(u.text)));
   assert(!Calc.upgrades(G, worn, you, 'dps', []).some(u => /empty socket/.test(u.text)));   // (its runes were typed in by hand)
+  // another weapon with the same mix, and one you have: that one itself, not mixed up with what you wear
+  const spare = { id: 'x', kind: 'weapon', name: worn.weapon.name, ores: worn.weapon.ores, rows: worn.weapon.rows, quality: 100, enhance: 9 }, alts = Calc.upgrades(G, worn, you, 'dps', [], 1, [spare]);
+  assert(alts.some(u => u.slot === 'weapon' && /^Forge this in place of/.test(u.text) && u.item.name !== worn.weapon.name)); assert.strictEqual(alts.find(u => /^Wear this one/.test(u.text)).item, spare);
   assert.strictEqual(Calc.evaluate(G, worn, you).total_dps, base.total_dps);   // (nothing you wear was changed)
   // Ward Patch: blocked damage adds up with the ores' to at most 80%, the highest chance counts; nothing for damage or gear score
   const patch = (n, chance) => ({ name: 'Ward Patch', main: [['shield_chance', chance], ['shield', n]], rows: [] }), two = { ...worn, helmet: { ...worn.helmet, runes: [patch(20, 33), patch(18, 20)] } }, w = Calc.evaluate(G, two, you);
   near(w.defence.shield, base.defence.shield + 38); near(w.defence.shield_chance, 70); near(w.gear_score, base.gear_score); near(w.total_dps, base.total_dps);
   const all = Object.fromEntries(Object.entries(worn).map(([k, v]) => [k, Calc.ARMOR.includes(k) ? { ...v, runes: [patch(28, 33), patch(28, 33)] } : v])), a = Calc.evaluate(G, all, you); near(a.defence.shield, 80); near(a.ehp / base.ehp, (1 - 0.7 * base.defence.shield / 100) / (1 - 0.7 * 0.8));
   const lone = Calc.evaluate(G, { helmet: { ...worn.helmet, ores: [['Invertite', 10]], runes: [patch(18, 20), patch(28, 33)] } }, you).defence; near(lone.shield_chance, 33); near(lone.shield, 46);
-  const ward = Calc.upgrades(G, worn, you, 'ehp', []).find(u => u.slot === 'helmet' && /^Ward Patch in all 2/.test(u.text)); assert(ward.ehp > 50); assert.deepStrictEqual(ward.item.rows, worn.helmet.rows);
+  const ward = Calc.upgrades(G, worn, you, 'ehp', []).filter(u => /^Ward Patch in all 2/.test(u.text)); assert.strictEqual(ward.length, 1); assert(ward[0].ehp > 50); assert.deepStrictEqual(ward[0].item.rows, worn[ward[0].slot].rows);
   // healing: Life Steal of each normal hit (at most 8% of health a hit) and regeneration; where the Life Steal comes from
   near(base.heal_per_hit, Math.min(base.forged_damage * base.life_steal / 100, base.hp * 0.08)); near(base.heal_ps, base.heal_per_hit * base.attack_rate + base.defence.regen); assert(base.heal_per_hit > 1000 && Math.abs(base.defence.regen - 321.2) < 0.5);   // (321 a second: the health bar in a raid)
   const drain = n => ({ ...worn, weapon: { ...worn.weapon, enhance: 9, rows: [], runes: Array.from({ length: n }, () => ({ name: 'Drain Edge', main: Calc.bestRoll('Drain Edge'), rows: [] })) } }), steal = n => Calc.breakdown(G, drain(n), you).life_steal;

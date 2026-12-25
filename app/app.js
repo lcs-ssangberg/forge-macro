@@ -814,7 +814,7 @@ function nextUp() {   // what to upgrade first, worked out again when the build 
   const goal = ui.build.goal, items = worn(), head = h('div', { class: 'row between' }, h('h3', {}, 'What should I upgrade next?'), h('div', { class: 'row' },
     h('label', {}, 'Best for ', select(goal, GOALS.map(g => [g[0], g[1]]), v => { ui.build.goal = v; ui.build.hp = null; render(); })), h('label', { title: REROLLS[rerolls()][1]() }, 'Accessory rerolls ', rerollSelect())));
   if (!items.weapon?.ores.length) return h('div', { class: 'card' }, head, h('p', { class: 'dim', style: 'margin-bottom:0' }, 'Put a weapon with its ores in this setup first (Calculator).'));
-  const o = Object.assign({}, setup.o, { with_skills: goal !== 'dps' }), roll = rollOf(), key = JSON.stringify([items, o, goal, roll]);
+  const o = Object.assign({}, setup.o, { with_skills: goal !== 'dps' }), roll = rollOf(), on = Object.values(setup.slots), own = store.items.filter(i => !on.includes(i.id) && (i.made || i.note !== 'from the optimizer') && (i.ores.length || i.kind in Calc.ACCESSORIES)), key = JSON.stringify([items, o, goal, roll, own]);
   if (ui.next?.key !== key) {
     ui.next = { key };
     planner?.terminate();
@@ -822,18 +822,23 @@ function nextUp() {   // what to upgrade first, worked out again when the build 
     const done = x => { if (ui.next.key !== key) return; Object.assign(ui.next, x); $('#next')?.replaceChildren(nextUp()); };
     planner.onerror = () => done({ failed: true });
     planner.onmessage = e => done(e.data.error ? { failed: true } : { list: e.data.done });
-    planner.postMessage({ data: D, items, o, want: { objective: goal === 'skills' ? 'dps' : goal, allowed: oreOptions('').map(x => x.name), roll }, upgrades: true });
+    planner.postMessage({ data: D, items, o, want: { objective: goal === 'skills' ? 'dps' : goal, allowed: oreOptions('').map(x => x.name), roll, own }, upgrades: true });
   }
   const { list, failed } = ui.next, main = { dps: 'dps', skills: 'dps', ehp: 'ehp', gs: 'gs' }[goal], cell = (v, on) => h('td', { class: 'num ' + (Math.abs(v) < 0.05 ? 'dim' : v > 0 ? 'good' : 'bad') }, on ? h('b', {}, change(v)) : change(v)), change = v => Math.abs(v) < 0.05 ? '–' : (v > 0 ? '+' : '') + fmt(v, 1) + '%';
   if (failed || !list || !list.length) return h('div', { class: 'card' }, head, h('p', { class: 'dim', style: 'margin-bottom:0' }, failed ? 'This could not be worked out.' : list ? 'No single change makes this build better at this goal.' : 'Trying every single change…'));
-  const own = !main, row = x => h('tr', {}, h('td', {}, h('div', { class: 'row', style: 'flex-wrap:nowrap' }, x.slot && pic(imageOf(Object.assign({ kind: kindOf(x.slot) }, x.item)), x.item.name), h('div', {}, h('b', {}, x.slot ? x.slot.startsWith('golem') ? SLOT_NAMES[x.slot] : x.item.name : 'You'), h('div', { class: 'dim small' }, x.text)))),
-    own && cell(x.gain, true), cell(x.dps, main === 'dps'), cell(x.ehp, main === 'ehp'), cell(x.gs, main === 'gs'), h('td', { class: 'num' }, h('button', { onclick: () => {
+  const first = {}, kindOfTip = x => !x.slot ? 'you' : x.slot === 'weapon' ? x.slot : Calc.ARMOR.includes(x.slot) ? 'armor' : x.slot in Calc.ACCESSORIES ? 'accessories' : 'golem';
+  const mine = list.filter(x => !x.other), others = list.filter(x => x.other);   // (better versions of what you wear come first: a different piece is another plan)
+  for (const x of mine) first[kindOfTip(x)] ||= x;   // (sorted: the best of each kind)
+  const top = Object.values(first), rest = mine.filter(x => !top.includes(x));
+  const other = !main, row = x => h('tr', {}, h('td', {}, h('div', { class: 'row', style: 'flex-wrap:nowrap' }, x.slot && pic(imageOf(Object.assign({ kind: kindOf(x.slot) }, x.item)), x.item.name), h('div', {}, h('b', {}, x.slot ? x.slot.startsWith('golem') ? SLOT_NAMES[x.slot] : x.item.name : 'You'), h('div', { class: 'dim small' }, x.text)))),
+    other && cell(x.gain, true), cell(x.dps, main === 'dps'), cell(x.ehp, main === 'ehp'), cell(x.gs, main === 'gs'), h('td', { class: 'num' }, h('button', { onclick: () => {
       if (x.o) Object.assign(setup.o, { achievement: x.o.achievement, mastery: x.o.mastery });
+      else if (store.items.some(i => i.id === x.item.id && !on.includes(i.id))) setup.slots[x.slot] = x.item.id;   // (one of yours: that one, not a copy)
       else { const c = Object.assign({ quality: 100, enhance: 0 }, copyOf(x.item, { made: false, note: 'tried from the upgrade list' })); store.items.push(c); setup.slots[x.slot] = c.id; }
       save(); render(); } }, 'Try it')));
-  const table = l => h('table', {}, h('tr', {}, ['Upgrade', own && GOALS.find(g => g[0] === goal)[1], 'Damage', 'EHP', 'Gear score', ''].filter(t => t !== false).map((t, i) => h('th', { class: i ? 'num' : '' }, t))), l.map(row));
-  return h('div', { class: 'card' }, head, h('p', { class: 'dim small' }, 'This setup with one change at a time, the biggest gain first. The gains don\'t add up exactly.'), table(list.slice(0, 3)),
-    list.length > 3 && fold('smaller', false, `${list.length - 3} smaller ones`, table(list.slice(3))),
+  const table = l => h('table', {}, h('tr', {}, ['Upgrade', other && GOALS.find(g => g[0] === goal)[1], 'Damage', 'EHP', 'Gear score', ''].filter(t => t !== false).map((t, i) => h('th', { class: i ? 'num' : '' }, t))), l.map(row));
+  return h('div', { class: 'card' }, head, h('p', { class: 'dim small' }, 'What you wear now, made better: the best single change of each kind, the biggest gain first. The gains don\'t add up exactly.'), top.length > 0 && table(top),
+    rest.length > 0 && fold('smaller', false, `${rest.length} more for what you wear`, table(rest)), others.length > 0 && fold('otherpiece', false, `A different piece instead (${others.length})`, table(others)),
     h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'New ores mean forging the piece again: it is counted at the enhance level, quality and runes you have now. Rolls are the best ones possible. "Try it" puts a copy in this setup and keeps the piece you had.'));
 }
 async function compareArmor() {
