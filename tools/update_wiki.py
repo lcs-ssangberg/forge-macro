@@ -100,6 +100,11 @@ PATCHES = [
      "      crit_dmg: Math.min(crit_dmg - free('crit_dmg'), CAPS.crit_dmg) + free('crit_dmg')\n"),
     ("      atk_speed: Math.min(atk_speed, CAPS.atk_speed)\n",
      "      atk_speed: Math.min(atk_speed - free('atk_speed'), CAPS.atk_speed) + free('atk_speed')\n"),
+    # an accessory's Reverberation, from calc.js (a build maker's ring, 2026-12-24)
+    ("      free: b.free || {},\n",
+     "      free: b.free || {},\n      reverberation: num(b.reverberation),\n"),
+    ("Math.max.apply(null, [reverberation].concat(",
+     "Math.max.apply(null, [reverberation, build.reverberation].concat("),
     # a Golemite's rarity is that of its main ore: the most of it, of equals the highest multiplier (the user and the game's own text, 2026-12-25), not the rarest one in it
     ("    var rarities = game.ore_rarity || {};\n    var best = -1;",
      "    var rarities = game.ore_rarity || {};\n    var main = null, best = -1;"),

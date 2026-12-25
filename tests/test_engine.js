@@ -250,6 +250,12 @@ const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Kram
   [['lethality', 3, 0.0213, 0.025], ['crit_dmg', 1.5, 0.016, 0.025], ['atk_speed', 1.5, 0.016, 0.025]].forEach(([k, cap, sigils, polar]) => { near(plain[k], cap); near(both[k], cap + sigils + polar, 1e-3); });
   near(at([['Kitsunite', 50]], { golem1: { ores: [['Frost Star', 10]], level: 25 } }).crit_dmg, 1.5 + 0.025 * 0.28); assert(at([['Kitsunite', 50]], { helmet: { name: "Dreadhorn's Helmet", ores: [['Aidaite', 40]] } }).atk_speed > 1.5); }
 
+// Reverberation on an accessory: Eclipse only, 1 to 4% at every level, the highest one counts, swings only
+{ const wear = (...v) => Object.assign({}, legend, Object.fromEntries(['ring', 'necklace'].slice(0, v.length).map((k, n) => [k, { kind: k, name: 'Eclipse ' + k[0].toUpperCase() + k.slice(1), enhance: 9, rows: [['reverberation', v[n]]] }]))), at = (v, o) => Calc.evaluate(G, wear(...v), Object.assign({ mastery: 100 }, o));
+  const none = at([0]), one = at([4]), can = (name, n) => Calc.traits(G, { kind: 'ring', name, enhance: n }).filter(t => t[0] === 'reverberation');
+  near(one.reverberation_chance, 0.04); near(one.total_dps - none.total_dps, one.reverberation_dps); assert(one.reverberation_dps > 0); near(at([4, 2]).total_dps, one.total_dps); near(at([4], { with_skills: true }).skills_dps, at([0], { with_skills: true }).skills_dps);
+  assert.deepStrictEqual([can('Eclipse Ring', 0), can('Eclipse Ring', 9), can('Dusk Ring', 9)], [[['reverberation', 1, 4]], [['reverberation', 1, 4]], []]); assert.strictEqual(Calc.enhanceTo(G, wear(3).ring, 3).rows[0][1], 3); }
+
 // a Golemite is as rare as its main ore, and one of 9 Kitsunite and 1 Bismuth has what the game shows (the user's screenshots, 2026-12-25)
 const golem = (...ores) => require('../app/engine.js').golem(ores.map(([name, amount]) => ({ name, amount })), G.game);
 assert.strictEqual(golem(['Invertite', 4], ['Aidaite', 3], ['Moon Stone', 3]).rarity, 'Mythic'); assert.strictEqual(golem(['Fierce Jade', 3], ['Aidaite', 3], ['Moon Stone', 3], ['Bismuth', 1]).rarity, 'Divine'); assert.strictEqual(golem(['Fierce Jade', 9], ['Bismuth', 1]).rarity, 'Rare');

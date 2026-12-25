@@ -13,7 +13,7 @@ var Calc = (function (E) {
     ['poison_dmg', 'Poison damage'], ['poison_chance', 'Poison chance', 'max'], ['poison_time', 'Poison time (s)', 'max', 1],
     ['lightning_dmg', 'Lightning damage'], ['lightning_chance', 'Lightning chance', 'max'], ['lightning_cooldown', 'Lightning cooldown (s)', 'min', 1],
     ['blast_dmg', 'Explosion damage'], ['blast_chance', 'Explosion chance', 'max'],
-    ['skill_dmg', 'Skill Damage'], ['skill_cdr', 'Skill cooldown reduction'], ['shield_chance', 'Block chance', 'max'], ['shield', 'Blocked damage']];
+    ['skill_dmg', 'Skill Damage'], ['skill_cdr', 'Skill cooldown reduction'], ['reverberation', 'Reverberation (hits twice)', 'max'], ['shield_chance', 'Block chance', 'max'], ['shield', 'Blocked damage']];
   var ARMOR_SMITH = [5, 10, 15, 20, 25].map(function (n) { return 'Vitality +' + n + '%'; });   // (an achievement the wiki's calculator leaves out)
   var ABILITIES = ['blast_dmg', 'blast_chance', 'fire_dmg', 'fire_chance', 'fire_time', 'poison_dmg', 'poison_chance', 'poison_time',
     'lightning_dmg', 'lightning_chance', 'lightning_cooldown'];
@@ -148,7 +148,7 @@ var Calc = (function (E) {
       slots: wslots, weapon_name: weapon.name || '', quality: weapon.quality == null ? 100 : +weapon.quality, forge_level: +weapon.enhance || 0,
       race: known ? known.name : '', bonus_weapon_type: w ? w.type : '', achievement: ARMOR_SMITH.indexOf(o.achievement) < 0 && o.achievement || '',
       night: night, armor_lethality: (add.lethality || 0) / 100, armor_crit_chance: (add.crit_chance || 0) / 100, armor_crit_dmg: (add.crit_dmg || 0) / 100,
-      free: free, armor_atk_speed: (add.atk_speed || 0) / 100, weapon_damage: (1 + (add.weapon_damage || 0) / 100) * prey - 1, abilities: ab, golemites: golems,
+      free: free, reverberation: (add.reverberation || 0) / 100, armor_atk_speed: (add.atk_speed || 0) / 100, weapon_damage: (1 + (add.weapon_damage || 0) / 100) * prey - 1, abilities: ab, golemites: golems,
       armor_helmet: setName((items.helmet || {}).name || ''), armor_chestplate: setName((items.chestplate || {}).name || ''),
       armor_leggings: setName((items.leggings || {}).name || ''), armor_ores: ARMOR.map(function (s) { return slots(items[s]); }),
       hits_taken: +o.hits_taken || 0, damage_taken: +o.damage_taken || 0, hp_missing: (+o.hp_missing || 0) / 100, orc_lord_hp_missing: (+o.hp_missing || 0) / 100, allies: +o.allies || 0, max_hp: hp.hp
@@ -497,12 +497,19 @@ var Calc = (function (E) {
     if (i.kind === 'weapon') { return RUNE_LINES.map(function (l) { return [l[0], l[0] === 'crit_chance' ? 6 : 5, l[1]]; }); }
     if (!(i.kind in ACCESSORIES)) { return ARMOR.indexOf(i.kind) >= 0 ? [['vitality', 1, ARMOR_RUNE]] : []; }
     var sub = G.data.substats, set = setData(G, i.name), at = i.enhance;   // (at its enhance level; without one: from the lowest at +0 to the highest there is)
-    return !set ? [] : sub.pool.filter(function (p) { return SUBS[p.key] && (p.notOn || '').toLowerCase() !== i.kind; }).map(function (p) {
+    return !set ? [] : sub.pool.concat(rare(sub, set)).filter(function (p) { return SUBS[p.key] && (p.notOn || '').toLowerCase() !== i.kind; }).map(function (p) {
       var r = p.ranges[set.tier - 1];
+      if (p.rare) { return [SUBS[p.key], r[0], r[1]]; }
       return [SUBS[p.key], tenth(r[0] * set.scale * grown(G, at || 0)), tenth(r[1] * set.scale * grown(G, at == null ? set.maxUpgrade : at))];
     });
   }
   /* Enhancing an accessory (wiki, 2026-12-25): the main stat has no roll, it and the traits grow 10% of their +0 value a level, and a trait opens at +3, +6 and +9 */
+  /* The rare trait that is counted: Eclipse only, 5% of the rolls, 1 to 4%, the same at every level (wiki, 2026-12-25) */
+  function rare(sub, set) {
+    if (set.set !== 'Eclipse') { return []; }
+    var s = sub.rareTraits.filter(function (t) { return t.key === 'Reverberation'; })[0].stats[0], r = s.tiers[0].map(function (v) { return v * sub.chanceScale; });
+    return [{ key: s.key, rare: true, ranges: [r, r, r] }];
+  }
   function tenth(v) { return Math.round(v * 10 + 1e-6) / 10; }
   function grown(G, n) { return 1 + G.data.substats.upgradeStep * n; }
   function setData(G, name) { return G.data.substats.sets.filter(function (s) { return name.indexOf(s.set) === 0; })[0]; }
@@ -524,14 +531,14 @@ var Calc = (function (E) {
     var was = grown(G, +i.enhance || accLevel(G, i)), is, open = 0, shut = [];
     n = Math.max(0, Math.min(setData(G, i.name).maxUpgrade, n)); is = grown(G, n);
     var rows = (i.rows || []).concat(i.shut || []).map(function (r) {
-      if (!isTrait(r)) { return r; }
+      if (!isTrait(r) || r[0] === 'reverberation') { return r; }
       var base = r[2] && tenth(r[2] * was) === +r[1] ? r[2] : r[1] / was;   // (the exact +0 value, so that going up and down doesn't round it away)
       return [r[0], tenth(base * is), base];
     }).filter(function (r) { if (n >= 9 || !isTrait(r) || ++open <= Math.floor(n / 3)) { return true; } shut.push(r); return false; });
     return { enhance: n, main: +i.main === 0 && i.kind === 'earring' && !i.stat ? 0 : mainAt(G, i.name, n), rows: rows, shut: shut };   // (0: an earring someone filled in as one for another weapon)
   }
   // accessory sub-stats that count for damage or health: the wiki's name and ours
-  var SUBS = { DamageBoost: 'lethality', AttackSpeedBoost: 'atk_speed', CriticalChance: 'crit_chance', CriticalDamage: 'crit_dmg', LifeSteal: 'life_steal', HealthBoost: 'vitality' };
+  var SUBS = { DamageBoost: 'lethality', AttackSpeedBoost: 'atk_speed', CriticalChance: 'crit_chance', CriticalDamage: 'crit_dmg', LifeSteal: 'life_steal', HealthBoost: 'vitality', ReverberationChance: 'reverberation' };
 
   // [useful traits on each new accessory, how far each roll is from the lowest to the highest]. A roll lands anywhere between them, and the best of n is n / (n + 1) of the way on average
   var LUCK = { few: [2, 0.5], some: [3, 0.5], many: [3, 0.75], limit: [3, 1] };
@@ -579,6 +586,7 @@ var Calc = (function (E) {
         var r = p.ranges[set.tier - 1];   // at the highest upgrade
         if (SUBS[p.key]) { lines[set.set][SUBS[p.key]] = Math.round((r[0] + luck[1] * (r[1] - r[0])) * set.scale * (1 + sub.upgradeStep * set.maxUpgrade) * 10) / 10; }
       });
+      if (want.traits === 'limit') { rare(sub, set).forEach(function (p) { lines[set.set][SUBS[p.key]] = p.ranges[0][1]; }); }   // (too rare to plan with, except for the best there is)
       KEYS.forEach(function (s) {
         artifact[set.set + s] = G.data.accessories.accessories.filter(function (x) { return x.set === set.set && x.slot.toLowerCase() === s; })[0].name;
         mains[set.set + s] = parseFloat(G.data.accessories.accessories.filter(function (x) { return x.set === set.set && x.slot.toLowerCase() === s; })[0].max);
