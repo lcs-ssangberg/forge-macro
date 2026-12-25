@@ -219,7 +219,7 @@ const view = {
           o.sim && field('Length of the fight, seconds', number(o.sim_secs || 40, v => { o.sim_secs = v; }, { min: 10, max: 600 }), '10 to 600. A raid boss takes about 30 to 45.')),
           skillBox(o),
           fold('fight', false, 'What happens in the fight', h('p', { class: 'dim small' }, 'Some effects only work when you are hit, hurt or not alone, like Frost Core\'s blizzard. Leave these at 0 if you don\'t know.'), h('div', { class: 'fields' },
-            [['hits_taken', 'Hits you take a second'], ['damage_taken', 'Damage of one hit on you'], ['hp_missing', 'Health you are missing, %'], ['allies', 'Allies near you'], ['blocks', 'Blocks or parries a second', 'For full Shogun armor, and a Wendigo\'s parries. Not when macroing.']].map(([k, t, hint]) => field(t, number(o[k], v => { o[k] = v; }, { min: 0 }), hint)))))),
+            [['hits_taken', 'Hits you take a second', 'Bizzarite, Lucky Cyan and others only work when you are hit.'], ['damage_taken', 'Damage of one hit on you'], ['hp_missing', 'Health you are missing, %'], ['allies', 'Allies near you'], ['blocks', 'Blocks or parries a second', 'For full Shogun armor, and a Wendigo\'s parries. Not when macroing.']].map(([k, t, hint]) => field(t, number(o[k], v => { o[k] = v; }, { min: 0 }), hint)))))),
       h('div', { id: 'results' })), h('div', { class: 'card', id: 'compare' })];
   },
   opt() {
@@ -1058,6 +1058,7 @@ function go(p) {
   for (const s of store.setups) s.o.mastery = +s.o.mastery || 100;   // (0 was only what a new setup started with)
   for (const i of store.items) if (i.ratio === undefined && i.ores.length) i.ratio = Calc.looksLikeRatio(G, i);
   for (const i of store.items) if (i.kind in Calc.ACCESSORIES) enhance(i, Calc.accLevel(G, i));   // (from before they had a level)
+  if (!store.hits) { for (const s of store.setups) if (!(s.o.hits_taken > 0)) s.o.hits_taken = 0.5; store.hits = true; }   // (once: nobody fights without being hit, and Bizzarite's mark needs it: the user, 2026-12-25)
   setup = store.setups[store.current] || store.setups[0];
   if (view[location.hash.slice(1)]) page = location.hash.slice(1);   // (http://127.0.0.1:47815/#stats)
   render(); loadLoot(); timers(); setInterval(timers, 15000);
