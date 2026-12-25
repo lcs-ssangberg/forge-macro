@@ -49,6 +49,7 @@ def main():
     changed, new_files, kept = [], [], []
     whats_new = []
     with zipfile.ZipFile(io.BytesIO(data)) as z:
+        commit = z.comment.decode("ascii", "replace")  # GitHub puts the version's id there
         for info in z.infolist():
             if info.is_dir():
                 continue
@@ -88,6 +89,8 @@ def main():
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             with open(dest, "wb") as f:
                 f.write(content)
+    with open(os.path.join(HERE, "installed.txt"), "w", encoding="utf-8") as f:  # last: only when every file is in (the app reads it)
+        f.write(f"{branch} {commit}")
     print(f"Done: {len(changed)} file(s) updated, {len(new_files)} new.")
     for rel in changed:
         print("  updated:", rel)

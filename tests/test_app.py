@@ -213,6 +213,34 @@ try:
     raise SystemExit("an update over a git folder must be refused")
 except ValueError as ex:
     assert "git" in str(ex)
+# --- Forge.exe updates itself: only when GitHub has another version, on the branch it came from, and it opens as always without internet
+import io  # noqa: E402
+real_open, note = forge_app.urllib.request.urlopen, os.path.join(forge_app.HERE, "installed.txt")
+assert not os.path.exists(note)
+asked = []
+def answer(text):
+    def fake(req, timeout):
+        asked.append(req.full_url.rsplit("/", 1)[1])
+        if text is None:
+            raise OSError("no internet")
+        return io.BytesIO(text)
+    forge_app.urllib.request.urlopen = fake
+try:
+    answer(b"a" * 40)
+    assert forge_app.newer() == "main"  # (an app from before this file)
+    with open(note, "w") as f:
+        f.write("dev " + "a" * 40)
+    assert forge_app.newer() is None
+    answer(b"b" * 40)
+    assert forge_app.newer() == "dev" and asked == ["main", "dev", "dev"]
+    answer(b"<html>busy</html>")
+    assert forge_app.newer() is None
+    answer(None)
+    assert forge_app.newer() is None
+finally:
+    forge_app.urllib.request.urlopen = real_open
+    if os.path.exists(note):
+        os.remove(note)
 # --- another program's window called "Forge" (Alt+Tab keeps one after ours is closed) is not taken for the app
 import ctypes  # noqa: E402
 make = ctypes.windll.user32.CreateWindowExW
