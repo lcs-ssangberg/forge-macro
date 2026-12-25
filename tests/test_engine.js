@@ -245,6 +245,11 @@ const echo = (name, rows, n = 15) => { const r = Calc.evaluate(G, { weapon: { na
 const echoed = Calc.evaluate(G, { weapon: { name: "Executioner's Greataxe", ores: [['Aidaite', 28], ['Echotite', 12]] } }, { mastery: 100, with_skills: true }); assert(echoed.skills_dps > 0); near(echoed.reverberation_dps / echoed.weapon_dps, 9 / 101);
 const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Krampus', hits_taken }); near(kr(1).skills_dps / kr(0).skills_dps, 1.3);
 
+// a Golemite is as rare as its main ore, and one of 9 Kitsunite and 1 Bismuth has what the game shows (the user's screenshots, 2026-12-25)
+const golem = (...ores) => require('../app/engine.js').golem(ores.map(([name, amount]) => ({ name, amount })), G.game);
+assert.strictEqual(golem(['Invertite', 4], ['Aidaite', 3], ['Moon Stone', 3]).rarity, 'Mythic'); assert.strictEqual(golem(['Fierce Jade', 3], ['Aidaite', 3], ['Moon Stone', 3], ['Bismuth', 1]).rarity, 'Divine'); assert.strictEqual(golem(['Fierce Jade', 9], ['Bismuth', 1]).rarity, 'Rare');
+{ const s = golem(['Kitsunite', 9], ['Bismuth', 1]).stats; [['smite_dmg', 0.15], ['smite_chance', 0.15], ['fire_dmg', 0.12], ['fire_chance', 0.15], ['blast_dmg', 0.21], ['blast_chance', 0.12], ['lightning_dmg', 0.24], ['lightning_chance', 0.18], ['atk_speed', 0.054]].forEach(([k, v]) => near(s[k], v)); }
+
 // more attack speed never means less damage
 let before = 0;
 for (let v = 0; v <= 100; v += 5) {

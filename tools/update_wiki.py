@@ -87,6 +87,11 @@ PATCHES = [
     ("      active_traits: activeTraits(build, shares, game),\n", ""),
     # what the simulated fight (app/sim.js) needs
     ("      trait_damage_multiplier: tdm\n", "      trait_damage_multiplier: tdm,\n      parts: { procs: procs, crit: critMult, forged: forged * bravery * voidMult }\n"),
+    # a Golemite's rarity is that of its main ore: the most of it, of equals the highest multiplier (the user and the game's own text, 2026-12-25), not the rarest one in it
+    ("    var rarities = game.ore_rarity || {};\n    var best = -1;",
+     "    var rarities = game.ore_rarity || {};\n    var main = null, best = -1;"),
+    ("      if (rank > best) { best = rank; }",
+     "      if (!main || slot.amount > main.amount || (slot.amount === main.amount && slotPower(slot, game) > slotPower(main, game))) { main = slot; best = rank; }"),
     # Echotite's echo is a full second swing (the user, 2026-12-24), but its chance grows from 10% to 30% of the mix like other traits (the user, 2026-12-25)
     ("    stats.reverberation_chance = hasEchotite ? REVERBERATION_DEFAULT_CHANCE * k : 0.0;",
      "    stats.reverberation_chance = hasEchotite ? REVERBERATION_DEFAULT_CHANCE * shareScaling(0.1, 1, oreShare(slots, shares, REVERBERATION_ORE), 1) * k : 0.0;"),
