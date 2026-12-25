@@ -37,6 +37,7 @@ Read the matching one yourself if you work on those files through the shell. Wha
   Offline detector test: `tests/test_raid_detect.ahk` over `research/raids/` (untracked, 134 MB+, never commit).
 
 ## Testers
+- **`Forge.exe` updates itself from `main` every time it is opened (since 2026-12-25): a push to `main` reaches everybody at once.** A new release (`Forge.zip`) is only needed when `forge_exe.py` or the packages in it change.
 - **Testers:** `main` is what they get and the repo is **public** (`update.py` downloads the branch zip; `notify.json` is gitignored). Push `dev` first, then
   `git push origin dev:main`, under the rule above. **After every push to `main`, announce it in Discord `#updates` with @everyone**
   (the user, 2026-12-16; how: memory `discord-update-log`). `ahk/main.ahk` has a "Raids" mode (Stop posts window message 0x5555 to raids.ahk: never kill raids.ahk,
