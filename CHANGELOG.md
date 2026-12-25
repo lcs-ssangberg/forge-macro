@@ -6,6 +6,13 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-25 - App: Bizzarite is not whole from 10% after all
+- **Bizzarite in armor grows until 30%, like other ores.** The game's forge preview with 10% of it says: Void Mark 3% chance for 1.5% more damage (not 30% and 15%), Void Phase 1.2% (not 12%). The calculator and the Optimizer counted all of it from 10% since earlier today, so builds with 10% looked better than they are. With Galaxite in your armor the dodge is still 15% and the mark 22.5% from 10%, as the game says.
+
+## 2026-12-25 - Raids: the teleport to Asura no longer misses YES (not yet tried in the game)
+- **Fixed: the click on YES sometimes missed.** The question slides in, and the macro read where YES was while it was still moving, so it clicked below the button. It now waits until the question stands still.
+- When YES does not work, it reads again where the button is and asks once more from the map, before it counts as an error.
+
 ## 2026-12-25 - App: Improve this build, Paste a build, Undo, and the newest weapons
 - **Improve this build** (Gear page): the few swaps that help most together, with what each gives, also ones that only work as a pair or three at once: "Earring: Critical Damage to Vitality". Choose the goal and the EHP it must keep. Nothing here needs better luck or new pieces. When something goes over a cap, it shows what to have instead for free.
 - **Paste a build** (Calculator): paste a post from the Discord and it becomes a setup. It knows short names ("DD", "Jugg Leggings", "5 Bis/Gal", "30% fs") and typing mistakes, shows what it made of them, and asks when it isn't sure. The code of someone's Share button goes in the same box (it was *Open a code*).

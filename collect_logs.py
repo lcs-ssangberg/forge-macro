@@ -35,7 +35,7 @@ RAID_FILES = ("watchdog.log", "raid_stats.csv")  # the raids macro (ahk\raids.ah
 RAID_SELL_LINES = 40
 # raids.log is ~1 MB a day of mostly per-second noise: the zip carries only the important lines (one per raid, cycle, door, sale,
 # rejoin, death and error), the 12 lines before each of the last 8 problems, and a stats header.
-RAID_KEEP = re.compile(r"raid \d+ summary|---- raids|boss: (to Asura|north|turning|that E|at the door|missed|dead|fighting|E opened|resetting|the teleport)|"
+RAID_KEEP = re.compile(r"raid \d+ summary|---- raids|boss: (to Asura|north|turning|that E|at the door|missed|dead|fighting|E opened|resetting|the teleport|YES)|"
                        r"cycle \d+ (done|: starting)|totals:|ERROR|STOPPED|ALERT|rejoin|dead:|DEAD|resurrection|sale says|selling|"
                        r"OUT OF RAID TICKETS|raid \d+: (FAILED|won after)|recover|Disconnected|restart|finished|--force-boss|game \d")
 RAID_PROBLEM = re.compile(r"ERROR|STOPPED|raid \d+: FAILED|DEAD|sale says:  ?failed|missed the door|Disconnected")

@@ -47,6 +47,19 @@ HitTeleportTarget(s) => s.Find("Asura's Temple", [0.30, 0.46, 0.50, 0.54])      
 HitYes(s) => s.Find("YES", [0.30, 0.52, 0.40, 0.57])
 ; Where YES is when its letters aren't read: at a fixed place under the question, in units of the question's width (the same at 1920x1080 and 2880x1800)
 YesByQuestion(q) => {cx: q.cx - Round(0.38 * q.w), cy: q.cy + Round(0.355 * q.w)}
+
+; The scan once the question stands still ("look" makes a new scan). It slides in: read on the way, YES was up to 36 px below where it stops, and the click missed
+SettledAsk(look, tries := 8) {
+    prev := ""
+    Loop tries {
+        s := look(), q := HitTeleportAsk(s)
+        if q && prev && Abs(q.cx - prev.cx) <= 3 && Abs(q.cy - prev.cy) <= 3
+            break
+        prev := q
+    }
+    return s
+}
+
 HitBossLobby(s) => s.Find("Lobby", [0.28, 0.21, 0.40, 0.31])                       ; the "Boss Lobby" window after E at the door ("Boss" alone is sometimes split off)
 DIFF_REGION := [0.28, 0.49, 0.36, 0.55]                                            ; the big difficulty name (not the tiny tier labels)
 HitDiffNormal(s) => s.Find("NORMAL", DIFF_REGION)

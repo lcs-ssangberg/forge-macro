@@ -38,6 +38,7 @@ paths:
 - Recovery: `RejoinGame` tries every 5 min for 3 h; `gRejoining` keeps `CheckDisconnect` from starting a second one inside it. "paused (F6" in the log keeps the watchdog's hands off.
 - The PC must be unlocked: behind the lock screen nothing can be read or pressed (the macro waits with "Roblox isn't in front").
 - `FaceNorth` can not be skipped after a rejoin: the camera is not north there (compass read 33, the door was missed, 2026-12-20). The inventory slides up after T: wait before clicking a tab.
+  The teleport question slides in too (`SettledAsk`): YES rests at 1020,973 at 2880x1800, a click at y 1000 or lower was read on the way and misses.
 - `boss.ahk`, `raidlib.ahk` and `raiddetect.ahk` are parts of raids.ahk: validate `ahk\raids.ahk`, never them alone.
 
 ## Traps

@@ -83,6 +83,8 @@ AskScan() {   ; the teleport question as a Scan: the whole-screen scan when that
     return HitTeleportAsk(t) ? t : s
 }
 
+AskSettled() => SettledAsk(() => (Nap(150), AskScan()))
+
 GoToBossDoor(retry := true) {
     Log("boss: to Asura's Temple")
     CloseEvents()                               ; (an open F3 window would swallow the M key)
@@ -104,7 +106,7 @@ GoToBossDoor(retry := true) {
         Act("click", {cx: Round(MAP_ICON[1] * s.gw) + Round(off[1] * s.gw / 2880), cy: Round(MAP_ICON[2] * s.gh) + Round(off[2] * s.gw / 2880)}, "Asura's Temple icon", s)
         Nap(900)
     }
-    s := AskScan()
+    s := AskSettled()
     if !HitTeleportAsk(s) {
         Act("key", "m", "close the map")         ; (e.g. "Asura's Temple (You)": we are near it already and the icon asks nothing; the map must not stay open)
         if retry {
@@ -115,27 +117,29 @@ GoToBossDoor(retry := true) {
     }
     if !HitTeleportTarget(s)
         throw Error("the teleport question isn't about Asura's Temple - not teleporting")
-    yes := FindYes(s)
-    if !yes
-        throw Error("no YES button on the teleport question")
     ok := false
-    for off in [0, -22, -40, -10] {                ; (the text position of YES drifts down by up to ~40 px: 1010 against the button at 972 missed it for 4 runs in a row, 2026-12-15 02:14: click a little higher while the question stays up)
+    for off in [0, -22, -40, -10] {                ; (still up after a click: read again where YES is, and click a little higher)
+        if !HitTeleportTarget(s) || !(yes := FindYes(s))
+            break
         Act("click", {cx: yes.cx, cy: yes.cy + Round(off * s.gw / 2880)}, "YES (teleport)", s)
         try {
-            WaitFor((t) => !HitMapOpen(t), off = 0 ? 8000 : 5000, "the map to close")
+            WaitFor((t) => !HitMapOpen(t) && !HitTeleportAsk(t), off = 0 ? 8000 : 5000, "the map to close")
             ok := true
             break
         } catch as e {
             if e.Message = "quit"
                 throw e
             Log("boss: the teleport question is still up: clicking YES a little higher")
-            s := Scan.Screen()
-            if !(yes2 := FindYes(s))
-                break
+            s := AskSettled()
         }
     }
-    if !ok
+    if !ok {
+        if retry {
+            Log("boss: YES did not teleport: asking once more from the map")
+            return GoToBossDoor(false)
+        }
         throw Error("the teleport YES never closed the map")
+    }
     Nap(4000)                                   ; the teleport loads
     TurnCamera()
     WalkToDoor()

@@ -100,5 +100,15 @@ for shot, want in EXPECT {
         }
     }
 }
+; the teleport question slides in (y of the question per look, 0 = not read): the scan to click on is the first one where it stands still
+for c in [[[900, 880, 866, 865], 865], [[0, 900, 865, 865], 865], [[865, 0, 865, 865], 865], [[865, 0], 0]] {
+    ys := c[1]
+    got := HitTeleportAsk(SettledAsk(() => FakeAsk(ys.Length > 1 ? ys.RemoveAt(1) : ys[1]))), checks += 1
+    if (got ? got.cy : 0) != c[2] {
+        fails += 1
+        report .= "FAIL SettledAsk case " A_Index ": " (got ? got.cy : "no question") ", not " c[2] "`n"
+    }
+}
+FakeAsk(y) => {Find: (p*) => y ? {cx: 1100, cy: y} : ""}
 FileAppend(report . Format("{1} checks, {2} failed`n", checks, fails), "*")
 ExitApp(fails ? 1 : 0)
