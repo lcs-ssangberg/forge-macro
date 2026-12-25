@@ -929,7 +929,7 @@ var ForgeEngine = (function () {
     stats.resonance_dmg = hasGalaxite && oreShare(slots, shares, PRISMATIC_SHIFT_ORE) >= SHARE_GATE ? GALAXITE_BISMUTH_WAVE * k : 0.0;
     stats.moon = Math.min(MOON_CAP, slotSum(slots, shares, game, 'moon')) * k;
     var hasEchotite = slots.some(function (slot, i) { return slot.name === REVERBERATION_ORE && shares[i] >= SHARE_GATE; });
-    stats.reverberation_chance = hasEchotite ? REVERBERATION_DEFAULT_CHANCE * k : 0.0;
+    stats.reverberation_chance = hasEchotite ? REVERBERATION_DEFAULT_CHANCE * shareScaling(0.1, 1, oreShare(slots, shares, REVERBERATION_ORE), 1) * k : 0.0;
     stats.frost_slash_dmg = slotSum(slots, shares, game, 'frost_slash_dmg') * k;
     stats.frost_slash_chance = slotMax(slots, shares, game, 'frost_slash_chance') * k;
     stats.glacier_dmg = slotSum(slots, shares, game, 'glacier_dmg') * k;
@@ -1241,7 +1241,7 @@ var ForgeEngine = (function () {
       if (s.name === REVERBERATION_ORE && shares[i] >= SHARE_GATE) {
         var chance = Object.prototype.hasOwnProperty.call(REVERBERATION_CHANCE, build.bonus_weapon_type)
           ? REVERBERATION_CHANCE[build.bonus_weapon_type] : REVERBERATION_DEFAULT_CHANCE;
-        reverberation = Math.max(reverberation, chance);
+        reverberation = Math.max(reverberation, chance * shareScaling(0.1, 1, shares[i], 1));
       }
     });
     var starfallDmg = maxOf([slotMax(build.slots, shares, game, 'starfall_dmg') * (galaxiteAmount > 0 ? STARFALL_GALAXITE_MULT : 1.0)].concat(golemiteValues(build, 'starfall_dmg')));

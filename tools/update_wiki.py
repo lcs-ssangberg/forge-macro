@@ -87,7 +87,11 @@ PATCHES = [
     ("      active_traits: activeTraits(build, shares, game),\n", ""),
     # what the simulated fight (app/sim.js) needs
     ("      trait_damage_multiplier: tdm\n", "      trait_damage_multiplier: tdm,\n      parts: { procs: procs, crit: critMult, forged: forged * bravery * voidMult }\n"),
-    # (Echotite's echo is left as it is: a full second swing, the user, 2026-12-24)
+    # Echotite's echo is a full second swing (the user, 2026-12-24), but its chance grows from 10% to 30% of the mix like other traits (the user, 2026-12-25)
+    ("    stats.reverberation_chance = hasEchotite ? REVERBERATION_DEFAULT_CHANCE * k : 0.0;",
+     "    stats.reverberation_chance = hasEchotite ? REVERBERATION_DEFAULT_CHANCE * shareScaling(0.1, 1, oreShare(slots, shares, REVERBERATION_ORE), 1) * k : 0.0;"),
+    ("        reverberation = Math.max(reverberation, chance);",
+     "        reverberation = Math.max(reverberation, chance * shareScaling(0.1, 1, shares[i], 1));"),
     # every effect that deals damage takes the weapon's damage before enhancing, without Lethality, crit or weapon damage bonuses: a build maker in
     # the game's Discord (2026-12-22), and meteors in the game (Excalibur +8, 1,670 (2,338): about 8 thousand = 500% of 1,670)
     ("var explosion_dps = hit * ", "var explosion_dps = unforged * "),
