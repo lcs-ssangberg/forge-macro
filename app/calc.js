@@ -123,6 +123,11 @@ var Calc = (function (E) {
         ['lethality', 'crit_chance', 'crit_dmg', 'atk_speed'].forEach(function (s) {
           if (!(ore.stats || {})[s] && (ore.armor_stats || {})[s]) { put(s, ore.armor_stats[s].max * k); }
         });
+        // Graven Might and its like: only with a weapon of that kind (1.8% a Golemite from Invertite: a build maker, 2026-12-25)
+        ['Graveyard', 'Holy', 'Hellbound'].forEach(function (c) {
+          var s = (ore.armor_stats || {})['class_' + c.toLowerCase()];
+          if (s && ((G.game._weapon_index.get(weapon.name) || {}).classes || []).indexOf(c) >= 0) { put('lethality', s.max * k); put('atk_speed', s.max * k); }
+        });
       });
       st.level = +g.level || 0;
       golems.push(st); calmGolems.push(made.calm);

@@ -250,6 +250,10 @@ const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Kram
   [['lethality', 3, 0.0213, 0.025], ['crit_dmg', 1.5, 0.016, 0.025], ['atk_speed', 1.5, 0.016, 0.025]].forEach(([k, cap, sigils, polar]) => { near(plain[k], cap); near(both[k], cap + sigils + polar, 1e-3); });
   near(at([['Kitsunite', 50]], { golem1: { ores: [['Frost Star', 10]], level: 25 } }).crit_dmg, 1.5 + 0.025 * 0.28); assert(at([['Kitsunite', 50]], { helmet: { name: "Dreadhorn's Helmet", ores: [['Aidaite', 40]] } }).atk_speed > 1.5); }
 
+// Graven Might in Golemites: 1.8% Lethality and Attack Speed each, with a Graveyard weapon only (a build maker, 2026-12-25)
+{ const adds = name => { const w = { weapon: { name, ores: [['Kitsunite', 40]] } }, r = Calc.evaluate(G, Object.assign({ golem1: gol, golem2: gol }, w), {}), n = Calc.evaluate(G, w, {}); return [r.lethality - n.lethality, r.atk_speed - n.atk_speed]; };
+  const grave = adds("Executioner's Greataxe"), other = adds("Devil's Deed"); near(grave[0], 0.045); near(other[0], 0.009); near(grave[1] - other[1], 0.036); }
+
 // Reverberation on an accessory: Eclipse only, 1 to 4% at every level, the highest one counts, swings only
 { const wear = (...v) => Object.assign({}, legend, Object.fromEntries(['ring', 'necklace'].slice(0, v.length).map((k, n) => [k, { kind: k, name: 'Eclipse ' + k[0].toUpperCase() + k.slice(1), enhance: 9, rows: [['reverberation', v[n]]] }]))), at = (v, o) => Calc.evaluate(G, wear(...v), Object.assign({ mastery: 100 }, o));
   const none = at([0]), one = at([4]), can = (name, n) => Calc.traits(G, { kind: 'ring', name, enhance: n }).filter(t => t[0] === 'reverberation');
