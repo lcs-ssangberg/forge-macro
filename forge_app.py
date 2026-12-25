@@ -40,6 +40,8 @@ PORT = int(os.environ.get("FORGE_APP_PORT", "47815"))
 DATA = launcher.DATA
 STORE = os.path.join(DATA, "app.json")
 APP = os.path.join(HERE, "app")
+ICON = os.path.join(APP, "forge.ico")  # (made by icon() in tools/build_app.py)
+APP_ID = "ForgeMacro.Forge"  # what the taskbar knows the window by
 QUIET_S = 150  # this long without a word from the page = its window is closed (a hidden one still asks once a minute)
 TOKEN = secrets.token_urlsafe(24)  # only our own page knows it: another website can't start the macro
 RAIDLOG = os.path.join(DATA, "raids.log")
@@ -265,9 +267,9 @@ def program():
 
 def shortcut():
     exe, *args = program()
-    env = dict(os.environ, FM_TARGET=exe, FM_ARGS=" ".join(f'"{a}"' for a in args), FM_HERE=os.path.dirname(exe) if not args else HERE)
+    env = dict(os.environ, FM_TARGET=exe, FM_ARGS=" ".join(f'"{a}"' for a in args), FM_HERE=os.path.dirname(exe) if not args else HERE, FM_ICON=ICON)
     ps = ("$d=[Environment]::GetFolderPath('Desktop');$s=(New-Object -ComObject WScript.Shell).CreateShortcut((Join-Path $d 'Forge.lnk'));"
-          "$s.TargetPath=$env:FM_TARGET;$s.Arguments=$env:FM_ARGS;$s.WorkingDirectory=$env:FM_HERE;$s.Save()")
+          "$s.TargetPath=$env:FM_TARGET;$s.Arguments=$env:FM_ARGS;$s.WorkingDirectory=$env:FM_HERE;$s.IconLocation=$env:FM_ICON;$s.Save()")
     r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", ps], env=env, capture_output=True, text=True,
                        creationflags=launcher.NO_WINDOW, timeout=30)
     if r.returncode or r.stderr.strip():
@@ -518,15 +520,48 @@ class Handler(http.server.BaseHTTPRequestHandler):
         raise ValueError("no such thing")
 
 
+class Guid(ctypes.Structure):
+    _fields_ = [("a", wintypes.DWORD), ("b", wintypes.WORD), ("c", wintypes.WORD), ("d", ctypes.c_ubyte * 8)]
+
+
+class PropKey(ctypes.Structure):
+    _fields_ = [("fmtid", Guid), ("pid", wintypes.DWORD)]
+
+
+class PropText(ctypes.Structure):  # a PROPVARIANT that holds text
+    _fields_ = [("vt", wintypes.WORD), ("reserved", wintypes.WORD * 3), ("text", wintypes.LPCWSTR), ("rest", ctypes.c_void_p)]
+
+
+def pin_as_forge(hwnd):
+    """Pinned to the taskbar, the window is Forge (name, icon, what it starts). Without this Windows pins the program that runs it: Python."""
+    ctypes.windll.ole32.CoInitialize(None)
+    store, iid = ctypes.c_void_p(), Guid(0x886D8EEB, 0x8CF2, 0x4446, (ctypes.c_ubyte * 8)(0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99))
+    if ctypes.windll.shell32.SHGetPropertyStoreForWindow(wintypes.HWND(hwnd), ctypes.byref(iid), ctypes.byref(store)):
+        return
+    calls = ctypes.cast(ctypes.cast(store, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))  # IPropertyStore: 2 Release, 6 SetValue, 7 Commit
+    put = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p, ctypes.POINTER(PropKey), ctypes.POINTER(PropText))(calls[6])
+    app = Guid(0x9F4C2855, 0x9F79, 0x4B39, (ctypes.c_ubyte * 8)(0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3))  # System.AppUserModel
+    for pid, text in ((2, subprocess.list2cmdline(program())), (4, "Forge"), (3, ICON + ",0"), (5, APP_ID)):  # what it starts, name, icon; the id last: from then on they count
+        put(store, PropKey(app, pid), PropText(31, text=text))  # 31 = VT_LPWSTR
+    for n in (7, 2):
+        ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_void_p)(calls[n])(store)
+
+
 def window(url):
     """The app's own window; True once it has been closed (without pywebview an Edge window, without Edge a browser tab: those don't wait)."""
+    frozen = getattr(sys, "frozen", False)
     try:
         import webview
-        webview.create_window("Forge", url, width=1400, height=900, min_size=(900, 600), background_color="#0d0b14")
-        webview.start(gui="edgechromium", private_mode=False, storage_path=os.path.join(DATA, "app_window"))
+        if not frozen:  # (Forge.exe is pinned as itself)
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        w = webview.create_window("Forge", url, width=1400, height=900, min_size=(900, 600), background_color="#0b0908")
+        if not frozen:
+            w.events.shown += lambda: pin_as_forge(w.native.Handle.ToInt64())
+        webview.start(gui="edgechromium", private_mode=False, storage_path=os.path.join(DATA, "app_window"), icon=ICON)
         return True
     except ImportError:
-        pass
+        if not frozen:  # for the next time; not in requirements.txt: a Python it doesn't fit would then get none of the macro's packages
+            subprocess.Popen([launcher.python_exe(windowless=True), "-m", "pip", "install", "pywebview"], creationflags=launcher.NO_WINDOW)
     for base in (os.environ.get("ProgramFiles(x86)"), os.environ.get("ProgramFiles")):
         exe = os.path.join(base or "", r"Microsoft\Edge\Application\msedge.exe")
         if os.path.exists(exe):
