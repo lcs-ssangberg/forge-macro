@@ -27,7 +27,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## 2026-12-25 - Raids: no more switching back to the old aiming, and out of a stuck wave
 - **Fixed: some raids went back to the old W A S D aiming.** The boss of wave 8 does not walk to you at once, and the new aiming gave up after 20 seconds without a hit, often just before the boss was there (15 of 78 raids in one night). It now looks for 45 seconds.
 - **Fixed: a raid that got stuck in one wave ended the whole run.** Wave 7 once never ended, and restarting the macro only put it back in the same wave. When a wave before the bosses takes over 3 minutes, it now leaves, joins the game again and starts over (that raid's ticket is lost).
-- The new aiming ran a whole night: 78 raids, all won. These two fixes have not been tried in the game yet.
+- The new aiming ran a whole night: 78 raids, all won. With these two fixes a boss and 3 raids were won; no wave got stuck in that run, so leaving a stuck one has not been seen in the game yet.
 
 ## 2026-12-25 - Raids: the new aiming works, and is the main way now
 - **Fixed: no swinging in raids.** With the new aiming on, every raid stopped with an error right after taking out the weapon: your character stood there, and after a while the macro rejoined and went back to the boss.
