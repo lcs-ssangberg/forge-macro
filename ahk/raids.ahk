@@ -36,6 +36,7 @@ SKILL_LEAD_MS := 400             ; the skill is started this long before its coo
 SKILL_EVERY_MS := 18000        ; x has an 18 s cooldown. In the raids it is only pressed while a boss health bar is up (waves 8-10)
 SCAN_EVERY_MS := 1500          ; how often the fight looks for the win screen
 RAID_TIMEOUT_MS := 600000      ; a raid takes ~4.5 min: after 10 min something is wrong
+WAVE_STUCK_MS := 180000        ; waves 1-7 take 10-75 s: one that lasts this long never ends (2026-12-25: wave 7 stood still for 50 min). Keep it under the watchdog's STALE_S: its restart picks the same wave up again
 CLICK_GAP_MS := 350            ; the pause after every click / key press of the menus (user 2026-12-19: shorter; was 700)
 STEP_TIMEOUT_MS := 8000        ; menus: how long to wait for the next screen
 
@@ -1075,6 +1076,8 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
         now := A_TickCount
         if now - t0 > 30000 {                ; back from a long pause: that time doesn't count, and the raid may have ended without us
             start += now - t0
+            if wave > 0
+                waveAt[wave] += now - t0
             lastSign := now - NO_RAID_MS + 15000
             Log("raid " n ": paused for " (now - t0) // 1000 " s: looking whether the raid is still on")
         }
@@ -1268,6 +1271,12 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 if HudUp()                                  ; (the "Leaderboard" tab: the island has it, a raid does not)
                     throw Error("raid " n " is over: back on the island without a result")
                 lastSign := A_TickCount - NO_RAID_MS + 15000   ; not the island either (a panel over the screen, a loading screen): look again in 15 s
+            }
+            if wave > 0 && wave < BOSS_WAVE_FROM && A_TickCount - waveAt[wave] > WAVE_STUCK_MS {
+                Log("raid " n ": wave " wave " does not end: leaving the raid and joining the game again")
+                try RunWait(Format('"python" "{1}\capture_shot.py" "{2}\stuck_{3}.png"', ROOT, LOGDIR, FormatTime(, "yyyyMMdd_HHmmss")), ROOT, "Hide")   ; (what is left standing there?)
+                RejoinGame()
+                throw Error("rejoined: raid " n " was stuck in wave " wave)   ; RunForever starts a cycle again
             }
             if A_TickCount - start > RAID_TIMEOUT_MS
                 throw Error("raid " n " took over " RAID_TIMEOUT_MS // 60000 " min with no win screen")

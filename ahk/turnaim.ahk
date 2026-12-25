@@ -16,7 +16,7 @@ TURN_HIT := 0.01               ; until a strike is known, or when the health num
 TURN_LOST_MS := 1400           ; standing still without a strike for this long: turn on. Once the time between strikes is known: about one missed swing (TurnLostMs)
 TURN_ROUND_MS := 3000          ; a whole turn (CAM_KEY_DEG_PER_S)
 gStrikes := [], gSwings := []  ; the last strikes (health points) and the time between them (ms): kept from raid to raid
-TURN_GIVE_UP_MS := 20000       ; no hit in this long with a boss there: the old way for the rest of this raid
+TURN_GIVE_UP_MS := 45000       ; no hit in this long with a boss there: the old way for the rest of this raid (the wave 8 boss does not walk to the player at once, often not for 14-22 s: at 20 s it gave up on 15 of 78 raids, 2026-12-25)
 TURN_SKILL_MIN_BAR := 0.25     ; waves 8 and 9: a boss this low is finished with swings, the skills are kept for the next one
 TURN_SKILL_MIN_DMG := 3        ; skills under this many swings of damage are buffs (War Cry, Giant Slayer, Tauntcry): not used
 

@@ -20,7 +20,8 @@ paths:
   (boss bar above 50%), every cooldown in wave 10. 4 raids take ~14:30-15:20 (the user's damage buff lasts 15 minutes).
 - Aiming on the boss waves: `turnaim.ahk`, the main way since 2026-12-25 (`--old-aim` = the hold mode above): shift lock (Ctrl) + Right arrow, bars read in AHK (`BarFills`), both skills by their labels (damage and cast time from `SKILLS` in app/calc.js).
   It never turns back after a hit, and turns on after about one missed swing (the user). A hit = a sword strike in health POINTS (34,000-50,000 a strike; reflected and burning damage 400-5,300), learned as it goes (`Strikes`): never in % of the bar, there they overlap.
-  The bars are followed from their left end (also in boss_bars.py): the empty part is see-through and the red trees behind it read as health. `ReadSkillsTwice`: one look in 25 misses a cooldown. The strike version was tested on a recorded raid only, not live.
+  The bars are followed from their left end (also in boss_bars.py): the empty part is see-through and the red trees behind it read as health. `ReadSkillsTwice`: one look in 25 misses a cooldown. Live 2026-12-25: 78 of 78 won.
+  The wave 8 boss does not walk to the player at once (first hit up to 22 s after the banner): `TURN_GIVE_UP_MS` must stay well above that.
   The goal is the time, not the win: old medians are 28 / 32 / 49 s for waves 8 / 9 / 10; variant `turn` in raid_stats.csv. `RealClick` turns shift lock off. Test: `tests/test_turn_aim.ahk`.
   Losses happen in wave 10 (two bosses; the logged "boss bar %" is the SUM of both). `DeathCheck` clicks the popup's **REVIVE** button; the word Revive on screen
   counts as dead, whatever the misread HP says.
@@ -33,6 +34,7 @@ paths:
   every step that waits for the screen after a server change must survive it (`CloseEvents`, raids.ahk; froze every raid for 7 h on 2026-12-21).
 - Reading small screens: `ReadEnlarged` (raidlib.ahk) enlarges with GDI+ mode 7. The OCR library's own enlarging has hard edges and reads far worse, and for files (`OCR.FromFile` with a scale) it enlarges twice.
   A full scan at 1920x1080 takes 95 ms plain and about 290 ms at 2x: hence `Scan.Look`, for loops. Try another scale with `FORGE_SCAN_SCALE` and tests/test_raid_detect.ahk (`FORGE_SHOTS`, `FORGE_SHOT_W`, `FORGE_SHOT_H`).
+- A wave 1-7 that never ends (2026-12-25, wave 7 for 50 min, the server still connected): `WAVE_STUCK_MS` saves `stuck_*.png` and rejoins. It must stay under the watchdog's `STALE_S`, whose restart only picks the same wave up again.
 - Recovery: `RejoinGame` tries every 5 min for 3 h; `gRejoining` keeps `CheckDisconnect` from starting a second one inside it. "paused (F6" in the log keeps the watchdog's hands off.
 - The PC must be unlocked: behind the lock screen nothing can be read or pressed (the macro waits with "Roblox isn't in front").
 - `FaceNorth` can not be skipped after a rejoin: the camera is not north there (compass read 33, the door was missed, 2026-12-20). The inventory slides up after T: wait before clicking a tab.
