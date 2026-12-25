@@ -721,6 +721,14 @@ var Calc = (function (E) {
         c.mix[k][0][1] += left;
         if (ok(c) && score(c) > b.v * 0.995) { b = { s: c, v: score(c) }; }
       });
+      // a Golemite's small ore is Bismuth when that costs next to nothing: it also makes stuns shorter and heals, which no number here shows (the user, 2026-12-25)
+      var floor = b.v * 0.99;
+      golems.forEach(function (k) {
+        var c = copy(b.s), l = c.mix[k] || [], m = l[l.length - 1];
+        if (!m || ores.indexOf('Bismuth') < 0) { return; }
+        if (m[1] === 1) { m[0] = 'Bismuth'; } else if (l.length === 3 && l[0][1] === 4) { l[0][1] = 3; l.push(['Bismuth', 1]); } else { return; }   // (4 / 3 / 3: more than 30% of an ore adds nothing)
+        if (ok(c) && score(c) >= floor) { b = { s: c, v: score(c) }; }
+      });
       return b;
     }
     /* Something to start from with this weapon type: the ores there are most of (or any), or null when they can't make it. */
@@ -808,6 +816,10 @@ var Calc = (function (E) {
       return { type: b.s.type, state: b.s, items: it, o: use, value: worth(r, want), dps: r.total_dps, hp: r.hp, ehp: r.ehp, nuke: r.nuke, left: ARMOR.filter(function (k) { return !b.s.mix[k]; }),
         runes: b.s.runes.map(function (off) { return RUNE_LINES.filter(function (l, i) { return i !== off; }); }) };
     });
+    out.slice(0, few).forEach(function (b) {   // idle: as runes, true for a trait that could be any other
+      var flat = idle(G, b.items, b.o, function (r) { return worth(r, want); }, [].concat.apply([], b.runes));
+      b.idle = b.runes.map(function (l) { return flat.splice(0, l.length); });
+    });
     return Object.assign(out[0], { others: out.slice(1) });
   }
 
@@ -817,6 +829,16 @@ var Calc = (function (E) {
     list.filter(Boolean).forEach(function (r) { [r].concat(r.others).forEach(function (b) { if (!best[b.type] || best[b.type].value < b.value) { best[b.type] = b; } }); });
     var out = Object.keys(best).map(function (k) { return Object.assign({}, best[k], { others: undefined }); }).sort(function (a, b) { return b.value - a.value; });
     return out.length ? Object.assign(out[0], { others: out.slice(1) }) : null;
+  }
+
+  /* Which of these weapon rune traits do nothing (true), because their cap is reached without them: [[stat, %]], all of them worn now. */
+  function idle(G, items, o, worthOf, lines) {
+    var cut = [], full = worthOf(evaluate(G, items, o));
+    return lines.map(function (l) {
+      var less = cut.concat([[l[0], -l[1]]]), w = Object.assign({}, items.weapon, { rows: (items.weapon.rows || []).concat(less) });
+      if (worthOf(evaluate(G, Object.assign({}, items, { weapon: w }), o)) < full * (1 - 1e-9)) { return false; }
+      cut = less; return true;
+    });
   }
 
   /* What to improve first: every single change to what is worn, the best one of each sort, the biggest gain first: [{slot, text, item (the changed piece) or
@@ -868,6 +890,13 @@ var Calc = (function (E) {
         }
         if (up && sockets(up) > open) { tryIt('enhance', s, 'Enhance +' + (+i.enhance || 0) + ' to +9, with ' + (sockets(up) - open === 1 ? 'a rune in the new socket' : 'runes in the new sockets') + ': ' + fresh, { enhance: 9, runes: put(open, sockets(up)) }); }
       });
+      if (s === 'weapon') { ['rune', 'enhance'].forEach(function (k) {
+        var b = best[k + s], fresh = b && (b.item.runes || []).filter(function (r, n) { return r && r !== runes[n]; });
+        if (!fresh || !fresh.length) { return; }
+        var rows = fresh[0].rows, all = idle(G, Object.assign({}, items, { weapon: b.item }), o, function (r) { return r[field]; }, [].concat.apply([], fresh.map(function (r) { return r.rows; })));
+        var free = rows.filter(function (l, n) { return fresh.every(function (r, m) { return all[m * rows.length + n]; }); }), text = function (l) { return stat(l[0]) + ' ' + l[1] + '%'; };
+        if (free.length) { b.text = b.text.replace(rows.map(text).join(', '), rows.filter(function (l) { return free.indexOf(l) < 0; }).map(text).concat('any other trait').join(', ') + ' (more ' + free.map(function (l) { return stat(l[0]); }).join(' or ') + ' does nothing for you)'); }
+      }); }
     });
     var suit = Object.keys(ACCESSORIES).map(function (s) { return (items[s] || {}).name; }).filter(Boolean)[0], known = G.data.accessories.accessories;
     Object.keys(ACCESSORIES).forEach(function (s) {

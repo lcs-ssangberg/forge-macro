@@ -239,9 +239,10 @@ near(falls(sword), falls({ name: 'Excalibur', ores: [['Aidaite', 50]] }));
   near(play('Human', { macro: true }).total_dps, play('Human').total_dps); near(play('Human').total_dps, m0.total_dps);   // (Constellation only needs a fight: the user, 2026-12-24)
 }
 // Echotite's echo is a full second swing, crit and Lethality too (the user, 2026-12-24), more often with a Dagger; getting hit makes a Krampus' skills come back sooner
-const echo = (name, rows) => { const r = Calc.evaluate(G, { weapon: { name, ores: [['Aidaite', 45], ['Echotite', 5]], rows } }, {}); return r.reverberation_dps / r.weapon_dps; }; near(echo('Excalibur', []), 9 / 101); near(echo('Excalibur', [['lethality', 100]]), 9 / 101); near(echo('Dagger', []), 21 / 101);   // (the engine's rolls are 0 to 100)
+const echo = (name, rows, n = 15) => { const r = Calc.evaluate(G, { weapon: { name, ores: [['Aidaite', 50 - n], ['Echotite', n]], rows } }, {}); return r.reverberation_dps / r.weapon_dps; }; near(echo('Excalibur', []), 9 / 101); near(echo('Excalibur', [['lethality', 100]]), 9 / 101); near(echo('Dagger', []), 21 / 101); near(echo('Dagger', [], 5), 3 / 101); assert.strictEqual(echo('Dagger', [], 4), 0);   // (a tenth of it at 10% of the mix: the user, 2026-12-25)
+   // (the engine's rolls are 0 to 100)
 // ... and only of a swing, never of a skill (the user, 2026-12-24)
-const echoed = Calc.evaluate(G, { weapon: { name: "Executioner's Greataxe", ores: [['Aidaite', 36], ['Echotite', 4]] } }, { mastery: 100, with_skills: true }); assert(echoed.skills_dps > 0); near(echoed.reverberation_dps / echoed.weapon_dps, 9 / 101);
+const echoed = Calc.evaluate(G, { weapon: { name: "Executioner's Greataxe", ores: [['Aidaite', 28], ['Echotite', 12]] } }, { mastery: 100, with_skills: true }); assert(echoed.skills_dps > 0); near(echoed.reverberation_dps / echoed.weapon_dps, 9 / 101);
 const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Krampus', hits_taken }); near(kr(1).skills_dps / kr(0).skills_dps, 1.3);
 
 // more attack speed never means less damage
@@ -387,6 +388,7 @@ assert(M.balance > 1.3 * 104367);   // (the best of the Discord's Eclipse builds
 // a race's own bonus counts on top of the cap
 near(Calc.breakdown(G, { weapon: { name: 'Excalibur', ores: [['Aidaite', 45]] } }, { race: 'Kitsune' }).crit_dmg.cap, 165); near(Calc.breakdown(G, { weapon: { name: 'Excalibur', ores: [['Aidaite', 45]] } }, {}).crit_dmg.cap, 150);
 // several searches together: the best of each type
+for (const g of ['golem1', 'golem2']) { const l = made.items[g].ores.slice().sort((a, b) => a[1] - b[1])[0], o = Object.assign({}, made.items, { [g]: Object.assign({}, made.items[g], { ores: made.items[g].ores.map(x => x === l ? ['Bismuth', 1] : x) }) }); assert(l[1] > 1 || l[0] === 'Bismuth' || Calc.evaluate(G, o, made.o).balance < made.value * 0.991, g + JSON.stringify(made.items[g].ores)); }   // (Bismuth as the small ore when it costs nearly nothing)
 const two = Calc.mergeBuilds([made, Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, weapon: 'Dagger' }), null]); assert(two.value >= made.value && new Set([two, ...two.others].map(x => x.type)).size === two.others.length + 1); assert.strictEqual(Calc.mergeBuilds([null]), null);
 // the second round starts from what the others found: never worse, and its answer is what the calculator says
 const joined = Calc.bestBuild(G, {}, you, { objective: 'balance', allowed: now, traits: 'some', from: [made], seed: 5 }); assert(joined.value >= made.value * 0.995); near(Calc.evaluate(G, joined.items, joined.o).balance, joined.value);
