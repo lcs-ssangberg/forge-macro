@@ -315,6 +315,18 @@ const have = { Kokorite: 5, Gold: 30, Aidaite: 4 };
 const own = Calc.optimize(G, items, {}, { slot: 'weapon', count: 22, objective: 'dps', allowed, have });
 assert(own[0].ores.every(m => m[1] <= have[m[0]]));
 assert.strictEqual(Calc.optimize(G, items, {}, { slot: 'weapon', count: 99, objective: 'dps', allowed, have }).length, 0);
+// accessories: the level gives the main stat (the wiki's own +0 and +9 numbers) and the range of the traits; going up and down changes nothing
+{
+  for (const a of data.accessories.accessories) near(Calc.mainAt(G, a.name, 9), parseFloat(a.max), 0.01);
+  const old = { kind: 'ring', name: 'Eclipse Ring', enhance: 0, main: 33.3, rows: [['atk_speed', 12.8], ['crit_dmg', 22.7], ['vitality', 16]] }, at = (i, n) => ({ ...i, ...Calc.enhanceTo(G, i, n) }), plain = i => i.rows.map(r => r.slice(0, 2));
+  assert.strictEqual(Calc.accLevel(G, old), 9); const nine = at(old, 9); assert.deepStrictEqual([nine.main, plain(nine)], [33.3, old.rows]);
+  const four = at(nine, 4); assert.deepStrictEqual([four.main, plain(four), four.shut.length], [24.5, [['atk_speed', 9.4]], 2]);   // (12.8 / 1.9 x 1.4)
+  assert.deepStrictEqual(plain([0, 7, 2, 9].reduce(at, nine)), old.rows); assert.strictEqual(Calc.accLevel(G, at(nine, 0)), 0);
+  assert.strictEqual(Calc.accLevel(G, { kind: 'earring', name: 'Eclipse Earring', enhance: 0, main: 0, rows: [['vitality', 18.6], ['lethality', 11.3]] }), 9);   // (its main stat was never filled in: from its traits)
+  assert.strictEqual(at({ kind: 'ring', name: 'Silver Ring', enhance: 9, main: 8.6, rows: [] }, 9).enhance, 6);
+  assert.deepStrictEqual(Calc.traits(G, { ...old, enhance: 6 }).find(t => t[0] === 'crit_dmg'), ['crit_dmg', 9.6, 19.2]);
+  const up = Calc.upgrades(G, { ring: four }, {}, 'ehp', []).find(u => /^Enhance \+4 to \+9/.test(u.text)); assert(!up || up.item.main === 33.3);
+}
 // runes: the same as their lines typed in, only in open sockets (+3, +6, +9), and only traits a piece can roll
 const rune = (n, rows) => ({ name: n, main: [], rows }), sword = x => ({ weapon: Object.assign({ kind: 'weapon', name: 'Excalibur', ores: [['Bismuth', 22]], rows: [], quality: 100, enhance: 6 }, x) });
 const inlaid = [rune('Drain Edge', [['lethality', 15]]), rune('Drain Edge', [['atk_speed', 18]])], dpsOf = x => Calc.evaluate(G, sword(x), {}).total_dps;

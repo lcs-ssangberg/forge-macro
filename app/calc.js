@@ -490,11 +490,39 @@ var Calc = (function (E) {
   function traits(G, i) {   // what can roll on a piece: [stat, lowest, highest]
     if (i.kind === 'weapon') { return RUNE_LINES.map(function (l) { return [l[0], l[0] === 'crit_chance' ? 6 : 5, l[1]]; }); }
     if (!(i.kind in ACCESSORIES)) { return ARMOR.indexOf(i.kind) >= 0 ? [['vitality', 1, ARMOR_RUNE]] : []; }
-    var sub = G.data.substats, set = sub.sets.filter(function (s) { return i.name.indexOf(s.set) === 0; })[0];
+    var sub = G.data.substats, set = setData(G, i.name), at = i.enhance;   // (at its enhance level; without one: from the lowest at +0 to the highest there is)
     return !set ? [] : sub.pool.filter(function (p) { return SUBS[p.key] && (p.notOn || '').toLowerCase() !== i.kind; }).map(function (p) {
       var r = p.ranges[set.tier - 1];
-      return [SUBS[p.key], Math.round(r[0] * set.scale * 10) / 10, Math.round(r[1] * set.scale * (1 + sub.upgradeStep * set.maxUpgrade) * 10) / 10];
+      return [SUBS[p.key], tenth(r[0] * set.scale * grown(G, at || 0)), tenth(r[1] * set.scale * grown(G, at == null ? set.maxUpgrade : at))];
     });
+  }
+  /* Enhancing an accessory (wiki, 2026-12-25): the main stat has no roll, it and the traits grow 10% of their +0 value a level, and a trait opens at +3, +6 and +9 */
+  function tenth(v) { return Math.round(v * 10 + 1e-6) / 10; }
+  function grown(G, n) { return 1 + G.data.substats.upgradeStep * n; }
+  function setData(G, name) { return G.data.substats.sets.filter(function (s) { return name.indexOf(s.set) === 0; })[0]; }
+  function mainAt(G, name, n) { return tenth(parseFloat(G.data.accessories.accessories.filter(function (a) { return a.name === name; })[0].min) * grown(G, n)); }
+  function isTrait(r) { return Object.keys(SUBS).some(function (k) { return SUBS[k] === r[0]; }) && +r[1] > 0; }
+  /* The level of an accessory. One from before there was a level: from its main stat, or (never filled in) the highest level its traits fit. */
+  function accLevel(G, i) {
+    var most = setData(G, i.name).maxUpgrade, rows = (i.rows || []).filter(isTrait), base = mainAt(G, i.name, 0), least = Math.min(most, 3 * rows.length);
+    if (+i.enhance > 0) { return Math.min(most, +i.enhance); }
+    if (+i.main > base) { return Math.max(least, Math.min(most, Math.round((i.main / base - 1) / G.data.substats.upgradeStep))); }
+    for (var n = most; n > least; n--) {
+      var can = traits(G, Object.assign({}, i, { enhance: n }));
+      if (rows.length && rows.every(function (r) { return can.every(function (t) { return t[0] !== r[0] || r[1] >= t[1]; }); })) { return n; }
+    }
+    return least;
+  }
+  /* What changes on an accessory at +n. The traits keep their roll; those that aren't open yet wait in shut. */
+  function enhanceTo(G, i, n) {
+    var was = grown(G, +i.enhance || accLevel(G, i)), is, open = 0, shut = [];
+    n = Math.max(0, Math.min(setData(G, i.name).maxUpgrade, n)); is = grown(G, n);
+    var rows = (i.rows || []).concat(i.shut || []).map(function (r) {
+      if (!isTrait(r)) { return r; }
+      var base = r[2] && tenth(r[2] * was) === +r[1] ? r[2] : r[1] / was;   // (the exact +0 value, so that going up and down doesn't round it away)
+      return [r[0], tenth(base * is), base];
+    }).filter(function (r) { if (n >= 9 || !isTrait(r) || ++open <= Math.floor(n / 3)) { return true; } shut.push(r); return false; });
+    return { enhance: n, main: +i.main === 0 && i.kind === 'earring' && !i.stat ? 0 : mainAt(G, i.name, n), rows: rows, shut: shut };   // (0: an earring someone filled in as one for another weapon)
   }
   // accessory sub-stats that count for damage or health: the wiki's name and ours
   var SUBS = { DamageBoost: 'lethality', AttackSpeedBoost: 'atk_speed', CriticalChance: 'crit_chance', CriticalDamage: 'crit_dmg', LifeSteal: 'life_steal', HealthBoost: 'vitality' };
@@ -506,11 +534,10 @@ var Calc = (function (E) {
     var l = [];
     Object.keys(ACCESSORIES).forEach(function (s) {
       var i = items[s];
-      if (i) { traits(G, Object.assign({}, i, { kind: s })).forEach(function (t) { (i.rows || []).forEach(function (r) { if (r[0] === t[0] && +r[1] > 0) { l.push(Math.max(0, Math.min(1, (r[1] - t[1] * UPGRADED) / (t[2] - t[1] * UPGRADED)))); } }); }); }
+      if (i) { traits(G, Object.assign({}, i, { kind: s, enhance: accLevel(G, Object.assign({}, i, { kind: s })) })).forEach(function (t) { (i.rows || []).forEach(function (r) { if (r[0] === t[0] && +r[1] > 0) { l.push(Math.max(0, Math.min(1, (r[1] - t[1]) / (t[2] - t[1])))); } }); }); }
     });
     return l.length < 3 ? null : l.reduce(function (a, b) { return a + b; }, 0) / l.length;
   }
-  var UPGRADED = 1.9;   // (traits() gives the lowest at +3 and the highest at +9; the lowest at +9 is this much more)
 
   /* What to build: weapon, armor, their ores and runes, accessories and Golemites, all at once, because the caps are shared by all of it.
      want: {objective, min_ehp, allowed: [ore names], have: {ore: n} or null, enhance: 0-9, weapon: '' for any, or a type, or a weapon's name,
@@ -568,7 +595,7 @@ var Calc = (function (E) {
       });
       if (wears) {
         KEYS.forEach(function (k) {
-          it[k] = { name: artifact[s.set + k], main: mains[s.set + k], rows: s.subs[k].map(function (n) { return [n, lines[s.set][n]]; }) };
+          it[k] = { name: artifact[s.set + k], enhance: 9, main: mains[s.set + k], rows: s.subs[k].map(function (n) { return [n, lines[s.set][n]]; }) };
         });
         it.belt.stat = s.belt;
       }
@@ -837,21 +864,23 @@ var Calc = (function (E) {
     });
     var suit = Object.keys(ACCESSORIES).map(function (s) { return (items[s] || {}).name; }).filter(Boolean)[0], known = G.data.accessories.accessories;
     Object.keys(ACCESSORIES).forEach(function (s) {
-      var i = items[s], a = known.filter(function (x) { return i ? x.name === i.name : x.name.toLowerCase() === (suit || 'Eclipse').split(' ')[0].toLowerCase() + ' ' + s; })[0], most = a && parseFloat(a.max);
+      var i = items[s], a = known.filter(function (x) { return i ? x.name === i.name : x.name.toLowerCase() === (suit || 'Eclipse').split(' ')[0].toLowerCase() + ' ' + s; })[0], top = a && setData(G, a.name).maxUpgrade, most = a && mainAt(G, a.name, top);
       if (!a) { return; }
       if (!i) {
-        (s === 'belt' ? BELT : [type]).forEach(function (k) { tryIt('new', s, 'Wear a ' + a.name + (s === 'belt' ? ' with ' + stat(k) : s === 'earring' ? ' for a ' + type : '') + ', fully upgraded', { kind: s, name: a.name, ores: [], rows: [], main: most, stat: s === 'belt' || s === 'earring' ? k : undefined }); });
+        (s === 'belt' ? BELT : [type]).forEach(function (k) { tryIt('new', s, 'Wear a ' + a.name + (s === 'belt' ? ' with ' + stat(k) : s === 'earring' ? ' for a ' + type : '') + ', fully upgraded', { kind: s, name: a.name, ores: [], rows: [], enhance: top, main: most, stat: s === 'belt' || s === 'earring' ? k : undefined }); });
         return;
       }
-      var main = +i.main || 0, wrong = s === 'earring' && type && (i.stat ? i.stat !== type : !main);
-      if (wrong) { tryIt('main', s, 'One for a ' + type + ', ' + (main || most) + '%', { stat: type, main: main || most }); } else if (main < most) { tryIt('main', s, 'Main stat ' + main + '% to ' + most + '%', { main: most }); }
+      i = Object.assign({}, i, { kind: s });
+      var level = accLevel(G, i), main = +i.main || 0, wrong = s === 'earring' && type && (i.stat ? i.stat !== type : !main);
+      if (wrong) { tryIt('main', s, 'One for a ' + type + ', ' + (main || mainAt(G, a.name, level)) + '%', { stat: type, main: main || mainAt(G, a.name, level) }); }
+      if (level < top) { tryIt('enhance', s, 'Enhance +' + level + ' to +' + top + ': main stat ' + most + '%, and its traits grow with it (new ones not counted)', enhanceTo(G, i, top)); }
       if (s === 'belt') { BELT.forEach(function (k) { if (k !== (i.stat || 'lethality') && !(i.rows || []).some(function (r) { return r[0] === k; })) { tryIt('belt', s, 'One with ' + stat(k) + ' as its main stat', { stat: k }); } }); }
-      var can = traits(G, i), rows = i.rows || [], mine = rows.filter(function (r) { return +r[1] > 0 && can.some(function (t) { return t[0] === r[0]; }); }), rest = rows.filter(function (r) { return mine.indexOf(r) < 0 && +r[1] > 0; });
+      var can = traits(G, Object.assign({}, i, { enhance: level })), rows = i.rows || [], mine = rows.filter(function (r) { return +r[1] > 0 && can.some(function (t) { return t[0] === r[0]; }); }), rest = rows.filter(function (r) { return mine.indexOf(r) < 0 && +r[1] > 0; });
       can.forEach(function (range) {
-        var low = range[1] * UPGRADED, t = [range[0], range[1], Math.round((low + roll * (range[2] - low)) * 10) / 10];
+        var t = [range[0], range[1], Math.round((range[1] + roll * (range[2] - range[1])) * 10) / 10];
         if (s === 'belt' && t[0] === (i.stat || 'lethality')) { return; }
         var had = mine.filter(function (r) { return r[0] === t[0]; })[0];
-        (had ? [had] : mine.length < 3 ? [null] : mine).forEach(function (r) {
+        (had ? [had] : mine.length < Math.floor(level / 3) ? [null] : mine).forEach(function (r) {
           if (r && r[0] === t[0] && +r[1] >= t[2]) { return; }
           tryIt('trait', s, r ? stat(r[0]) + ' ' + r[1] + '% to ' + (r === had ? '' : stat(t[0]) + ' ') + t[2] + '%' : 'A trait more: ' + stat(t[0]) + ' ' + t[2] + '%', { rows: mine.filter(function (x) { return x !== r; }).concat([[t[0], t[2]]], rest) });
         });
@@ -912,7 +941,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, bestRoll: bestRoll, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, oreCount: oreCount, amounts: amounts, looksLikeRatio: looksLikeRatio, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS, SIGIL: SIGIL, SIGIL_TIME: SIGIL_TIME, SIGIL_BLAST: SIGIL_BLAST };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }
