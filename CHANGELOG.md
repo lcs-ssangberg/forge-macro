@@ -6,6 +6,14 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-25 - App: a new look, everything about a piece, and ores as a ratio or as amounts
+- **A new look, after the game's own menus:** dark panels with bright corners, the game's lettering, and items framed in the colour of their rarity (the colours are now the game's too).
+- **Ores as a ratio or as amounts.** In the Calculator, each piece has a switch. With *Ratio* you type 3 / 3 / 3 / 1 and how many ores go in (it starts with as many as lock the type); with *Amounts* you type the real numbers. *Ores still needed* now counts the real ores: 12, not 3. Pieces you typed in before with too few ores to lock the type are now a ratio. Did you really forge one with that few? Switch it to *Amounts*.
+- **Everything about a piece.** Click a piece on the Gear page or on Home, or press *Details* in the Calculator: what it adds to your setup, its stats, its ores and what they do, runes, its set, what it takes to forge it, and its strength at every enhance level. Weapons, armor and accessories in the Guide open the same way.
+- **Gear page:** a new *What I need* tab lists what to forge for a setup and which ores are missing. Tick *Already forged* on what you have, and its ores are not counted. Your gear is now in groups, with the real number of each ore.
+- **Home:** Boss + raids is the big button, the last raid takes less room, and the ores still to farm are there too.
+
+
 ## 2026-12-25 - Raids: no more switching back to the old aiming, and out of a stuck wave
 - **Fixed: some raids went back to the old W A S D aiming.** The boss of wave 8 does not walk to you at once, and the new aiming gave up after 20 seconds without a hit, often just before the boss was there (15 of 78 raids in one night). It now looks for 45 seconds.
 - **Fixed: a raid that got stuck in one wave ended the whole run.** Wave 7 once never ended, and restarting the macro only put it back in the same wave. When a wave before the bosses takes over 3 minutes, it now leaves, joins the game again and starts over (that raid's ticket is lost).

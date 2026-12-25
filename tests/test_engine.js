@@ -188,6 +188,15 @@ assert.deepStrictEqual(miss.map(x => [x.ore, x.need, x.rate, x.raids]), [['Aidai
 assert.deepStrictEqual(Calc.newOres(G, [runs, []], undefined), { ores: { Invertite: 6 }, last: '2026-01-01 10:12:00' });
 assert.deepStrictEqual(Calc.newOres(G, [runs, []], '2026-01-01 10:00:00').ores, { Invertite: 4 });
 
+// ores typed in as a ratio: the real amounts are parts of what the piece takes
+const parts = (name, n, more) => Calc.amounts(G, Object.assign({ name, ratio: true, ores: n.map((x, k) => [['Aidaite', 'Invertite', 'Takenokoishi', 'Galaxite'][k], x]) }, more)).map(x => x[1]);
+assert.deepStrictEqual(parts("Dreadhorn's Helmet", [3, 3, 3, 1]), [12, 12, 12, 4]);
+assert.deepStrictEqual(parts("Juggernaut's Chestplate", [30, 30, 30, 10]), [18, 18, 18, 6]);
+assert.deepStrictEqual(parts("Dreadhorn's Helmet", [1, 1, 1], { total: 35 }), [12, 12, 11]);
+assert.deepStrictEqual(parts("Dreadhorn's Helmet", [3, 3, 3, 1], { ratio: false }), [3, 3, 3, 1]);
+assert.deepStrictEqual([parts('Golemite', [3, 3, 3, 1]), parts("Dreadhorn's Helmet", [0, 0]), parts("Dreadhorn's Helmet", [])], [[3, 3, 3, 1], [0, 0], []]);
+assert.deepStrictEqual([["Dreadhorn's Helmet", 10], ["Dreadhorn's Helmet", 40], ['Falchion', 4], ['Golemite', 10], ["Dreadhorn's Helmet", 0]].map(([name, n]) => Calc.looksLikeRatio(G, { name, ores: [['Aidaite', n]] })), [true, false, false, false, false]);
+
 // Fireatacckite's sigil: 8 of every 15 s one of five buffs (+20% Lethality, +15% Attack Speed and Critical Damage, +50% explosions), a tenth of it at 10% of the mix
 const sigil = n => { const r = Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Fireatacckite', n], ['Aidaite', 50 - n]] } }, {}); return ['lethality', 'atk_speed', 'crit_dmg'].map(k => +(100 * r[k]).toFixed(2)); };
 assert.deepStrictEqual([0, 5, 15].map(sigil), [[0, 0, 0], [0.21, 0.16, 0.16], [2.13, 1.6, 1.6]]);

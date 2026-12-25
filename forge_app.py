@@ -425,13 +425,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(body, mimetypes.guess_type(path)[0] or "image/png", cache="max-age=604800")
         name = path.lstrip("/") or "index.html"
         full = os.path.join(APP, name)
-        if not re.fullmatch(r"[\w-]+\.(html|js|css|json)", name) or not os.path.isfile(full):
+        if not re.fullmatch(r"[\w-]+\.(html|js|css|json|png|woff2)", name) or not os.path.isfile(full):
             return self.reply(b"not found", "text/plain", 404)
         with open(full, "rb") as f:
             body = f.read()
         if name == "index.html":
             body = body.replace(b"__TOKEN__", TOKEN.encode())
-        kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json"}[name.rsplit(".", 1)[1]]
+        kind = {"html": "text/html", "js": "text/javascript", "css": "text/css", "json": "application/json", "png": "image/png", "woff2": "font/woff2"}[name.rsplit(".", 1)[1]]
         self.reply(body, kind)
 
     def do_POST(self):
@@ -539,6 +539,7 @@ def window(url):
 class Server(http.server.ThreadingHTTPServer):
     allow_reuse_address = False  # (on Windows True would let a second copy take the same port)
     daemon_threads = True
+    request_queue_size = 64  # (a page asks for its files all at once; with the normal 5 Windows refuses some of them)
 
 
 def own_window():

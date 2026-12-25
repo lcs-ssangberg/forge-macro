@@ -139,6 +139,7 @@ def ask(path, body=None, token=forge_app.TOKEN, host=None):
 
 assert ask("/api/state")[0] == 200
 assert ask("/api/state", token="x")[0] == 403 and ask("/", host="evil.example")[0] == 403
+assert all(ask(p)[0] == 200 for p in ("/style.css", "/topo.png", "/rajdhani-700.woff2", "/lora-600.woff2")) and ask("/fonts-license.txt")[0] == 404
 assert ask("/../config.json")[0] == 404 and ask("/icon/..%5C..%5Cconfig.json")[0] == 404
 gear = {"items": [], "setups": [{"name": "é"}]}
 assert ask("/api/store", gear)[0] == 200 and json.loads(ask("/api/store")[1]) == gear

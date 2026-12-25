@@ -460,6 +460,19 @@ var Calc = (function (E) {
     return w && w.type === 'Straight Sword' ? 4 : n <= 3 || exact ? n : Math.ceil(n / 10) * 10;
   }
 
+  /* How many of each ore go into a piece: [[ore, n]]. Its numbers are the amounts themselves, or with i.ratio only the parts (3/3/3/1) of i.total ores,
+     as many as lock the item when that is not set. A Golemite takes 10. Rounded so that they add up. */
+  function oreCount(G, i) { return !i.ratio ? i.ores.reduce(function (t, o) { return t + o[1]; }, 0) : i.total || lockCount(G, i.name) || 10; }
+  function amounts(G, i) {
+    var sum = i.ores.reduce(function (t, o) { return t + o[1]; }, 0), n = oreCount(G, i);
+    if (!i.ratio || !sum) { return i.ores; }
+    var out = i.ores.map(function (o) { return [o[0], Math.floor(n * o[1] / sum)]; }), left = n - out.reduce(function (t, o) { return t + o[1]; }, 0);
+    i.ores.map(function (o, k) { return [k, n * o[1] / sum % 1]; }).sort(function (a, b) { return b[1] - a[1]; }).slice(0, left).forEach(function (x) { out[x[0]][1]++; });
+    return out;
+  }
+  /* Pieces from before there was a choice: too few ores to be sure of the item were meant as a ratio (nobody gambles, see lockCount). */
+  function looksLikeRatio(G, i) { var sum = oreCount(G, { ores: i.ores }); return sum > 0 && sum < lockCount(G, i.name, true); }
+
   function multiplier(G, ores) { return E.avgOrePower(E.mergeSlots(slots({ ores: ores }), G.game.select_ore), G.game); }
 
   // the best roll of a rune's lines: three different ones on a weapon rune, Vitality on an armor rune (nothing else there matters: the user, 2026-12-22)
@@ -900,6 +913,6 @@ var Calc = (function (E) {
   }
 
   return { load: load, bestRoll: bestRoll, traits: traits, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
-    accessorySet: accessorySet, lockCount: lockCount, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS, SIGIL: SIGIL, SIGIL_TIME: SIGIL_TIME, SIGIL_BLAST: SIGIL_BLAST };
+    accessorySet: accessorySet, lockCount: lockCount, oreCount: oreCount, amounts: amounts, looksLikeRatio: looksLikeRatio, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS, SIGIL: SIGIL, SIGIL_TIME: SIGIL_TIME, SIGIL_BLAST: SIGIL_BLAST };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }
