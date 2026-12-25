@@ -85,7 +85,7 @@ var Calc = (function (E) {
   }
 
   /* items: {slot: {name, ores: [[ore, amount]], quality, enhance, rows: [[stat, value]], main, level}};
-     o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, cooldowns: [level of the Cooldown upgrade, 0 to 5, of the first, second and third skill, with every weapon type, as mastery], with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), night (true unless it's false)} */
+     o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, cooldowns: [level of the Cooldown upgrade, 0 to 5, of the first, second and third skill, with every weapon type, as mastery], skill_delay: [seconds from a skill being ready to you pressing it], with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), night (true unless it's false)} */
   function evaluate(G, items, o) {
     o = o || {};
     if (o.macro) { o = Object.assign({}, o, { blocks: 0 }); }   // (standing still: no movement, dashes, blocks or parries)
@@ -177,7 +177,7 @@ var Calc = (function (E) {
     var usable = mastery.skills.map(function (m, i) {
       var typed = ((o.skills || {})[type] || [])[i], known = SKILLS[m[0]];
       var s = typed && typed[0] > 0 ? [typed[0] / 100, +typed[1] || 0]
-        : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = Math.max(m[2] * faster * (1 - 0.06 * Math.min(5, Math.max(0, +(o.cooldowns || [])[i] || 0))), s[1]);   // (an upgrade: -6% a level, the wiki; the cooldown starts when the skill is pressed: the user, 2026-12-24)
+        : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = Math.max(m[2] * faster * (1 - 0.06 * Math.min(5, Math.max(0, +(o.cooldowns || [])[i] || 0))), s[1]) + Math.max(0, +o.skill_delay || 0);   // (an upgrade: -6% a level, the wiki; the cooldown starts when the skill is pressed: the user, 2026-12-24)
       return { name: m[0], swings: s[0], cast: s[1], every: every, hits: known ? known[3] : 1, mark: MARKS[m[0]] };   // (each time it is used)
     }).filter(function (s) { return s.swings > 0; }).sort(function (x, y) { return y.swings - x.swings; });
     usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { sets.push([a, c], [a, c, true]); }); });

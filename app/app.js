@@ -377,6 +377,7 @@ function skillBox(o) {   // the three skills of the weapon: known numbers, or ty
   const mine = i => ((o.skills ||= {})[type] ||= [[0, 0], [0, 0], [0, 0]])[i];
   const now = i => o.skills?.[type]?.[i] || [0, 0];
   return fold('skills', false, `Skills of the ${type}`, h('p', { class: 'dim small' }, 'The two skills that add the most are counted (you have two slots), if your weapon mastery has opened them. While a skill is being used you do not swing: that time is taken off, but every hit of a skill can set off ore effects too, and they get its damage. The grey numbers are from theforge.gg; type your own over them if you measured something else. Of the skill upgrades only Cooldown counts; it goes for every weapon type, in the Optimizer too, as your mastery does.'),
+    h('div', { class: 'fields' }, field('Delay before you press a skill (s)', number(o.skill_delay || '', v => { o.skill_delay = v; }, { min: 0, max: 5, step: 0.1, placeholder: 0 }), '0: the moment it is ready, which gives the most damage. Finishing a swing first costs about 0.3 seconds. The Optimizer uses it too.')),
     skills.map((s, i) => h('div', { class: 'skill' }, h('div', {}, h('b', {}, s[0]), h('div', { class: 'dim small' }, `${s[1]} Every ${s[2]} s without upgrades.`)), h('div', { class: 'fields' },
       field('Damage, % of a normal hit', number(now(i)[0] || '', v => { mine(i)[0] = v; }, { min: 0, placeholder: Math.round(Calc.SKILLS[s[0]]?.[1] * 100) || '' })), field('Time it takes (s)', number(now(i)[1] || '', v => { mine(i)[1] = v; }, { min: 0, placeholder: Calc.SKILLS[s[0]]?.[2] || '' })),
       field('Cooldown upgrade, 0 to 5', number(o.cooldowns?.[i] || '', v => { (o.cooldowns ||= [5, 5, 5])[i] = v; }, { min: 0, max: 5, placeholder: 0 }), '6% shorter a level.')))));
@@ -427,7 +428,7 @@ function openCode(text) {   // someone else's: only known names and plain number
   if (!made.length) throw new Error('There is no gear in this code.');
   const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true, macro: c.o?.macro === true };
   for (const k of ['mastery', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks']) o[k] = num(c.o?.[k]);
-  o.mastery = o.mastery || 100;
+  o.mastery = o.mastery || 100; o.skill_delay = Math.min(5, num(c.o?.skill_delay));
   o.cooldowns = Array.isArray(c.o?.cooldowns) ? [0, 1, 2].map(i => Math.min(5, num(c.o.cooldowns[i]))) : [5, 5, 5];
   store.items.push(...made);
   store.setups.push({ name: String(c.name || 'Shared').slice(0, 60), slots, o });
@@ -683,7 +684,7 @@ function simulate() {   // the same fight hit by hit, in the worker; only the ne
 function compare(r) {   // this setup beside another one, in the same fight
   const box = $('#compare'), others = store.setups.filter(s => s !== setup), head = h('h3', { style: 'margin:0' }, 'Compare with another setup');
   if (!others.length) { box.replaceChildren(head, h('p', { class: 'dim', style: 'margin-bottom:0' }, 'You have one setup. Press "Copy setup" above, change a piece in the copy ("Make it separate" first), and see here what it does.')); return; }
-  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'macro', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
+  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'skill_delay', 'macro', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
   const x = Calc.evaluate(G, worn(b), Object.assign({}, b.o, same)), pc = k => e => 100 * e[k], mine = worn(), theirs = worn(b);
   const rows = [['Damage a second', e => e.total_dps], ['Biggest hit', e => e.nuke], ['Gear score (about)', e => e.gear_score], ['Health', e => e.hp], ['EHP (effective HP)', e => e.ehp], ['Healing a second', e => e.heal_ps], ['Hits a second', e => e.attack_rate, 2], ['Lethality', pc('lethality'), 1, '%'], ['Critical Chance', pc('crit_chance'), 1, '%'],
     ['Critical Damage', pc('crit_dmg'), 1, '%'], ['Attack Speed', pc('atk_speed'), 1, '%'], ['Vitality', e => e.defence.vitality, 1, '%'], ['Damage reduction', e => e.defence.reduction, 1, '%'], ['Life Steal', e => e.life_steal, 1, '%'], ['Skill Damage', e => e.skill_dmg, 1, '%']];
