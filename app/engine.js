@@ -24,14 +24,20 @@ var ForgeEngine = (function () {
     'Shadow': 0.05,
     'Dragonborn': 0.12,
     'Orc Lord': 0.40,
-    'Fallen Angel': 0.20
+    'Fallen Angel': 0.20,
+    'Frost Wyrm': 0.15,
+    'Ice Dwarf': 0.20,
+    'Wendigo': 0.10,
+    'Dragon': 0.10
   };
 
   var CLASS_LETHALITY = {
     'Felynx,Gauntlet': 0.20,
     'Felynx,Gauntlets': 0.20,
     'Vampire,Straight Sword': 0.10,
-    'Imp,Spear': 0.25
+    'Imp,Spear': 0.25,
+    'Ice Dwarf,Great Axe': 0.10,
+    'Dragon,Colossal Sword': 0.15
   };
 
   var RACE_ATK_SPEED = {
@@ -47,8 +53,13 @@ var ForgeEngine = (function () {
     'Golem,Great Axe': 0.15,
     'Felynx,Gauntlet': 0.20,
     'Felynx,Gauntlets': 0.20,
-    'Imp,Spear': 0.20
+    'Imp,Spear': 0.20,
+    'Ice Dwarf,Great Axe': 0.10,
+    'Dragon,Colossal Sword': 0.10
   };
+
+  var FROST_WYRM_SCALES = 0.20;
+  var FROST_WYRM_DRACONIC_SCALES = 0.30;
 
   var UNCAPPED_RACE_LETHALITY = { 'Kitsune': 0.20 };
   var ARMOR_SLOTS = ['helmet', 'chestplate', 'leggings'];
@@ -97,9 +108,9 @@ var ForgeEngine = (function () {
   var ORC_LORD_LORD_OF_WAR_PER_STACK = 0.075;
   var ORC_LORD_LORD_OF_WAR_MAX_STACKS = 5;
 
-  var RACE_FIRE_DMG = { 'Dragonborn': 0.30, 'Demon': 0.20 };
-  var RACE_FIRE_CHANCE = { 'Dragonborn': 0.40 };
-  var RACE_FIRE_TIME = { 'Dragonborn': 3, 'Demon': 3 };
+  var RACE_FIRE_DMG = { 'Dragonborn': 0.30, 'Demon': 0.20, 'Dragon': 0.45 };
+  var RACE_FIRE_CHANCE = { 'Dragonborn': 0.40, 'Dragon': 0.75 };
+  var RACE_FIRE_TIME = { 'Dragonborn': 3, 'Demon': 3, 'Dragon': 5 };
 
   var RACE_SMITE_DMG = { 'Angel': 0.30 };
   var RACE_SMITE_CHANCE = { 'Angel': 0.50 };
@@ -258,8 +269,8 @@ var ForgeEngine = (function () {
 
   var EXPECTED_COUNTS = {
     ores: 167,
-    weapons: 97,
-    races: 22,
+    weapons: 100,
+    races: 27,
     runes: 46,
     achievements: 16
   };
@@ -1104,6 +1115,12 @@ var ForgeEngine = (function () {
     var cls = build.race + ',' + build.bonus_weapon_type;
     var inGrove = race === 'Dryad' && build.dryad_in_grove;
     var setBonus = armorSetBonus(build, game);
+    var wyrmScales = 0.0;
+    if (race === 'Frost Wyrm') {
+      var wyrmWeapon = game._weapon_index.get(build.weapon_name) || null;
+      var draconic = !!wyrmWeapon && (wyrmWeapon.classes || []).indexOf('Draconic') !== -1;
+      wyrmScales = draconic ? FROST_WYRM_DRACONIC_SCALES : FROST_WYRM_SCALES;
+    }
 
     var lethality = oreContribs.lethality
       + build.armor_lethality
@@ -1113,7 +1130,7 @@ var ForgeEngine = (function () {
       + golemiteSum(build, 'lethality')
       + runes.lethality
       + build.base_lethality
-      + raceValue(RACE_LETHALITY, race)
+      + raceValue(RACE_LETHALITY, race) + wyrmScales
       + raceValue(CLASS_LETHALITY, cls)
       + (achStat === 'lethality' ? achValue : 0.0);
     var warbringer = 0.0;
@@ -1138,7 +1155,7 @@ var ForgeEngine = (function () {
       + (armorBonus.atk_speed || 0.0)
       + (build.training_day ? TRAINING_DAY_ATK_SPEED : 0.0)
       + runes.atk_speed
-      + raceValue(RACE_ATK_SPEED, race)
+      + raceValue(RACE_ATK_SPEED, race) + wyrmScales
       + raceValue(CLASS_ATK_SPEED, cls)
       + (achStat === 'atk_speed' ? achValue : 0.0);
     var lordOfWar = 0.0;
@@ -1606,7 +1623,8 @@ var ForgeEngine = (function () {
       ? forged * (1 + totals.lethality + berserkLevel) * blend * bravery * voidMult * atkRate + proc_total
       : null;
 
-    var moonstone = procs.moon !== 0 ? weapon_dps * (1 + procs.moon) + proc_total : null;
+    var moonless = golemite_dps + radioactive_dps + thorn_dps + bravery_reflect_dps + lucky_cyan_dps;
+    var moonstone = procs.moon !== 0 ? (total_dps - moonless) * (1 + procs.moon) + moonless : null;
 
     var min_dps = forged * (1 + totals.lethality) * atkRate;
     var max_dps = forged * (1 + totals.lethality) * (build.base_crit_dmg + totals.crit_dmg) * atkRate

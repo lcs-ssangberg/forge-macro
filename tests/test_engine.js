@@ -363,6 +363,34 @@ assert.strictEqual(dpsOf({ runes: [null, inlaid[1]] }), dpsOf({ rows: [['atk_spe
 assert(!Calc.traits(G, { kind: 'ring', name: 'Eclipse Ring' }).some(t => t[0] === 'lethality'));
 assert(!Calc.traits(G, { kind: 'necklace', name: 'Eclipse Necklace' }).some(t => t[0] === 'vitality'));
 assert.deepStrictEqual(Calc.traits(G, { kind: 'belt', name: 'Eclipse Belt' }).find(t => t[0] === 'lethality'), ['lethality', 5, 14.3]);
+// a few swaps in a row: each gives what it says, the EHP stays above what is asked, and no luckier rolls are counted
+{
+  const you = { race: 'Dragon', achievement: 'Attack Speed +16%', mastery: 100 }, ores = ['Bismuth', 'Galaxite', 'Aidaite', 'Frost Star', 'Vanegos', 'Invertite'], worn = Object.fromEntries(Object.entries(real).map(([k, v]) => [k, { kind: k.replace(/\d/, ''), ...v }])), base = Calc.evaluate(G, worn, you);
+  const l = Calc.improve(G, worn, you, { objective: 'dps', allowed: ores, roll: 0.5, min_ehp: base.ehp }); assert(l.length && l.length <= 6);
+  let on = worn, o = you, was = base; for (const x of l) { if (x.item) on = { ...on, [x.slot]: x.item }; else o = x.o; const r = Calc.evaluate(G, on, o); near(r.total_dps, x.dps); near(r.ehp, x.ehp); assert(r.ehp >= base.ehp && (x.free ? r.ehp > was.ehp * 1.019 && r.total_dps >= was.total_dps * 0.9994 : r.total_dps > was.total_dps * 1.0029), x.text); was = r; }
+  assert(!l.some(x => /Enhance|Quality|Level/.test(x.text)));
+  // the same traits with other rolls, and every weapon
+  const [low, mid, high] = [0, 0.5, 1].map(f => Calc.atRolls(G, worn, you, f)); assert(low.total_dps < mid.total_dps && mid.total_dps < high.total_dps);
+  const w = Calc.weapons(G, worn, you, 'dps'); assert(w.length === 100 && w.every((x, i) => !i || w[i - 1].value >= x.value)); near(w.find(x => x.name === worn.weapon.name).dps, base.total_dps);
+}
+// the newer races: 30% with a Draconic weapon, within the caps; Dragon's own bonus only with a Colossal Sword (the wiki, 2026-12-25)
+{
+  const as = (race, name, x) => Calc.evaluate(G, { weapon: { kind: 'weapon', name, ores: [['Aidaite', 40]], ...x } }, { race }), a = as('Frost Wyrm', 'Solaria'), b = as('Frost Wyrm', 'Hell Slayer'), h = as('Human', 'Hell Slayer');
+  near(a.lethality - b.lethality, 0.1); near(a.atk_speed - b.atk_speed, 0.1); near(b.lethality - h.lethality, 0.35); near(b.atk_speed - h.atk_speed, 0.2);
+  near(as('Frost Wyrm', 'Solaria', { rows: [['atk_speed', 400], ['lethality', 900]] }).atk_speed, 1.5); near(as('Frost Wyrm', 'Solaria', { rows: [['lethality', 900]] }).lethality, 3);
+  near(as('Dragon', 'Excalibur').lethality - as('Human', 'Excalibur').lethality, 0.25); near(as('Dragon', 'Solaria').lethality - as('Human', 'Solaria').lethality, 0.1); near(as('Dragon', 'Solaria').atk_speed, as('Human', 'Solaria').atk_speed);
+}
+// a build as people write it in the Discord
+{
+  const read = t => { const r = Calc.readBuild(G, t); return r.groups.map(g => `${g.slot}|${g.name}|${g.ores.map(o => o.n + ' ' + (o.ore ? o.ore + (o.sure ? '' : '?') : '??' + o.said) + (o.or ? '/' + o.or : '')).join(', ')}${g.percent ? '|%' : ''}`).concat(r.race || []).join('\n'); };
+  assert.strictEqual(read('Weapon: DD: 15 Fireattack, 15 Frost star, 5 Bis/Gal Moon Spear: 9 Kits DKG: 4/6 Fireattack (less good)  Tank: Helmet: 12 Takenokoshi, 7 Ewalk (Dreadhorn) Chestplate: 18 Bizzarite, 6 Gal (Jugg) Leggings: 15 Merf, 5 Bismuth'),
+    "weapon|Devil's Deed|15 Fireatacckite?, 15 Frost Star, 5 Bismuth/Galaxite\nweapon|Moon Crescent Spear|9 Kitsunite\nweapon|Dark Knight's Gauntlets|4 Fireatacckite?\nhelmet|Dreadhorn's Helmet|12 Takenokoishi?, 7 Ewalkerite\nchestplate|Juggernaut's Chestplate|18 Bizzarite, 6 Galaxite\nleggings||15 Merfarukite, 5 Bismuth");
+  assert.strictEqual(read('**Juggernaut Chestplate:** 18 Frost Core and 6 Ewalkerite **Final Stats:** Helmet: 2311.35 Health: 29762 EHP: 122590 Skill Damage: 60% **Golems:** 3 Frost Star and 1 Bismuth +4.15%'), "chestplate|Juggernaut's Chestplate|18 Frost Core, 6 Ewalkerite\ngolem||3 Frost Star, 1 Bismuth");
+  assert.strictEqual(read('30% fire 30% fs 30% inv 10% bis'), '||30 Fireatacckite, 30 Frost Star, 30 Invertite, 10 Bismuth|%');
+  assert.strictEqual(read('Executioners Great Axe +9\nInvertite x12\nFrost Star x12\nRace: Dragon'), "weapon|Executioner's Greataxe|12 Invertite, 12 Frost Star\nDragon");
+  assert.strictEqual(read('EGA: 12 Moonite, 4 Bizmuth'), "weapon|Executioner's Greataxe|12 ??Moonite, 4 Bismuth?");   // (never dropped without a word)
+  assert.strictEqual(read('hello 25 people, i got 3 crit runes'), ''); assert.strictEqual(read(''), '');
+}
 // what to upgrade next: every line is one change that really gives what it says, the biggest gain first
 {
   const you = { race: 'Dragon', achievement: 'Attack Speed +16%', mastery: 100 }, ores = ['Bismuth', 'Galaxite', 'Aidaite', 'Ewalkerite'], worn = Object.fromEntries(Object.entries(real).map(([k, v]) => [k, { kind: k.replace(/\d/, ''), ...v }])), base = Calc.evaluate(G, worn, you), up = Calc.upgrades(G, worn, you, 'dps', ores);

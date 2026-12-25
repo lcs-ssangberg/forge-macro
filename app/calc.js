@@ -19,9 +19,6 @@ var Calc = (function (E) {
     'lightning_dmg', 'lightning_chance', 'lightning_cooldown'];
   // damage reduction of armor pieces themselves (from the community's armour calculator: the wiki doesn't list it; its 5.3 for the helmet had mastery's 4 in it: the game's profile, 2026-12-24)
   var SET_REDUCTION = { "Dreadhorn's Helmet": 1.3, "Juggernaut's Chestplate": 5, "Juggernaut's Leggings": 5 };
-  // what the wiki's calculator doesn't know yet: races newer than it (from their pages: only what always works)
-  var RACE_EXTRA = { 'Frost Wyrm': { lethality: 35, atk_speed: 20 }, 'Wendigo': { lethality: 10 }, 'Ice Dwarf': { lethality: 20 },
-    'Dragon': { lethality: 25, atk_speed: 10 /* (the game's profile, 2026-12-24: the wiki leaves these two out) */, fire_dmg: 45, fire_chance: 75, fire_time: 5 } };
   // what a race does with heavy attacks and with dashes, in weapon damage a second, each used as soon as it is ready. Macroing has no dashes (the user, 2026-12-24)
   // shortcut: a dash every 3 s for the circles that come by chance (the base dash cooldown is on no page), and no time lost to dashing; make it a field when somebody measures it
   var HEAVY = { 'Krampus': 2.5 / 10, 'Frost Wyrm': (1.75 + 3 * 0.75) / 10 };
@@ -105,9 +102,6 @@ var Calc = (function (E) {
       put(s === 'belt' ? (items[s] || {}).stat || 'lethality' : s === 'earring' ? 'lethality' : ACCESSORIES[s], main);   // (a belt has one of BELT; an earring's "Gauntlet Damage" adds up with Lethality, to the same cap: a build maker saw it in the game, 2026-12-24)
     });
     if (ARMOR_SMITH.indexOf(o.achievement) >= 0) { put('vitality', parseFloat(o.achievement.slice(10))); }
-    var extra = RACE_EXTRA[o.race] || {};
-    Object.keys(extra).forEach(function (k) { put(k, extra[k]); });
-    if (o.race === 'Ice Dwarf' && type === 'Great Axe') { put('lethality', 10); put('atk_speed', 10); }
     if (o.race === 'Wendigo' && lightPieces(G, items) === 3) { put('lethality', 10); put('life_steal', 5); }   // (Insatiable Hunger, doubled)
     var set = accessorySet(items);
     // Eclipse: explosions x1.2 from 2 pieces on (the game, 2026-12-24: 615.2 a hit from 1,025.38 with a 50% explosion)
@@ -887,8 +881,9 @@ var Calc = (function (E) {
 
   /* What to improve first: every single change to what is worn, the best one of each sort, the biggest gain first: [{slot, text, item (the changed piece) or
      o (changed settings), roll: how far a new trait's value is from the lowest to the highest, 0 to 1 (1), gain: % of the objective, dps, ehp, gs: % too}]. allowed: ore names. A swap of ores keeps the amounts.
-     own: other pieces you have (with their id and kind): wearing one of those counts as a change too. other: true for a different piece, not a better one of what you wear. */
-  function upgrades(G, items, o, objective, allowed, roll, own) {
+     own: other pieces you have (with their id and kind): wearing one of those counts as a change too. other: true for a different piece, not a better one of what you wear.
+     fine: a test a change must pass, (the numbers with it, those now, its swap). swap: true for a change that needs no better luck or level, only another choice. */
+  function upgrades(G, items, o, objective, allowed, roll, own, fine) {
     if (roll == null) { roll = 1; }
     var field = OBJECTIVES[objective], now = evaluate(G, items, o), best = {}, type = (G.game._weapon_index.get((items.weapon || {}).name) || {}).type;
     function stat(k) { return STATS.filter(function (s) { return s[0] === k; })[0][1]; }
@@ -896,7 +891,10 @@ var Calc = (function (E) {
       var i = slot && (change.id ? change : Object.assign({}, items[slot], change)), set = Object.assign({}, items);
       if (i) { set[slot] = i; }
       var r = evaluate(G, set, use || o), key = sort + (sort === 'ward' ? '' : slot);   // (blocked damage has one cap for all armor: after one piece the next adds little)
-      if (r[field] > now[field] * 1.001 && (!best[key] || r[field] > best[key].r[field])) { best[key] = { slot: slot, text: text, item: i, o: use, r: r, other: sort === 'piece' || sort === 'own' }; }
+      var swap = ['ores', 'trait', 'belt', 'achievement'].indexOf(sort) >= 0;
+      if (fine && !fine(r, now, swap)) { return; }
+      if (sort === 'roll') { key = 'trait' + slot; }
+      if (r[field] > now[field] * 1.001 && (!best[key] || r[field] > best[key].r[field])) { best[key] = { slot: slot, text: text, item: i, o: use, r: r, other: sort === 'piece' || sort === 'own', swap: swap }; }
     }
     var ores = allowed.filter(function (n) { return G.game._ore_index.has(n); });
     ['weapon'].concat(ARMOR, ['golem1', 'golem2']).forEach(function (s) {
@@ -906,6 +904,17 @@ var Calc = (function (E) {
         if (i.ores.some(function (x) { return x[0] === n; }) || s === 'weapon' && n === 'Ewalkerite') { return; }
         var mix = i.ores.slice(), part = Math.round(100 * m[1] / i.ores.reduce(function (t, x) { return t + x[1]; }, 0)) + '% '; mix[k] = [n, m[1]];
         if (plainEnough(mix)) { tryIt('ores', s, 'Forge it with ' + part + n + ' in place of ' + part + m[0], { ores: mix }); }
+      }); });
+      // a part of one ore for another: 30% of the mix gives an ore's traits whole, 10% is the least that gives any
+      var real = amounts(G, i), sum = real.reduce(function (t, x) { return t + x[1]; }, 0);
+      real.forEach(function (m, k) { [0.3, 0.1].forEach(function (share) {
+        var n = Math.ceil(share * sum - 1e-9);
+        if (n < m[1]) { ores.forEach(function (name) {
+          var at = real.findIndex(function (x) { return x[0] === name; }), mix = real.map(function (x) { return x.slice(); });
+          if (at === k || at < 0 && real.length >= MAX_ORES || s === 'weapon' && name === 'Ewalkerite') { return; }
+          mix[k][1] -= n; if (at < 0) { mix.push([name, n]); } else { mix[at][1] += n; }
+          if (plainEnough(mix)) { tryIt('ores', s, 'Forge it with ' + n + (at < 0 ? ' ' : ' more ') + name + ' in place of ' + n + ' of the ' + m[1] + ' ' + m[0], { ores: mix, ratio: false, total: undefined }); }
+        }); }
       }); });
       if (s.indexOf('golem') !== 0) {
         (s === 'weapon' ? G.data.calc.weapons.weapons.map(function (w) { return w.name; }) : Object.keys(G.pieces).filter(function (n) { return pieceSlot(n) === s; })).forEach(function (n) {
@@ -962,7 +971,7 @@ var Calc = (function (E) {
         var had = mine.filter(function (r) { return r[0] === t[0]; })[0];
         (had ? [had] : mine.length < Math.floor(level / 3) ? [null] : mine).forEach(function (r) {
           if (r && r[0] === t[0] && +r[1] >= t[2]) { return; }
-          tryIt('trait', s, r ? stat(r[0]) + ' ' + r[1] + '% to ' + (r === had ? '' : stat(t[0]) + ' ') + t[2] + '%' : 'A trait more: ' + stat(t[0]) + ' ' + t[2] + '%', { rows: mine.filter(function (x) { return x !== r; }).concat([[t[0], t[2]]], rest) });
+          tryIt(r && r === had ? 'roll' : 'trait', s, r ? stat(r[0]) + ' ' + r[1] + '% to ' + (r === had ? '' : stat(t[0]) + ' ') + t[2] + '%' : 'A trait more: ' + stat(t[0]) + ' ' + t[2] + '%', { rows: mine.filter(function (x) { return x !== r; }).concat([[t[0], t[2]]], rest) });
         });
       });
     });
@@ -972,8 +981,146 @@ var Calc = (function (E) {
     ['Damage Boost +20%', 'Attack Speed +20%', 'Crit Chance +35%', 'Vitality +25%'].forEach(function (n) { if (n !== o.achievement) { tryIt('achievement', '', 'Achievement ' + n + (o.achievement ? ' in place of ' + o.achievement : ''), null, Object.assign({}, o, { achievement: n })); } });
     if ((+o.mastery || 0) < 100) { tryIt('mastery', '', 'Weapon mastery ' + (+o.mastery || 0) + ' to 100', null, Object.assign({}, o, { mastery: 100 })); }
     function more(r, k) { return now[k] > 0 ? 100 * (r[k] / now[k] - 1) : 0; }
-    return Object.keys(best).map(function (k) { var b = best[k]; return { slot: b.slot, text: b.text, item: b.item, o: b.o, other: b.other, gain: more(b.r, field), dps: more(b.r, 'total_dps'), ehp: more(b.r, 'ehp'), gs: more(b.r, 'gear_score') }; })
+    return Object.keys(best).map(function (k) { var b = best[k]; return { slot: b.slot, text: b.text, item: b.item, o: b.o, other: b.other, swap: b.swap, gain: more(b.r, field), dps: more(b.r, 'total_dps'), ehp: more(b.r, 'ehp'), gs: more(b.r, 'gear_score') }; })
       .sort(function (a, b) { return b.gain - a.gain; });
+  }
+
+  /* A few swaps one after the other, each the best one left: [{slot, text, item, o, free: true when it only adds EHP (or damage, for a tank) and costs nothing, gain: % of the
+     objective, dps, ehp: what the setup has after it}]. want: {objective, allowed, roll, min_ehp}. The same level, quality and luck as now.
+     shortcut: one at a time, so two swaps that only help together are missed; the Optimizer finds those */
+  function improve(G, items, o, want) {
+    var out = [], most = 6, field = OBJECTIVES[want.objective], other = want.objective === 'ehp' ? 'dps' : 'ehp';
+    function best(objective, least, fine) { return upgrades(G, items, o, objective, want.allowed, want.roll, [], fine).filter(function (u) { return u.gain >= least; })[0]; }
+    for (var n = 0; n < most; n++) {
+      var x = best(want.objective, 0.3, function (r, now, swap) { return swap && !(r.ehp < want.min_ehp && r.ehp < now.ehp); }), free = !x;
+      if (free) { x = best(other, 2, function (r, now, swap) { return swap && r[field] >= now[field] * 0.9995; }); }   // (what goes over a cap is worth something elsewhere)
+      if (!x) { break; }
+      if (x.item) { items = Object.assign({}, items); items[x.slot] = x.item; } else { o = x.o; }
+      var r = evaluate(G, items, o);
+      out.push({ slot: x.slot, text: x.text, item: x.item, o: x.o, free: free, gain: free ? 0 : x.gain, dps: r.total_dps, ehp: r.ehp });
+    }
+    return out;
+  }
+
+  /* The setup with every trait of its accessories this far (0 to 1) from the lowest to the highest roll at its level. */
+  function atRolls(G, items, o, far) {
+    var set = Object.assign({}, items);
+    Object.keys(ACCESSORIES).forEach(function (s) {
+      var i = items[s] && Object.assign({}, items[s], { kind: s });
+      if (!i) { return; }
+      var can = traits(G, Object.assign({}, i, { enhance: accLevel(G, i) }));
+      set[s] = Object.assign(i, { rows: (i.rows || []).map(function (r) { var t = can.filter(function (t) { return t[0] === r[0] && +r[1] > 0; })[0]; return t ? [r[0], tenth(t[1] + far * (t[2] - t[1]))] : r; }) });
+    });
+    return evaluate(G, set, o);
+  }
+
+  /* The setup with every weapon, the best first: the same mix of ores, runes and level, and an earring for that type. */
+  function weapons(G, items, o, objective) {
+    return G.data.calc.weapons.weapons.map(function (w) {
+      var set = Object.assign({}, items, { weapon: w.name === items.weapon.name ? items.weapon : Object.assign({}, items.weapon, { name: w.name, ratio: true, total: undefined, made: false }) });
+      if (items.earring && items.earring.stat) { set.earring = Object.assign({}, items.earring, { stat: w.type }); }
+      var r = evaluate(G, set, o);
+      return { name: w.name, type: w.type, value: r[OBJECTIVES[objective]] || 0, dps: r.total_dps, nuke: r.nuke, ehp: r.ehp };
+    }).sort(function (a, b) { return b.value - a.value; });
+  }
+
+  /* ---- a build as people write it in the Discord: "Jugg Leggings: 15 Aidaite, 15 Kits, 5 Bis/Gal (…)", "DD: 30% fire 30% fs" */
+  var ORE_SHORT = { fs: 'Frost Star', fc: 'Frost Core', fj: 'Fierce Jade' };
+  var WEAPON_SHORT = { dd: "Devil's Deed", ega: "Executioner's Greataxe", exga: "Executioner's Greataxe" };
+  var SLOT_SHORT = { helmet: 'helmet', helm: 'helmet', chestplate: 'chestplate', chest: 'chestplate', leggings: 'leggings', legs: 'leggings', leg: 'leggings', pants: 'leggings',
+    weapon: 'weapon', golem: 'golem', golems: 'golem', golemite: 'golem', golemites: 'golem', final: '', stats: '', accessories: '', accessory: '', runes: '', rune: '', necklace: '', ring: '', belt: '', earring: '' };
+  var NOT_ORES = /^(health|hp|ehp|crit|cc|cd|lethality|leth|vitality|vit|damage|dmg|dps|skill|skills|atk|attack|as|speed|armor|def|base|s|sec|secs|seconds|hits?|traits?|ward|drain|aps|physical|life|the|for|and|or|in|k|m)$/;
+  function plainName(n) { return String(n).toLowerCase().replace(/[^a-z]/g, ''); }
+  function apart(a, b) {   // how many letters differ (Levenshtein)
+    var row = Array.from({ length: b.length + 1 }, function (_, j) { return j; });
+    for (var i = 1; i <= a.length; i++) { for (var j = 1, left = row[0]++, was; j <= b.length; j++) { was = row[j]; row[j] = Math.min(was + 1, row[j - 1] + 1, left + (a[i - 1] === b[j - 1] ? 0 : 1)); left = was; } }
+    return row[b.length];
+  }
+  /* The name that was meant: [name, sure], or null when none or several fit. short: letters that must be there for the start of a name. */
+  function meant(said, names, more, short) {
+    var s = plainName(said), fit;
+    if (!s) { return null; }
+    if (more && more[s]) { return [more[s], true]; }
+    fit = names.filter(function (n) { return plainName(n) === s; });
+    if (fit.length) { return [fit[0], true]; }
+    if (s.length >= short) { fit = names.filter(function (n) { return plainName(n).indexOf(s) === 0; }); if (fit.length === 1) { return [fit[0], true]; } if (fit.length > 1) { return null; } }
+    if (s.length < 5) { return null; }
+    fit = names.map(function (n) { var x = plainName(n); return [Math.min(apart(s, x), short <= s.length ? apart(s, x.slice(0, s.length)) : 99), n]; }).sort(function (a, b) { return a[0] - b[0]; });
+    return fit[0][0] <= Math.min(3, Math.floor(s.length / 4)) && fit[0][0] < fit[1][0] ? [fit[0][1], false] : null;
+  }
+  /* {groups: [{slot: weapon, helmet, chestplate, leggings, golem or '' (not said), name ('' when not said), percent, ores: [{said, n, ore (null: ask), sure, or: another one it named}]}], race} */
+  function readBuild(G, text) {
+    var words = String(text).slice(0, 20000).replace(/[’`]/g, "'").replace(/[*_~]/g, ' ').match(/\+\d(?!\d)|\d+(?:[.,]\d+)*|[A-Za-z][A-Za-z']*|[^\s]/g) || [], groups = [], now = null, race = '', open = false;
+    var known = G.data.calc.ores.ores.map(function (x) { return x.name; }).filter(function (n) { return G.data.ores[n]; }), fresh = known.filter(function (n) { return !G.data.ores[n].old; });
+    var arms = G.data.calc.weapons.weapons.map(function (w) { return w.name; }), armor = G.data.armor.map(function (a) { return a.name; });
+    var first = function (n) { return n.replace(/great(axe|sword)/i, 'great $1').split(/[\s-]+/).map(function (w) { return w[0]; }).join('').toUpperCase(); };
+    function isWord(i) { return /^[A-Za-z]/.test(words[i] || ''); }
+    function phrase(i, n) { for (var k = 0; k < n; k++) { if (!isWord(i + k)) { return ''; } } return words.slice(i, i + n).join(' '); }
+    function oreAt(i) {   // [name, sure, words]
+      var close = null;   // (a name that is right comes before one that looks like it: "Frost Core and")
+      for (var n = 3; n > 0; n--) {
+        var p = phrase(i, n), m = p && (n > 1 ? meant(p, known, null, 99) : meant(p, fresh, ORE_SHORT, 3) || meant(p, known, null, 3));
+        if (m && !(n === 1 && (NOT_ORES.test(p.toLowerCase()) || SLOT_SHORT[p.toLowerCase()] !== undefined))) { if (m[1]) { return [m[0], true, n]; } close = [m[0], false, n]; }
+      }
+      return close;
+    }
+    function headAt(i) {   // {slot, name, words}
+      for (var n = 4; n > 0; n--) {
+        var p = phrase(i, n), s = plainName(p), l = p.toLowerCase(), m;
+        if (!p) { continue; }
+        if (n === 1 && SLOT_SHORT[l] !== undefined) { return { slot: SLOT_SHORT[l], name: '', words: 1 }; }
+        m = n === 1 && WEAPON_SHORT[s] || arms.filter(function (w) { return plainName(w) === s || plainName(w).replace(/s$/, '') === s.replace(/s$/, ''); })[0];
+        if (!m && n > 1) { var part = arms.filter(function (w) { var at = 0; return l.split(' ').every(function (x) { var k = w.toLowerCase().replace(/'/g, '').indexOf(x.replace(/'/g, ''), at); at = k + 1; return x.length > 2 && k >= 0; }); }); if (part.length === 1) { m = part[0]; } }
+        if (!m && n === 1 && /^[A-Z]{2,4}$/.test(p)) { var by = arms.filter(function (w) { return first(w) === p; }); if (by.length === 1) { m = by[0]; } }
+        if (!m && n > 1) { m = meant(p, arms, null, 99); m = m && m[0]; }
+        if (m) { return { slot: 'weapon', name: m, words: n }; }
+        if (n > 1 && SLOT_SHORT[words[i + n - 1].toLowerCase()] !== undefined) {   // "Jugg Leggings", "Dreadhorn Helmet"
+          var slot = SLOT_SHORT[words[i + n - 1].toLowerCase()], piece = suit(phrase(i, n - 1), slot);
+          if (piece) { return { slot: slot, name: piece, words: n }; }
+        }
+      }
+      return null;
+    }
+    function suit(said, slot) {   // the set's piece for this slot
+      var s = plainName(said), l = s.length < 4 ? [] : armor.filter(function (a) { return pieceSlot(a) === slot && plainName(a).indexOf(s) === 0; });
+      return l.length === 1 ? l[0] : '';
+    }
+    for (var i = 0; i < words.length;) {
+      if (/^\+\d$/.test(words[i])) { if (now && now.ores.length) { words[i] = words[i][1]; } else { i++; } continue; }   // ("Excalibur +9": its level, not an amount)
+      var w = words[i], num = /^\d+$/.test(w) && +w > 0 && +w <= 200 ? +w : 0, k, ore, head;
+      if (/^\d/.test(w)) {
+        k = i + 1;
+        if (words[k] === '/' && /^\d+$/.test(words[k + 1] || '')) { k += 2; }   // ("4/6": the first)
+        var percent = words[k] === '%'; if (percent) { k++; }
+        if (/^x$/i.test(words[k] || '')) { k++; } if (/^of$/i.test(words[k] || '')) { k++; }
+        ore = num && oreAt(k); head = !ore && num && headAt(k);
+        if (ore || num && open && isWord(k) && !head && !NOT_ORES.test(words[k].toLowerCase())) {
+          if (!now) { groups.push(now = { slot: '', name: '', ores: [] }); }
+          now.ores.push(ore ? { said: phrase(k, ore[2]), n: num, ore: ore[0], sure: ore[1] } : { said: words[k], n: num, ore: null, sure: false });
+          if (percent) { now.percent = true; }
+          k += ore ? ore[2] : 1; open = true;
+          if (words[k] === '/' && isWord(k + 1)) { var b = oreAt(k + 1); if (b) { now.ores[now.ores.length - 1].or = b[0]; k += 1 + b[2]; } }
+        }
+        i = k; continue;
+      }
+      if (!isWord(i)) { i++; continue; }
+      head = headAt(i);
+      if (head) {
+        if (head.slot && now && !now.ores.length && (now.slot === head.slot || now.slot === 'weapon' && head.slot === 'weapon')) { now.name = head.name || now.name; }   // ("Weapon: DD:")
+        else if (head.slot && now && now.ores.length && head.slot === 'weapon' && now.slot === '' && !now.name) { groups.push(now = { slot: 'weapon', name: head.name, ores: [] }); }
+        else { now = head.slot ? { slot: head.slot, name: head.name, ores: [] } : null; if (now) { groups.push(now); } }
+        open = !!head.slot; i += head.words; continue;
+      }
+      if (now && now.ores.length && !now.name && ARMOR.indexOf(now.slot) >= 0 && suit(w, now.slot)) { now.name = suit(w, now.slot); i++; continue; }   // ("… (Dreadhorn)")
+      ore = now ? oreAt(i) : null;   // ("Aidaite x12")
+      if (ore) {
+        k = i + ore[2]; if (/^[x:-]$/i.test(words[k] || '')) { k++; }
+        if (/^\d+$/.test(words[k] || '') && +words[k] <= 200) { if (!now) { groups.push(now = { slot: '', name: '', ores: [] }); } now.ores.push({ said: phrase(i, ore[2]), n: +words[k], ore: ore[0], sure: ore[1] }); if (words[k + 1] === '%') { now.percent = true; } i = k + 1; open = true; continue; }
+      }
+      if (!race) { G.data.races.forEach(function (r) { var n = r.name.split(' ').length; if (r.name !== 'Golem' && (/^(Relic|Mythical)$/.test(r.rarity) || /^race$/i.test(words[i - 1] || '') || /^race$/i.test(words[i - 2] || '')) && plainName(phrase(i, n)) === plainName(r.name)) { race = r.name; } }); }
+      i++;
+    }
+    return { groups: groups.filter(function (g) { return g.ores.length; }).map(function (g) { g.ores = g.ores.slice(0, 12); return g; }), race: race };
   }
 
   /* The setup with every race, by the objective. partial: the wiki's calculator doesn't know it, only its always-on stats count. */
@@ -1024,7 +1171,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, improve: improve, atRolls: atRolls, weapons: weapons, readBuild: readBuild, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, oreCount: oreCount, amounts: amounts, looksLikeRatio: looksLikeRatio, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS, SIGIL: SIGIL, SIGIL_TIME: SIGIL_TIME, SIGIL_BLAST: SIGIL_BLAST };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

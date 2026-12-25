@@ -6,6 +6,18 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-25 - App: Improve this build, Paste a build, Undo, and the newest weapons
+- **Improve this build** (Gear page): the few swaps that help most, one after the other, with what each gives: "Earring: Critical Damage to Vitality". Choose the goal and the EHP it must keep. Nothing here needs better luck or new pieces. When something goes over a cap, it shows what to have instead for free.
+- **Paste a build** (Calculator): paste a post from the Discord and it becomes a setup. It knows short names ("DD", "Jugg Leggings", "5 Bis/Gal", "30% fs") and typing mistakes, shows what it made of them, and asks when it isn't sure. The code of someone's Share button goes in the same box (it was *Open a code*).
+- **With other accessory rolls** (Calculator): your damage and EHP with the lowest, middle and highest rolls of the same traits.
+- **Compare all weapons** (Optimizer, *Only better ores, another weapon, ...*): every weapon with your ores, armor and accessories, the best first.
+- **Undo** (or Ctrl+Z): takes back your last changes to your gear and setups, up to 50.
+- **New weapons:** Reindeer Katana, Krampus Spear and Jingle Dagger.
+- **Frost Wyrm** gets 30% damage and attack speed with a Draconic weapon (Solaria, Dragon Slayer, ...) instead of 20%.
+- **Dragon:** 15% of its damage and its 10% attack speed only count with a Colossal Sword, as on the wiki. They counted with every weapon.
+- What to upgrade next and the swaps can also put a part of one ore in place of another ("12 Frost Star in place of 12 of the 28 Aidaite").
+- The delay before a skill now says how long finishing a swing takes with your own weapon.
+
 ## 2026-12-25 - App: a new look, everything about a piece, and ores as a ratio or as amounts
 - **A new look, after the game's own menus:** dark panels with bright corners, the game's lettering, and items framed in the colour of their rarity (the colours are now the game's too).
 - **Ores as a ratio or as amounts.** In the Calculator, each piece has a switch. With *Ratio* you type 3 / 3 / 3 / 1 and how many ores go in (it starts with as many as lock the type); with *Amounts* you type the real numbers. *Ores still needed* now counts the real ores: 12, not 3. Pieces you typed in before with too few ores to lock the type are now a ratio. Did you really forge one with that few? Switch it to *Amounts*.

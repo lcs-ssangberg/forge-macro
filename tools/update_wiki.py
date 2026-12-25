@@ -145,6 +145,12 @@ PATCHES = [
      "maxOf([slotMax(build.slots, shares, game, 'starfall_dmg') * (galaxiteAmount > 0 ? STARFALL_GALAXITE_MULT : 1.0)].concat(golemiteValues(build, 'starfall_dmg')))"),
     # ... and Galaxite in the weapon only makes the weapon's own Starfall stronger (a Golemite's has its own Galaxite in it already)
     ("    var starfallMult = galaxiteAmount > 0 ? STARFALL_GALAXITE_MULT : 1.0;\n", "    var starfallMult = 1.0;\n"),
+    # Frost Wyrm's +20% (30% with a Draconic weapon) counts towards the caps: the wiki puts it on top, a build maker's calculator in the Discord lets only
+    # Kitsune past them (2026-12-25)
+    ("      + raceValue(RACE_LETHALITY, race)\n", "      + raceValue(RACE_LETHALITY, race) + wyrmScales\n"),
+    ("      + raceValue(RACE_ATK_SPEED, race)\n", "      + raceValue(RACE_ATK_SPEED, race) + wyrmScales\n"),
+    ("        + wyrmScales\n        + warbringer", "        + warbringer"),
+    ("        + wyrmScales\n        + lordOfWar", "        + lordOfWar"),
     # Minotaur's Bull's Fury (under half health) counts; the wiki only shows it as a separate number
     ("        + warbringer,\n", "        + warbringer + (race === 'Minotaur' && build.hp_missing > 0.5 ? RACE_BERSERK.Minotaur : 0.0),\n"),
     ("slotSum(build.slots, shares, game, 'stellar_mark_dmg') + golemiteSum(build, 'stellar_mark_dmg')",
