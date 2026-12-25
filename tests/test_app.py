@@ -201,7 +201,7 @@ hook = "https://discord.com/api/webhooks/1/test-only"
 assert ask("/api/discord", {"url": "https://evil.example/api/webhooks/1/x"})[0] == 400 and ask("/api/discord", {"url": hook})[0] == 200
 code, body = ask("/api/setup")
 setup = json.loads(body)
-assert (setup["raid_hours"], setup["discord"]) == (5, True) and b"test-only" not in body, setup
+assert (setup["raid_hours"], setup["discord"]) == (5, True) and b"test-only" not in body and setup["shortcut"] in (True, False), setup
 assert json.load(open(forge_app.NOTIFY))["discord_webhook"] == hook
 assert ask("/api/discord", {"url": ""})[0] == 200 and "discord_webhook" not in json.load(open(forge_app.NOTIFY))
 forge_app.is_git = lambda: True

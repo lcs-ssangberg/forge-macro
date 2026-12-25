@@ -1,5 +1,9 @@
 # Forge mining macro (Roblox "The Forge")
 
+## [Download the Forge app (Forge.zip)](https://github.com/lcs-ssangberg/forge-macro/releases/latest/download/Forge.zip)
+
+Right-click `Forge.zip`, choose **Extract All**, and open **`Forge.exe`**. Nothing to install. (Not the green **Code** button: that is the source folder, without `Forge.exe`.)
+
 Mines the Eclipse Temple rock field for you. It goes to the nearest rock (yellow Eclipse rocks first), mines it, sells EVERYTHING NOT FAVORITED at **Greedy Cey's** stall when your stash is full, and goes back to mining. It can run all night.
 
 It only looks at the screen and presses keys and the mouse, like you would. It doesn't touch the Roblox client.
@@ -12,7 +16,7 @@ Discord for logs and updates: https://discord.gg/sQjpr2Apt8
 
 ## The Forge app (easiest: nothing to install)
 
-**1.** Download **`Forge.zip`** from the [newest release](https://github.com/lcs-ssangberg/forge-macro/releases/latest), right-click it, choose **Extract All**, and open **`Forge.exe`** in the new folder. Windows may warn about an unknown app: **More info > Run anyway**.
+**1.** Download [**`Forge.zip`**](https://github.com/lcs-ssangberg/forge-macro/releases/latest/download/Forge.zip), right-click it, choose **Extract All**, and open **`Forge.exe`** in the new folder. Windows may warn about an unknown app: **More info > Run anyway**. Then press **Add the icons** on the Home page: from then on you open Forge from your desktop or the Start menu.
 **2.** Set up the game as in [Game setup](#game-setup).
 **3.** On the **Macro** page pick mining or raids and press **Start**.
 

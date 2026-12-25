@@ -188,6 +188,8 @@ const view = {
     const last = lootData?.raids[lootData.raids.length - 1], r = Object.keys(setup.slots).length && Calc.evaluate(G, worn(), setup.o), mine = worn();
     return [!ui.setup.ocr && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'One thing is missing: '), 'Windows cannot read English text on the screen yet. Raids and the loot page need that. It is a small free part of Windows.'),
         h('button', { class: 'go', onclick: act(async () => { await api('ocr', {}); toast('Windows asks for permission, then downloads it. Give it a few minutes and press Check again.'); }) }, 'Get it'), h('button', { onclick: act(async () => { ui.setup = await api('setup'); render(); }) }, 'Check again')),
+      !ui.setup.shortcut && !store.no_icon && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'Open Forge without looking for its folder: '), 'put an icon on your desktop and in the Start menu.'),
+        h('button', { class: 'go', onclick: makeIcon }, 'Add the icons'), h('button', { onclick: () => { store.no_icon = true; save(); render(); } }, 'No thanks')),
       h('div', { class: 'card hero' }, h('div', { class: 'row between' }, h('div', { class: 'row', style: 'gap:14px' }, h('span', { class: 'dot', id: 'dot' }), h('div', {}, h('h2', { class: 'big', id: 'status' }), h('div', { class: 'dim', id: 'statusnote' }))),
         h('div', { class: 'row' }, h('button', { id: 'toggle', hidden: !busy, onclick: act(() => api('toggle', {})) }, `Run / Pause (${gameKey('toggle', 'F6')})`), h('button', { id: 'restart', class: 'go', hidden: true, onclick: act(async () => { await saveNow(); await api('restart', {}); }) }, 'Restart to use the new version'), h('button', { id: 'stop', class: 'stop', hidden: !busy, onclick: act(() => api('stop', {})) }, `Stop (${live.job === 'mining' ? gameKey('quit', 'F8') : 'F8'})`))),
         !busy && h('div', { class: 'modes starts', style: 'margin-top:18px' }, row('raids', 'Boss + raids', 'Boss, four raids, sell, again. Starts right away: have Roblox fullscreen on the island.', 'main'), ui.setup.modes.map(m => row('mining', m[0], m[1]))),
@@ -317,7 +319,7 @@ const view = {
       Races: () => table(['', 'Race', 'Chance', 'Traits'], D.races.filter(match).map(r => h('tr', {}, named(r, r.name), h('td', {}, r.chance), h('td', {}, traitList(r.traits))))),
       Runes: () => table(['', 'Rune', 'Kind', 'What it does', 'From'], D.runes.filter(match).map(r => h('tr', {}, named(r, r.name), h('td', {}, r.kind), h('td', { class: 'pre small' }, r.text), h('td', { class: 'pre dim small' }, r.from)))),
       Skills: () => [table(['Weapon', 'Skill', 'Mastery', 'Damage', 'Cast', 'Every', 'What it does', 'Upgrades'], Object.entries(D.mastery).flatMap(([t, m]) => m.skills.map(s => [t, ...s])).filter(match).map(s => h('tr', {}, h('td', {}, s[0]), h('td', {}, h('b', {}, s[1])), h('td', { class: 'num' }, Calc.SKILLS[s[1]]?.[0]), h('td', { class: 'num', title: 'Of a normal hit' }, Calc.SKILLS[s[1]]?.[1] ? fmt(100 * Calc.SKILLS[s[1]][1]) + '%' : '–'), h('td', { class: 'num' }, (Calc.SKILLS[s[1]]?.[2] ?? '–') + ' s'), h('td', {}, s[3] + ' s'), h('td', {}, s[2]), h('td', {}, s[4]))))],
-      Accessories: () => [table(['Set', 'With all four'], D.accessories.sets.filter(match).map(s => h('tr', {}, h('td', { style: `color:${colour(s.rarity)}` }, s.title), h('td', {}, s.bonuses.join(', ') || '–')))), h('br'), table(['', 'Piece', 'From', 'To'], D.accessories.accessories.filter(match).map(a => h('tr', {}, named(Object.assign({ rarity: setOf(a.name).rarity }, a), a.name, a.slot.toLowerCase()), h('td', {}, a.min), h('td', {}, a.max))))],
+      Accessories: () => [table(['Set', 'With all four'], D.accessories.sets.filter(match).map(s => h('tr', {}, h('td', { style: `color:${colour(s.rarity)}` }, s.title), h('td', {}, s.bonuses.join(', ') || '–')))), h('br'), table(['', 'Piece', 'From', 'To'], D.accessories.accessories.filter(match).map(a => h('tr', {}, named(Object.assign({ rarity: setOf(a.name).rarity }, a), a.name, a.slot.toLowerCase()), h('td', {}, Calc.mainAt(G, a.name, 0) + '%'), h('td', {}, Calc.mainAt(G, a.name, setOf(a.name).maxUpgrade) + '%'))))],
       Synergies: () => table(['Ore', 'Needs', 'Gives'], CAPS.synergies.filter(match).map(r => h('tr', {}, r.map(t => h('td', {}, t))))),
       'Stat caps': () => table(['Kind', 'Trait', 'Most it can do'], CAPS.caps.filter(match).map(r => h('tr', {}, h('td', { class: 'dim' }, r[0]), h('td', {}, h('b', {}, r[1])), h('td', {}, r[2]))))
     })[ui.guide]();
@@ -344,7 +346,7 @@ const view = {
       h('div', { class: 'card' }, h('h3', {}, 'Logs'), h('div', { class: 'row' }, h('button', { onclick: act(() => api('logs', {})) }, 'Open the folder'), h('button', { disabled: !!live.job, onclick: act(async () => { await start('tool', 'Export logs'); go('home'); }) }, 'Put them in a zip on the desktop')),
         h('p', { class: 'dim' }, 'Something wrong? This sends the newest logs and problem screenshots to the maker of the macro on Discord.'),
         h('div', { class: 'row' }, h('input', { id: 'wrong', class: 'grow', maxlength: 500, placeholder: 'Your Discord name and what went wrong', 'aria-label': 'Your Discord name and what went wrong' }), h('button', { disabled: !!live.job, onclick: act(async () => { const note = $('#wrong').value.trim(); if (!note) throw new Error('Say who you are and what went wrong first.'); await api('start', { what: 'tool', name: 'Send logs', note }); go('home'); await poll(); }) }, 'Send logs'))),
-      h('div', { class: 'card row' }, h('button', { onclick: act(async () => { await api('shortcut', {}); toast('There is a Forge icon on your desktop now.'); }) }, 'Make a desktop shortcut'))];
+      h('div', { class: 'card row' }, h('button', { onclick: makeIcon }, 'Add a desktop and Start menu icon'))];
   }
 };
 
@@ -395,6 +397,7 @@ function goalTick(list) {
 }
 const oreName = n => h('span', { class: 'iname', style: `color:${colour(D.ores[n].rarity)}` }, n);
 const madeTick = i => tick('Already forged', !!i.made, v => { i.made = v; save(); render(); });
+const makeIcon = act(async () => { await api('shortcut', {}); ui.setup.shortcut = true; render(); toast('Forge is on your desktop and in the Start menu now.'); });
 const setGoal = async goal => { try { await api('goal', goal); lootData = await api('loot'); } finally { render(); } };
 function shareCode() { return 'FORGE1:' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ name: setup.name, o: setup.o, items: worn() })))); }
 function openCode(text) {   // someone else's: only known names and plain numbers get in

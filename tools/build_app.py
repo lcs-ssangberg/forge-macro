@@ -74,7 +74,7 @@ COLLECT(*exes, a.binaries, a.datas, name='Forge', upx=False)
             shutil.copy2(src, dest)
     with open(os.path.join(OUT, "READ ME.txt"), "w", encoding="utf-8", newline="\r\n") as f:
         f.write("Double-click Forge.exe. Nothing has to be installed.\n\n"
-                "Keep all of these files together in one folder. For an icon on the desktop: Settings, Make a desktop shortcut.\n"
+                "Keep all of these files together in one folder. The app offers to put an icon on your desktop and in the Start menu, so you don't need this folder again.\n"
                 "Windows may say it doesn't know this program the first time: More info, Run anyway.\n"
                 "Updates: Settings, Get the newest version.\n\n"
                 "The raids macro runs in AutoHotkey v2 (runtime\\AutoHotkey64.exe, GPL v2: runtime\\AutoHotkey-license.txt, https://github.com/AutoHotkey/AutoHotkey).\n"
