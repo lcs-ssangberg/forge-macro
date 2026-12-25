@@ -10,6 +10,7 @@ import collections
 import csv
 import ctypes
 import glob
+import http.client
 import http.server
 import importlib.util
 import json
@@ -35,6 +36,7 @@ _l.exec_module(launcher)
 
 import loot  # noqa: E402
 import raid_report  # noqa: E402
+import update  # noqa: E402
 
 PORT = int(os.environ.get("FORGE_APP_PORT", "47815"))
 DATA = launcher.DATA
@@ -228,6 +230,54 @@ def raid_hours():
 
 def turn_aim():
     return launcher.load_prefs().get("raid_turn_aim") is not False   # (on unless you turned it off)
+
+
+def newer():
+    """The branch to update from when GitHub has another version of it than this one, else None."""
+    try:
+        with open(os.path.join(HERE, "installed.txt"), encoding="utf-8") as f:  # (written by update.py)
+            branch, mine = f.read().split()
+    except (OSError, ValueError):
+        branch, mine = "main", ""
+    branch = "dev" if branch == "dev" else "main"
+    ask = urllib.request.Request(f"https://api.github.com/repos/{update.REPO}/commits/{branch}", headers={"Accept": "application/vnd.github.sha", "User-Agent": "forge-app"})
+    try:
+        with urllib.request.urlopen(ask, timeout=2) as r:
+            new = r.read(100).decode("ascii", "replace").strip()
+    except (OSError, http.client.HTTPException):
+        return None  # (no internet: open what is here)
+    return branch if re.fullmatch(r"[0-9a-f]{40}", new) and new != mine else None
+
+
+def self_update(server):
+    """Forge.exe gets the newest version before it opens, then starts again as that one."""
+    if not getattr(sys, "frozen", False) or os.environ.get("FORGE_UPDATED") or is_git() or raids_window():
+        return
+    branch = newer()
+    if not branch:
+        return
+    import tkinter
+    job = subprocess.Popen([launcher.python_exe(), "update.py", branch], cwd=HERE, creationflags=launcher.NO_WINDOW, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    note, end = tkinter.Tk(), time.time() + 60
+    note.title("Forge")
+    note.configure(bg="#0b0908")
+    tkinter.Label(note, text="Getting the newest version of Forge...", font=("Segoe UI", 13), bg="#0b0908", fg="#f0c574", padx=40, pady=28).pack()
+    note.eval("tk::PlaceWindow . center")
+
+    def wait():
+        if job.poll() is None and time.time() < end:
+            note.after(100, wait)
+        else:
+            note.destroy()
+    wait()
+    note.mainloop()
+    if job.poll() is None:
+        job.kill()  # (a very slow connection: it is still downloading, nothing was replaced yet)
+        job.wait()
+    if job.returncode == 0:
+        server.server_close()  # (the new one needs the port)
+        subprocess.Popen(program() + sys.argv[1:], cwd=HERE, env=dict(os.environ, FORGE_UPDATED="1"))  # (once: never a circle of updates)
+        os._exit(0)
 
 
 def version():
@@ -514,7 +564,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {}
         if name == "setup":
             return {"modes": [[m[0], m[2]] for m in launcher.MODES], "tools": [[t[0], t[2]] for t in launcher.TOOLS], "settings": settings(),
-                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr(), "shortcut": has_shortcut()}
+                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr(), "shortcut": has_shortcut(), "exe": getattr(sys, "frozen", False)}
         if name == "loot":
             s = read_loot()
             return {"raids": s["raids"], "eclipse": s["eclipse"], "stash": s.get("stash"), "problem": s.get("problem"), "goal": raid_report.read("goal.json") or None}
@@ -605,6 +655,7 @@ def main():
         else:
             window(url)  # (its window was closed while a macro runs)
         return
+    self_update(server)
     MACRO, SERVER = Macro(), server
     if "--no-window" in sys.argv:
         server.serve_forever()
