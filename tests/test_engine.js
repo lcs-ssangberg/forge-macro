@@ -243,8 +243,10 @@ near(falls(sword), falls({ name: 'Excalibur', ores: [['Aidaite', 50]] }));
 // Echotite's echo is a full second swing, crit and Lethality too (the user, 2026-12-24), more often with a Dagger; getting hit makes a Krampus' skills come back sooner
 const echo = (name, rows, n = 15) => { const r = Calc.evaluate(G, { weapon: { name, ores: [['Aidaite', 50 - n], ['Echotite', n]], rows } }, {}); return r.reverberation_dps / r.weapon_dps; }; near(echo('Excalibur', []), 9 / 101); near(echo('Excalibur', [['lethality', 100]]), 9 / 101); near(echo('Dagger', []), 21 / 101); near(echo('Dagger', [], 5), 3 / 101); assert.strictEqual(echo('Dagger', [], 4), 0);   // (a tenth of it at 10% of the mix: the user, 2026-12-25)
    // (the engine's rolls are 0 to 100)
-// ... and only of a swing, never of a skill (the user, 2026-12-24)
-const echoed = Calc.evaluate(G, { weapon: { name: "Executioner's Greataxe", ores: [['Aidaite', 28], ['Echotite', 12]] } }, { mastery: 100, with_skills: true }); assert(echoed.skills_dps > 0); near(echoed.reverberation_dps / echoed.weapon_dps, 9 / 101);
+// ... and every hit of a skill can echo, only that hit and never the whole skill (the user, 2026-12-27); the simulated fight agrees, with a skill of many hits (Mutilate) as well
+const echoed = Calc.evaluate(G, { weapon: { name: "Executioner's Greataxe", ores: [['Aidaite', 28], ['Echotite', 12]] } }, { mastery: 100, with_skills: true }); assert(echoed.skills_dps > 0); near(echoed.reverberation_dps / (echoed.weapon_dps + echoed.skills_dps), 9 / 101);
+{ const Sim = require('../app/sim.js'), items = { weapon: { name: 'Dagger', ores: [['Aidaite', 28], ['Echotite', 12]] } }, o = { mastery: 100, with_skills: true }, r = Calc.evaluate(G, items, o), row = Sim.run(G, items, o, 600).parts.find(p => p[0] === 'reverberation');
+  assert(r.skills_used.includes('Mutilate')); near(r.reverberation_dps / (r.weapon_dps + r.skills_dps), 21 / 101); near(row[2], row[1], 0.06); }
 const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Krampus', hits_taken }); near(kr(1).skills_dps / kr(0).skills_dps, 1.3);
 
 // sigils, Polar Shift and Constellation go past the caps (the build maker, 2026-12-25), everything else stops there; the gear score has none of them
@@ -262,10 +264,19 @@ const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Kram
 { const adds = name => { const w = { weapon: { name, ores: [['Kitsunite', 40]] } }, r = Calc.evaluate(G, Object.assign({ golem1: gol, golem2: gol }, w), {}), n = Calc.evaluate(G, w, {}); return [r.lethality - n.lethality, r.atk_speed - n.atk_speed]; };
   const grave = adds("Executioner's Greataxe"), other = adds("Devil's Deed"); near(grave[0], 0.045); near(other[0], 0.009); near(grave[1] - other[1], 0.036); }
 
-// Reverberation on an accessory: Eclipse only, 1 to 4% at every level, the highest one counts, swings only
+// on the DPS dummy (the user, 2026-12-27): a hit of 225.87 and a Mutilate of 2,204 without a crit, a Frost Wyrm at mastery 70 with nothing else on
+{ const r = Calc.evaluate(G, { weapon: { name: 'Cultist Dagger', quality: 98, enhance: 0, ores: [['Singularity', 3]] } }, { race: 'Frost Wyrm', mastery: 70 }), hit = r.forged_damage * (1 + r.lethality); near(hit, 225.87); near(hit * Calc.SKILLS.Mutilate[1], 2204, 0.003);
+  // Luck in place of Cooldown on Roll Dice: from mastery 100 on, whichever gives more, never both. It doubles the chance of a 6, then of a 5, and so on
+  const dice = (mastery, cooldowns, skills) => Calc.evaluate(G, { weapon: { name: 'Cultist Dagger', enhance: 9, ores: [['Singularity', 3]] } }, { mastery, cooldowns, skills, with_skills: true });
+  assert(dice(100, [5, 5, 0]).skills_used.includes('Roll Dice (Luck)')); assert(dice(99, [5, 5, 0]).skills_used.includes('Roll Dice')); assert.strictEqual(dice(100, [5, 5, 5]).skills_used.filter(n => /^Roll Dice/.test(n)).length, 1);
+  let left = 1, mean = 0; for (const n of [6, 5, 4, 3, 2, 1]) { const c = Math.min(1, 2 / n) * left; mean += n * c; left -= c; }
+  const typed = dice(100, [5, 5, 0], { Dagger: [null, null, [174 * (mean + 2), 1.392]] }); near(dice(100, [5, 5, 0]).total_dps, typed.total_dps); assert(dice(100, [5, 5, 5]).total_dps >= typed.total_dps * 0.9999);
+  near(hit * Calc.SKILLS['Roll Dice'][1], 393 * [1, 2, 3, 4, 5, 6].reduce((t, n) => t + n + 2, 0) / 6, 0.003); }   // (393 for each eye of the die, and 2 more)
+
+// Reverberation on an accessory: Eclipse only, 1 to 4% at every level, the highest one counts, on swings and on every hit of a skill
 { const wear = (...v) => Object.assign({}, legend, Object.fromEntries(['ring', 'necklace'].slice(0, v.length).map((k, n) => [k, { kind: k, name: 'Eclipse ' + k[0].toUpperCase() + k.slice(1), enhance: 9, rows: [['reverberation', v[n]]] }]))), at = (v, o) => Calc.evaluate(G, wear(...v), Object.assign({ mastery: 100 }, o));
   const none = at([0]), one = at([4]), can = (name, n) => Calc.traits(G, { kind: 'ring', name, enhance: n }).filter(t => t[0] === 'reverberation');
-  near(one.reverberation_chance, 0.04); near(one.total_dps - none.total_dps, one.reverberation_dps); assert(one.reverberation_dps > 0); near(at([4, 2]).total_dps, one.total_dps); near(at([4], { with_skills: true }).skills_dps, at([0], { with_skills: true }).skills_dps);
+  near(one.reverberation_chance, 0.04); near(one.total_dps - none.total_dps, one.reverberation_dps); assert(one.reverberation_dps > 0); near(at([4, 2]).total_dps, one.total_dps); { const s = at([4], { with_skills: true }), n = at([0], { with_skills: true }); near(s.skills_dps, n.skills_dps); near(s.reverberation_dps, 5 / 101 * (s.weapon_dps + s.skills_dps)); near(s.total_dps - n.total_dps, s.reverberation_dps); }
   assert.deepStrictEqual([can('Eclipse Ring', 0), can('Eclipse Ring', 9), can('Dusk Ring', 9)], [[['reverberation', 1, 4]], [['reverberation', 1, 4]], []]); assert.strictEqual(Calc.enhanceTo(G, wear(3).ring, 3).rows[0][1], 3); }
 
 // a Golemite is as rare as its main ore, and one of 9 Kitsunite and 1 Bismuth has what the game shows (the user's screenshots, 2026-12-25)

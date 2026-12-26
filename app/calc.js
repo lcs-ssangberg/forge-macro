@@ -23,14 +23,17 @@ var Calc = (function (E) {
   // shortcut: a dash every 3 s for the circles that come by chance (the base dash cooldown is on no page), and no time lost to dashing; make it a field when somebody measures it
   var HEAVY = { 'Krampus': 2.5 / 10, 'Frost Wyrm': (1.75 + 3 * 0.75) / 10 };
   var DASH = { 'Krampus': 2.5 / 10, 'Frost Wyrm': 1.25 / 10, 'Ice Dwarf': 1.1 / 12, 'Demon': 3 * 0.45 * 0.35 / 3, 'ArchAngel': 3 * 0.45 * 0.5 / 3 };
-  // effects a hit sets off (not what comes by itself or when you are hit, and not Echotite's echo: only a swing has one, a skill never, the user, 2026-12-24)
+  // effects a hit sets off (not what comes by itself or when you are hit, and not Reverberation's echo: that deals damage only)
   var ON_HIT = ['explosion', 'fire', 'poison', 'smite', 'blackhole', 'lightning', 'smash', 'fox_claws', 'foxfire', 'archangel_smite', 'dark_smite', 'trident_toss', 'frost_slash',
     'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn', 'chain_lash'].map(function (k) { return k + '_dps'; });
   var MASTERY = { 'Attack Speed': 'atk_speed', 'Critical Chance': 'crit_chance', 'Critical Damage': 'crit_dmg', 'Vitality': 'vitality', 'Life Steal': 'life_steal', 'Shield': 'reduction' };
   // each skill: [mastery level it opens at, damage in normal hits, seconds it takes, hits] (damage and hits: a "Skills" sheet by build makers in the game's Discord, 2026-12-22;
   // the rest: theforge.gg)
+  // Mutilate: measured on the DPS dummy (the user, 2026-12-27: 2,199 to 2,212 from hits of 225.87); the sheet the others come from says 10.9
+  // Roll Dice: 1.74 x (what the die shows + 2), so 5.2 to 13.9 (measured the same way: a 1 did 1,179, a 4 2,358, a 5 2,751; the sheet says 10)
+  // The die tries for a 6, then a 5, and so on; Luck at its most doubles each of those chances (the user, 2026-12-27): 4.67 on average in place of 3.5, if it is a fair die
   var SKILLS = {
-    'Trick Spinner': [0, 6, 1.525, 2], 'Mutilate': [40, 10.9, 1.942, 12], 'Roll Dice': [70, 10, 1.392, 2], 'Gap Closer': [0, 7.5, 1.154, 1], 'Leap Strike': [40, 6.5, 0.769, 1],
+    'Trick Spinner': [0, 6, 1.525, 2], 'Mutilate': [40, 9.76, 1.942, 12], 'Roll Dice': [70, 9.57, 1.392, 2], 'Gap Closer': [0, 7.5, 1.154, 1], 'Leap Strike': [40, 6.5, 0.769, 1],
     'Fourfold Slash': [70, 13.55, 2.215, 5], 'Lightning Flash': [0, 7, 0.485, 2], 'Ishigiri': [40, 9.6, 0.862, 2], 'Rolling Slash': [70, 9.4, 0.831, 1], 'Wavecut': [0, 6, 1.071, 2],
     'Strikedown': [40, 6, 1.714, 3], 'Excalibur': [70, 7.2, 1.714, 1], 'Coresplitter': [0, 4.15, 1.202, 3], 'Earthbreaker': [40, 7, 1.44, 2], 'Unstoppable Force': [70, 6.85, 2.69, 11],
     'Thousand Punch': [0, 12, 0.972, 8], 'Dragon Kick': [40, 6.1, 1.056, 1], 'Falling Axekick': [70, 9.8, 1.528, 1], 'Batter': [0, 4, 1.19, 1], 'Rockshoot': [40, 10, 1.262, 3],
@@ -38,6 +41,7 @@ var Calc = (function (E) {
     'Lightning Strike': [40, 6, 1.282, 4], 'Angel Split': [70, 9.4, 1.282, 1], 'Mightfall': [0, 4.6, 1.55, 2], 'Windcaller': [40, 6.5, 1.786, 1], 'Giant Slayer': [70, 0, 2.607, 1],
     'Guillotine': [0, 3.35, 1, 1], 'Executioner': [40, 7.89, 1.607, 4], 'Armorbreaker': [70, 7.2, 1.964, 3], 'Push Slash': [0, 5.8, 1.154, 2], 'Shield Charge': [40, 6.09, 1, 1], 'Tauntcry': [70, 0, 2.5, 1]
   };
+  var LUCKY_DICE = 1.74 * (14 / 3 + 2);
   // enemies hit take so much more damage (%) for so many seconds: all damage, from the end of the cast
   var MARKS = { 'Armorbreaker': [30, 5], 'Batter': [45, 3] };
   // trait caps sheet, Discord guides, 2026-12-16
@@ -166,14 +170,17 @@ var Calc = (function (E) {
     var plain = b, hit = b.attack_rate ? b.weapon_dps / b.attack_rate : 0, interval = w && w.interval, effects = ON_HIT.reduce(function (t, k) { return t + (b[k] || 0); }, 0);
     var faster = (1 - Math.min(90, Math.max(0, add.skill_cdr || 0)) / 100) / (o.race === 'Krampus' ? 1 + 0.3 * (+o.hits_taken || 0) : 1), sets = [];
     b.skills_used = []; b.skills_dps = b.skills_busy = 0; b.skill_dmg = hp.skill_dmg;
-    var usable = mastery.skills.map(function (m, i) {
+    function use(m, i, lucky) {
       var typed = ((o.skills || {})[type] || [])[i], known = SKILLS[m[0]];
       var s = typed && typed[0] > 0 ? [typed[0] / 100, +typed[1] || 0]
-        : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = Math.max(m[2] * faster * (1 - 0.06 * Math.min(5, Math.max(0, +(o.cooldowns || [])[i] || 0))), s[1]) + Math.max(0, +o.skill_delay || 0);   // (an upgrade: -6% a level, the wiki; the cooldown starts when the skill is pressed: the user, 2026-12-24)
-      return { name: m[0], swings: s[0], cast: s[1], every: every, hits: known ? known[3] : 1, mark: MARKS[m[0]] };   // (each time it is used)
-    }).filter(function (s) { return s.swings > 0; }).sort(function (x, y) { return y.swings - x.swings; });
-    usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { sets.push([a, c], [a, c, true]); }); });
-    var pick = null;
+        : o.with_skills && known && known[0] <= (+o.mastery || 0) ? [known[1], known[2]] : [0, 0], every = Math.max(m[2] * faster * (1 - 0.06 * Math.min(5, Math.max(0, !lucky && +(o.cooldowns || [])[i] || 0))), s[1]) + Math.max(0, +o.skill_delay || 0);   // (an upgrade: -6% a level, the wiki; the cooldown starts when the skill is pressed: the user, 2026-12-24)
+      return { of: i, name: m[0] + (lucky ? ' (Luck)' : ''), swings: lucky ? LUCKY_DICE : s[0], cast: s[1], every: every, hits: known ? known[3] : 1, mark: MARKS[m[0]] };   // (each time it is used)
+    }
+    // a skill has one active upgrade (the game's Mastery page, 2026-12-27): Cooldown, or for Roll Dice Luck, which opens at mastery 100, when that gives more
+    // shortcut: Bleed, Execute and the others are not counted; add them when it is known what they do
+    var usable = mastery.skills.map(function (m, i) { return use(m, i); }).concat(mastery.skills.filter(function (m, i) { return m[0] === 'Roll Dice' && o.with_skills && +o.mastery >= 100 && !(((o.skills || {})[type] || [])[i] || [])[0]; }).map(function (m) { return use(m, mastery.skills.indexOf(m), true); })).filter(function (s) { return s.swings > 0; }).sort(function (x, y) { return y.swings - x.swings; });
+    usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { if (c.of !== a.of) { sets.push([a, c], [a, c, true]); } }); });
+    var pick = null, echo = plain.weapon_dps ? plain.reverberation_dps / plain.weapon_dps : 0;   // (Reverberation: every hit of a skill is a hit of its own and can echo, as a swing does: the user, 2026-12-27)
     sets.forEach(function (list) {
       var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together);
       function sum(f) { return list.reduce(function (t, s, i) { return t + f(s, i) * when.casts[i]; }, 0); }
@@ -187,7 +194,7 @@ var Calc = (function (E) {
       p.marks = when.marked.map(function (x) { return 1 + when.more * x; }); p.swingMark = 1 + when.more * when.idle; p.timeMark = 1 + when.more * when.share; p.more = when.more; p.share = when.share;
       p.effectMark = (bare * p.swingMark + sum(function (s, i) { return s.swings * p.marks[i]; })) / (bare + p.swings);
       p.dps = hit * sum(function (s, i) { return s.swings * p.boosts[i] * p.marks[i]; });
-      p.gain = p.dps + (plain.weapon_dps + plain.reverberation_dps) * ((1 - p.busy) * p.swingMark - 1) + effects * ((bare + p.swings) * p.effectMark / plain.attack_rate - 1);   // (about: cooldowns left out)
+      p.gain = p.dps * (1 + echo) + (plain.weapon_dps + plain.reverberation_dps) * ((1 - p.busy) * p.swingMark - 1) + effects * ((bare + p.swings) * p.effectMark / plain.attack_rate - 1);   // (about: cooldowns left out)
       if (!pick || p.gain > pick.gain) { pick = p; }
     });
     if (pick && hit) {
@@ -195,8 +202,9 @@ var Calc = (function (E) {
       w.interval = interval * plain.attack_rate / (left + pick.hits);
       try { r = run(); } finally { w.interval = interval; }
       if (pick.more) { Object.keys(r).forEach(function (k) { if (/_dps$/.test(k) && !/^(total|min|max)_/.test(k) && ON_HIT.indexOf(k) < 0) { r.total_dps += r[k] * (pick.timeMark - 1); r[k] *= pick.timeMark; } }); }
-      r.total_dps += pick.dps;
-      ['weapon_dps', 'reverberation_dps'].forEach(function (k) { var own = plain[k] * (1 - pick.busy) * pick.swingMark; r.total_dps += own - r[k]; r[k] = own; });   // (the weapon itself and its echo: only on a swing)
+      r.total_dps += pick.dps * (1 + echo);
+      ['weapon_dps', 'reverberation_dps'].forEach(function (k) { var own = plain[k] * (1 - pick.busy) * pick.swingMark; r.total_dps += own - r[k]; r[k] = own; });   // (the weapon itself and its echo, between the skills)
+      r.reverberation_dps += pick.dps * echo;
       ON_HIT.forEach(function (k) { r.total_dps += r[k] * (power * pick.effectMark - 1); r[k] *= power * pick.effectMark; });
       r.marked = pick.more ? [100 * pick.more, 100 * pick.share] : null;
       if (r.total_dps > plain.total_dps) {

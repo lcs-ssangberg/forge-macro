@@ -115,7 +115,9 @@ var Sim = (function (E, Calc) {
           turn = 1 - turn; ready[k] = t + s.every;
           for (var j = 1; j <= s.hits; j++) {
             t = from + s.cast * j / s.hits; m = now(); crit = rnd() < m.crit_chance;
-            add('skills', strike(m, crit) * s.swings / s.hits * boost); effects(m, crit, s.swings / s.hits);
+            var part = strike(m, crit) * s.swings / s.hits * boost;
+            add('skills', part); if (rnd() < chance(p.reverberation_chance)) { add('reverberation', part); }
+            effects(m, crit, s.swings / s.hits);
           }
           t = from + s.cast; free = from;   // (Ewalkerite charges again from the press)
           if (s.mark) { more = 1 + s.mark[0] / 100; moreTill = t + s.mark[1]; }   // (Armorbreaker, Batter)
