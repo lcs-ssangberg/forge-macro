@@ -303,7 +303,10 @@ near(Calc.evaluate(G, legend, { race: 'Kitsune' }).gear_score, m0.gear_score); a
 const bis = n => Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Aidaite', 50]], rows: [['fire_dmg', 30], ['fire_chance', 50], ['fire_time', 3]] }, chestplate: { name: "Juggernaut's Chestplate", ores: [['Aidaite', 60 - n], ['Bismuth', n]], enhance: 9 } }, {});
 const fromOres = r => (r.defence.regen - r.hp / 100) / (1 + r.defence.vitality / 100); near(fromOres(bis(6)), 6); near(fromOres(bis(18)), 6); near(bis(6).lethality - bis(0).lethality, 0.015);
 const vital = Math.floor(bis(6).hp / 500) / 100; assert(vital > 0.05 && bis(6).fire_dps > 0); near(bis(6).fire_dps / bis(0).fire_dps, 1 + vital);
-// full Shogun: three blocks make the next attack deal 150% more; nothing without blocks or with a piece missing
+// full Shogun: three blocks make the next hit deal 150% more, one hit only, with skills too; nothing without blocks or with a piece missing
+{ const o = { mastery: 100, with_skills: true }, a = Calc.evaluate(G, post, o), b = Calc.evaluate(G, post, { ...o, blocks: 0.3 }), swing = a.weapon_dps / (a.attack_rate * (1 - a.skills_busy)), gain = (b.total_dps - a.total_dps) / 0.1 / 1.5;
+  assert(a.skills_used.length === 2 && gain > swing && gain < swing * 3);   // (between a swing and a skill's hit, mostly swings)
+  near(Calc.evaluate(G, post, { ...o, blocks: 1e6 }).focus_dps, 1.5 * (a.weapon_dps + a.skills_dps)); }   // (never more than every hit)
 const shogun = Calc.evaluate(G, post, { blocks: 0.3 }), still = Calc.evaluate(G, post, {}); near(shogun.total_dps - still.total_dps, 0.1 * 1.5 * still.weapon_dps / still.attack_rate); near(Calc.evaluate(G, legend, { blocks: 0.3 }).total_dps, m0.total_dps);
 // ores that lock the type, in tens; straight swords are gambled on with 1/1/1/1
 assert.deepStrictEqual(["Devil's Deed", 'Falchion', 'Dagger', "Juggernaut's Chestplate", 'Shogun Helmet', 'Shogun Leggings', 'Grave Maker'].map(n => Calc.lockCount(G, n)), [50, 4, 3, 60, 40, 50, 20]);

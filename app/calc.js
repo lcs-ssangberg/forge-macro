@@ -234,13 +234,13 @@ var Calc = (function (E) {
     b.race_moves_dps = b.unforged_damage * (b.skills_dps ? pick.timeMark : 1) * ((HEAVY[o.race] || 0) + (o.macro ? 0 : DASH[o.race] || 0) + (wendigo ? +o.blocks || 0 : 0)) + (wendigo && !o.macro ? b.total_dps * 0.15 * 4 / 12 : 0);
     b.total_dps += b.race_moves_dps;
     b.hp = hp.hp; b.ehp = hp.ehp; b.defence = hp;
-    // Full Shogun: 3 blocks or parries, and the next attack deals 150% more, a skill too (the wiki; "it works on skills": nuke builds in the Discord, 2026-12-20)
+    // Full Shogun: after 3 blocks or parries the next hit deals 150% more, a swing or the first hit of a skill, whichever comes first, and only that one hit (the user, 2026-12-27)
     var focus = fullSet(ARMOR.map(function (s) { return (items[s] || {}).name; })) === 'Shogun' ? 1.5 : 0, charges = focus && (+o.blocks || 0) / 3;
-    var big = mastery.skills.reduce(function (t, m) { var s = SKILLS[m[0]]; return s && s[0] <= (+o.mastery || 0) ? Math.max(t, s[1]) : t; }, 1);
-    b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100) * (1 + focus);   // (Ewalkerite charged up)
-    if (charges) {   // spent on the strongest skill used, what is left on plain hits
-      var best = b.skills_dps ? pick.list[0] : null, on = best ? Math.min(charges, pick.casts[0]) : 0;
-      b.focus_dps = focus * (on * (best ? hit * best.swings * pick.boosts[0] * pick.marks[0] : 0) + Math.min(charges - on, plain.attack_rate) * hit);
+    var big = mastery.skills.reduce(function (t, m) { var s = SKILLS[m[0]]; return s && s[0] <= (+o.mastery || 0) ? Math.max(t, s[1] * (1 + focus / s[3])) : t; }, 1 + focus);
+    b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100);   // (Ewalkerite charged up)
+    if (charges) {   // (on average it falls on an average hit: the swings between the skills and every hit of those)
+      var rate = b.attack_rate * (1 - b.skills_busy) + (b.skills_dps ? pick.hits : 0);
+      b.focus_dps = rate ? focus * Math.min(1, charges / rate) * (b.weapon_dps + b.skills_dps) : 0;
       b.total_dps += b.focus_dps;
     }
     b.life_steal = hp.life_steal;
