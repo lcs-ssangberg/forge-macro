@@ -4,11 +4,12 @@ const RARITY = { common: '#b6b3c2', uncommon: '#6fd08c', rare: '#6cb4f5', epic: 
 const PARTS = ['#b9a2ff', '#e9bd63', '#7fdba5', '#6fb7ff', '#ff9aa8', '#ffb27a', '#7fe3e0', '#e79bf0', '#c5d96c', '#9aa6d6', '#d9c7a0'];
 const SLOT_NAMES = { weapon: 'Weapon', helmet: 'Helmet', chestplate: 'Chestplate', leggings: 'Leggings', necklace: 'Necklace', earring: 'Earring', ring: 'Ring', belt: 'Belt', golem1: 'Golemite 1', golem2: 'Golemite 2' };
 const MAIN = { necklace: 'Vitality %', earring: 'Weapon Damage %', ring: 'Lethality %', belt: 'Main stat %' };
-const PAGES = [['home', 'Home'], ['calc', 'Calculator'], ['opt', 'Optimizer'], ['gear', 'Gear'], ['loot', 'Loot'], ['stats', 'Stats'], ['guide', 'Guide'], ['settings', 'Settings']];
+const PAGES = [['home', 'Home'], ['calc', 'Calculator'], ['opt', 'Optimizer'], ['rank', 'Ranking'], ['gear', 'Gear'], ['loot', 'Loot'], ['stats', 'Stats'], ['guide', 'Guide'], ['settings', 'Settings']];
 const ICONS = {   // drawn in a 24 x 24 box
   home: 'M4 11l8-7 8 7M6 10v10h4v-6h4v6h4V10',
   calc: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01',
   opt: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  rank: 'M4 20h16M5 20v-6h5v6M10 20V6h5v14M15 20v-9h4v9',
   gear: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z',
   loot: 'M6 3h12l3 6-9 12L3 9zM3 9h18M9 9l3 12 3-12',
   stats: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
@@ -42,7 +43,7 @@ const WORDS = {
   'Gear, pieces and setups': 'Gear is everything you own. A setup says which piece you wear in each slot, so one piece can be in two setups: change it, and it changes in both, unless you press "Make it separate".',
 };
 let D, G, CAPS, store, setup, live = { job: null, state: 'stopped', label: '' }, log = [], since = 0, page = 'home', slot = 'weapon', lootData = null;
-const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7,
+const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7, rank: 'end', rankSkills: true, rankAll: false,
   one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false, traits: '', deep: false } };
 
 /* h('div', {class: 'x', onclick: f}, children...): text is always text, never HTML */
@@ -328,6 +329,21 @@ const view = {
     if (!s || !lootData) { if (!lootData) loadLoot(); loadStats(); return [head('Stats', 'Reading…')]; }
     return [head('Stats', 'How the macro is doing. Point at a bar to see its numbers.', h('div', { class: 'row' }, seg('Raids or mining', [['raids', 'Raids'], ['mining', 'Mining']], ui.stat, k => { ui.stat = k; }), seg('Which days', [[1, 'Today'], [7, '7 days'], [30, '30 days'], [0, 'Everything']], ui.range, k => { ui.range = k; }))),
       ui.stat === 'raids' ? raidStats(s) : miningStats(s)];
+  },
+  rank() {   // every weapon in the same build, as AlohTea's lists in the Discord
+    const lists = [['end', 'Endgame'], ['noinv', 'No Invertite'], ['late', 'Late game'], ['base', 'Bare weapon'], ['mine', 'My gear']], about = { end: "AlohTea's endgame build", noinv: 'The endgame build without Invertite', late: 'The endgame build without Invertite, Aidaite and Ewalkerite',
+      base: 'Only the weapon at 100% quality: no ore traits, armor, accessories or race', mine: `What you wear in "${setup.name}", with your ores and runes on every weapon` }[ui.rank];
+    const b = ui.rank === 'mine' ? { items: worn(), o: setup.o } : Calc.rankingBuild(ui.rank), top = [head('Ranking', 'Every weapon in the same build, by damage a second.', seg('Which build', lists, ui.rank, k => { ui.rank = k; ui.rankAll = false; }))];
+    if (!b.items.weapon) return [top, h('div', { class: 'card' }, h('p', { class: 'dim', style: 'margin-top:0' }, 'Fill in your weapon first: its ores and runes are used for all of them.'), h('button', { class: 'go', onclick: () => go('calc') }, 'Fill in my gear'))];
+    const l = Calc.weapons(G, b.items, Object.assign({}, b.o, { with_skills: ui.rankSkills, stars: setup.o.stars, skill_delay: setup.o.skill_delay }), 'dps'), digits = l[0].dps < 1000 ? 1 : 0, own = itemIn('weapon')?.name;
+    const ores = Calc.SLOTS.filter(s => b.items[s]?.ores?.length && s !== 'golem2').map(s => h('div', { class: 'small' }, h('span', { class: 'dim' }, `${s === 'golem1' ? 'Golemites' : b.items[s].kind || s === 'weapon' ? SLOT_NAMES[s] : b.items[s].name}: `), b.items[s].ores.map(x => `${x[1]}${s === 'weapon' && ui.rank !== 'mine' ? '%' : ''} ${x[0]}`).join(', ')));
+    return [top, h('div', { class: 'card' }, h('div', { class: 'row between' }, h('span', {}, h('span', { class: 'dim' }, 'Build used: '), h('b', {}, about)), tick('Count skills', ui.rankSkills, v => { ui.rankSkills = v; render(); })),
+        ui.rank !== 'mine' && ui.rank !== 'base' && fold('rank', false, 'Show the ores and gear', ores, h('p', { class: 'dim small' }, 'Frost Wyrm, +20% Damage Boost, everything at +9, four Eclipse accessories with top rolls, mastery and skill upgrades at their highest, standing still.'))),
+      h('div', { class: 'card' }, h('table', {}, h('tr', {}, ['', '', 'Weapon', 'Type', 'Damage a second', '', ui.rankSkills && 'Skills'].filter(t => t !== false).map(t => h('th', {}, t))),
+          l.slice(0, ui.rankAll ? l.length : 20).map((w, i) => h('tr', {}, h('td', { class: 'dim num' }, i + 1), h('td', { style: 'width:50px' }, pic(D.weapons[w.name].image, w.name)), h('td', {}, h('b', {}, w.name), w.name === own && h('span', { class: 'gold small' }, ' yours')), h('td', { class: 'dim' }, w.type),
+            h('td', { class: 'num' }, fmt(w.dps, digits)), h('td', { style: 'width:22%' }, h('div', { class: 'bar' }, h('i', { style: `width:${100 * w.dps / l[0].dps}%` }))), ui.rankSkills && h('td', { class: 'small dim' }, w.skills.join(', ') || '–')))),
+        !ui.rankAll && h('button', { style: 'margin-top:12px', onclick: () => { ui.rankAll = true; render(); } }, `Show all ${l.length}`)),
+      h('p', { class: 'dim small' }, 'The best ores and armor differ a little for each weapon, so close ones can swap places in their own best build: the Optimizer finds that. Constellations and your skill delay count as set in the Calculator.')];
   },
   guide() {
     const tabs = ['Basics', 'Ores', 'Weapons', 'Armor', 'Races', 'Runes', 'Accessories', 'Skills', 'Synergies', 'Stat caps'], match = x => JSON.stringify(x).toLowerCase().includes(ui.find.toLowerCase());

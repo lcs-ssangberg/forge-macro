@@ -1074,8 +1074,35 @@ var Calc = (function (E) {
       var set = Object.assign({}, items, { weapon: w.name === items.weapon.name ? items.weapon : Object.assign({}, items.weapon, { name: w.name, ratio: true, total: undefined, made: false }) });
       if (items.earring && items.earring.stat) { set.earring = Object.assign({}, items.earring, { stat: w.type }); }
       var r = evaluate(G, set, o);
-      return { name: w.name, type: w.type, value: r[OBJECTIVES[objective]] || 0, dps: r.total_dps, nuke: r.nuke, ehp: r.ehp };
+      return { name: w.name, type: w.type, value: r[OBJECTIVES[objective]] || 0, dps: r.total_dps, nuke: r.nuke, ehp: r.ehp, skills: r.skills_used };
     }).sort(function (a, b) { return b.value - a.value; });
+  }
+
+  /* The lists of the Ranking page: every weapon with the same build. "end" is the build AlohTea ranks with; in the two below it the ores somebody hasn't got
+     are swapped for the ones that give the most damage instead (tried one by one on four kinds of weapons, 2026-12-28), so those are our own builds. */
+  var RANKING = {
+    end: { weapon: 'Fireatacckite 30 Invertite 30 Frost Star 30 Bismuth 10', helmet: 'Invertite 12 Takenokoishi 12 Aidaite 12 Galaxite 4', chestplate: 'Aidaite 18 Fierce Jade 18 Invertite 18 Bizzarite 6',
+      leggings: 'Aidaite 15 Invertite 15 Fierce Jade 15 Ewalkerite 5', golem1: 'Aidaite 3 Moon Stone 3 Invertite 3 Bismuth 1' },
+    noinv: { weapon: 'Fireatacckite 30 Kitsunite 30 Frost Star 30 Bismuth 10', helmet: 'Vanegos 12 Takenokoishi 12 Aidaite 12 Galaxite 4', chestplate: 'Aidaite 18 Fierce Jade 18 Vooite 18 Bizzarite 6',
+      leggings: 'Aidaite 15 Bizzarite 15 Fierce Jade 15 Ewalkerite 5', golem1: 'Aidaite 3 Moon Stone 3 Frost Star 3 Bismuth 1' },
+    late: { weapon: 'Fireatacckite 30 Kitsunite 30 Frost Star 30 Bismuth 10', helmet: 'Frost Core 12 Takenokoishi 12 Bizzarite 12 Galaxite 4', chestplate: 'Vooite 18 Fierce Jade 18 Frost Core 18 Bizzarite 6',
+      leggings: 'Vooite 15 Frost Core 15 Fierce Jade 15 Bismuth 5', golem1: 'Kitsunite 3 Moon Stone 3 Supermassive Black Hole 3 Bismuth 1' }
+  };
+  function rankingBuild(name) {   // 'base': the bare weapon
+    var plain = { ores: [], rows: [], quality: 100, enhance: 0 };
+    if (name === 'base') { return { items: { weapon: Object.assign({ name: 'Reindeer Katana' }, plain) }, o: { mastery: 100, cooldowns: [5, 5, 5], night: false, race: '' } }; }
+    var names = { weapon: "Executioner's Greataxe", helmet: "Dreadhorn's Helmet", chestplate: "Juggernaut's Chestplate", leggings: "Juggernaut's Leggings", golem1: 'Golemite' }, list = RANKING[name], items = {};
+    Object.keys(list).forEach(function (s) {
+      var ores = list[s].match(/\D+ \d+/g).map(function (t) { var m = t.trim().match(/(.*) (\d+)$/); return [m[1], +m[2]]; });
+      items[s] = { name: names[s], ores: ores, quality: 100, enhance: 9, ratio: s === 'weapon', rows: ARMOR.indexOf(s) >= 0 ? [['vitality', 30]] : [] };
+    });
+    items.weapon.rows = [['lethality', 45], ['atk_speed', 54], ['crit_dmg', 45], ['life_steal', 84]];
+    items.golem1 = items.golem2 = { name: 'Golemite', ores: items.golem1.ores, level: 25, rows: [] };
+    items.necklace = { name: 'Eclipse Necklace', enhance: 9, main: 33.3, rows: [['crit_dmg', 22.8], ['atk_speed', 13.3], ['lethality', 14.3]] };
+    items.earring = { name: 'Eclipse Earring', enhance: 9, main: 24.7, rows: [['crit_chance', 38], ['atk_speed', 13.3], ['lethality', 14.3]] };
+    items.ring = { name: 'Eclipse Ring', enhance: 9, main: 33.3, rows: [['atk_speed', 13.3], ['reverberation', 4], ['crit_dmg', 22.8]] };
+    items.belt = { name: 'Eclipse Belt', enhance: 9, main: 24.7, stat: 'lethality', rows: [['atk_speed', 13.3], ['crit_dmg', 22.8]] };
+    return { items: items, o: { mastery: 100, cooldowns: [5, 5, 5], night: true, hits_taken: 0.5, race: 'Frost Wyrm', macro: true, achievement: 'Damage Boost +20%' } };
   }
 
   /* ---- a build as people write it in the Discord: "Jugg Leggings: 15 Aidaite, 15 Kits, 5 Bis/Gal (…)", "DD: 30% fire 30% fs" */
@@ -1225,7 +1252,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, improve: improve, atRolls: atRolls, weapons: weapons, readBuild: readBuild, evaluate: evaluate, starRange: starRange, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, improve: improve, atRolls: atRolls, weapons: weapons, rankingBuild: rankingBuild, readBuild: readBuild, evaluate: evaluate, starRange: starRange, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, oreCount: oreCount, amounts: amounts, looksLikeRatio: looksLikeRatio, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS, SIGIL: SIGIL, SIGIL_TIME: SIGIL_TIME, SIGIL_BLAST: SIGIL_BLAST };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

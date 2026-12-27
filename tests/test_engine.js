@@ -530,4 +530,13 @@ const nuke = Calc.bestBuild(G, {}, you, { objective: 'nuke', min_ehp: 30000, all
 assert.strictEqual(Calc.fullSet(Calc.ARMOR.map(s => nuke.items[s].name)), 'Shogun'); assert(nuke.ehp > 29850);
 for (const s in Calc.ACCESSORIES) assert(nuke.items[s].name.startsWith('Eclipse'));
 });
+part(4, () => {   // the Ranking page: every ore exists, the lists leave out what they say, and each is sorted
+const known = G.data.calc.ores.ores.map(x => x.name), out = { end: [], noinv: ['Invertite'], late: ['Invertite', 'Aidaite', 'Ewalkerite'], base: [] }, first = {};
+for (const k in out) {
+  const b = Calc.rankingBuild(k), ores = Object.values(b.items).flatMap(i => (i.ores || []).map(x => x[0])), l = Calc.weapons(G, b.items, Object.assign({ with_skills: true, stars: false }, b.o), 'dps');
+  assert(ores.every(n => known.includes(n) && !out[k].includes(n)), k); assert(l.length === 100 && l[0].dps > 0 && l.every((x, i) => !i || l[i - 1].dps >= x.dps)); first[k] = l[0];
+}
+assert(first.end.dps > first.noinv.dps && first.noinv.dps > first.late.dps && first.late.dps > first.base.dps); assert.strictEqual(first.end.name, "Executioner's Greataxe"); assert(first.end.skills.length);
+console.log('ranking', Object.values(first).map(x => `${x.name} ${Math.round(x.dps)}`).join(', '));
+});
 console.log('all good');

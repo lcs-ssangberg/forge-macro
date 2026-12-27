@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-28 - App: a Ranking page
+- **New page "Ranking": every weapon by damage a second in the same build**, like AlohTea's lists in the Discord. Endgame (AlohTea's build), without Invertite, late game (also without Aidaite and Ewalkerite), the bare weapon, and your own gear. With or without skills.
+- The builds without those ores are our own: the missing ores are swapped for the ones that give the most damage instead, so those numbers are not AlohTea's.
+
 ## 2026-12-28 - Raids: the guild boss works (first real boss, 2 AM; the way back by the button is not tried yet)
 - **The macro joined the 2:00 guild boss by itself:** loadout 1, the guild island, one hit, a step back, and loadout 2 afterwards.
 - **It now knows the boss is dead from the game's own message** ("defeated the Fallen Guardian", "Guardian's Chest sent to your mailbox"). Before, it went by the health bar, which can't be read with the boss right in front of the camera, so it thought the boss was dead 4 seconds too early.
