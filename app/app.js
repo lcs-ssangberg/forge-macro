@@ -4,16 +4,12 @@ const RARITY = { common: '#b6b3c2', uncommon: '#6fd08c', rare: '#6cb4f5', epic: 
 const PARTS = ['#b9a2ff', '#e9bd63', '#7fdba5', '#6fb7ff', '#ff9aa8', '#ffb27a', '#7fe3e0', '#e79bf0', '#c5d96c', '#9aa6d6', '#d9c7a0'];
 const SLOT_NAMES = { weapon: 'Weapon', helmet: 'Helmet', chestplate: 'Chestplate', leggings: 'Leggings', necklace: 'Necklace', earring: 'Earring', ring: 'Ring', belt: 'Belt', golem1: 'Golemite 1', golem2: 'Golemite 2' };
 const MAIN = { necklace: 'Vitality %', earring: 'Weapon Damage %', ring: 'Lethality %', belt: 'Main stat %' };
-const PAGES = [['home', 'Home'], ['calc', 'Calculator'], ['opt', 'Optimizer'], ['gear', 'Gear'], ['loot', 'Loot'], ['stats', 'Stats'], ['guide', 'Guide'], ['settings', 'Settings']];
+const PAGES = [['calc', 'Calculator'], ['opt', 'Optimizer'], ['gear', 'Gear'], ['guide', 'Guide']];
 const ICONS = {   // drawn in a 24 x 24 box
-  home: 'M4 11l8-7 8 7M6 10v10h4v-6h4v6h4V10',
   calc: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01',
   opt: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
   gear: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z',
-  loot: 'M6 3h12l3 6-9 12L3 9zM3 9h18M9 9l3 12 3-12',
-  stats: 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
   guide: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',
-  settings: 'M12 9a3 3 0 100 6 3 3 0 000-6zM12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1',
 };
 /* What the words mean: the "?" buttons and the Guide say the same */
 const WORDS = {
@@ -41,8 +37,8 @@ const WORDS = {
   Cap: 'Most stats stop at a maximum: what goes over it does nothing. "Where your stats come from" in the Calculator shows what is wasted. Kitsune\'s bonuses come on top of the caps.',
   'Gear, pieces and setups': 'Gear is everything you own. A setup says which piece you wear in each slot, so one piece can be in two setups: change it, and it changes in both, unless you press "Make it separate".',
 };
-let D, G, CAPS, store, setup, live = { job: null, state: 'stopped', label: '' }, log = [], since = 0, page = 'home', slot = 'weapon', lootData = null;
-const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7,
+let D, G, CAPS, store, setup, page = 'calc', slot = 'weapon';
+const ui = { folds: {}, guide: 'Basics', gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '',
   one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false, traits: '', deep: false } };
 
 /* h('div', {class: 'x', onclick: f}, children...): text is always text, never HTML */
@@ -64,7 +60,7 @@ async function api(name, body) {
   let r;
   try {
     r = await fetch('/api/' + name, { method: body ? 'POST' : 'GET', headers: { 'X-Forge': TOKEN }, body: body && JSON.stringify(body) });
-  } catch { throw new Error('The app has closed. Open Forge again.'); }
+  } catch { throw new Error('The app has closed. Open Forge Calculator again.'); }
   const j = await r.json();
   if (!r.ok) throw new Error(j.error);
   return j;
@@ -88,7 +84,7 @@ function tick(name, checked, set, hint) { const box = h('input', { type: 'checkb
 /* Something to open, that stays open when the page is drawn again */
 const fold = (key, open, summary, ...kids) => h('details', { class: 'fold', open: ui.folds[key] ?? open, ontoggle: e => { ui.folds[key] = e.target.open; } }, h('summary', {}, summary), kids);
 const traitList = l => l.map(t => { const at = t.indexOf(':'); return h('div', { class: 'trait' }, at > 0 ? [h('b', {}, t.slice(0, at)), t.slice(at)] : t); });
-const gameKey = (id, or) => String(ui.setup.settings.find(s => s.id === 'hotkeys.' + id)?.value || or).toUpperCase();
+
 
 let saveTimer;
 function save() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 400); }
@@ -134,15 +130,6 @@ function nextPic() {
     i.src = '/icon/' + encodeURIComponent(box.image);
   }
 }
-function thing(name) {   // picture and rarity of anything that can drop
-  const ore = D.ores[name];
-  if (ore) return ore;
-  const rune = D.runes.find(r => name.startsWith(r.name));
-  if (rune) return { image: rune.image, rarity: / III$/.test(name) ? 'Epic' : / II$/.test(name) ? 'Rare' : 'Uncommon' };
-  return D.items[name] || D.items[name.replace(/ I$/, '')] || (name === 'Rune Enhancer' ? { image: 'RuneEnhancer.png', rarity: 'Mythic' } : {});
-}
-
-/* ---- gear: every piece you own is an item; a setup says which item is in which slot */
 const kindOf = s => s.startsWith('golem') ? 'golem' : s;
 const itemIn = s => store.items.find(i => i.id === setup.slots[s]);
 const worn = (of = setup) => Object.fromEntries(Calc.SLOTS.map(s => [s, store.items.find(i => i.id === of.slots[s])]).filter(x => x[1]));
@@ -202,31 +189,6 @@ const select = (value, options, set, attrs) => h('select', Object.assign({ oncha
 
 /* ---- pages */
 const view = {
-  home() {
-    const busy = !!live.job, row = (what, name, note, cls) => h('button', { class: cls, onclick: act(() => start(what, name)) }, h('b', {}, name), h('span', { class: 'dim small' }, note));
-    if (!lootData) loadLoot();
-    const last = lootData?.raids[lootData.raids.length - 1], r = Object.keys(setup.slots).length && Calc.evaluate(G, worn(), setup.o), mine = worn();
-    return [!ui.setup.ocr && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'One thing is missing: '), 'Windows cannot read English text on the screen yet. Raids and the loot page need that. It is a small free part of Windows.'),
-        h('button', { class: 'go', onclick: act(async () => { await api('ocr', {}); toast('Windows asks for permission, then downloads it. Give it a few minutes and press Check again.'); }) }, 'Get it'), h('button', { onclick: act(async () => { ui.setup = await api('setup'); render(); }) }, 'Check again')),
-      !ui.setup.exe && !ui.setup.git && !store.no_exe && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'There is a Forge.exe now: '), 'nothing to install, and it updates itself. Your gear and loot are in it already; settings of the macro you changed have to be set again.'),
-        h('button', { class: 'go', onclick: () => open('https://github.com/lcs-ssangberg/forge-macro/releases/latest/download/Forge.zip', '_blank', 'noopener') }, 'Download it'), h('button', { onclick: () => { store.no_exe = true; save(); render(); } }, 'No thanks')),
-      (ui.setup.exe || ui.setup.git || store.no_exe) && !ui.setup.shortcut && !store.no_icon && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'Open Forge without looking for its folder: '), 'put an icon on your desktop and in the Start menu.'),
-        h('button', { class: 'go', onclick: makeIcon }, 'Add the icons'), h('button', { onclick: () => { store.no_icon = true; save(); render(); } }, 'No thanks')),
-      h('div', { class: 'card hero' }, h('div', { class: 'row between' }, h('div', { class: 'row', style: 'gap:14px' }, h('span', { class: 'dot', id: 'dot' }), h('div', {}, h('h2', { class: 'big', id: 'status' }), h('div', { class: 'dim', id: 'statusnote' }))),
-        h('div', { class: 'row' }, h('button', { id: 'toggle', hidden: !busy, onclick: act(() => api('toggle', {})) }, `Run / Pause (${gameKey('toggle', 'F6')})`), h('button', { id: 'restart', class: 'go', hidden: true, onclick: act(async () => { await saveNow(); await api('restart', {}); }) }, 'Restart to use the new version'), h('button', { id: 'stop', class: 'stop', hidden: !busy, onclick: act(() => api('stop', {})) }, `Stop (${live.job === 'mining' ? gameKey('quit', 'F8') : 'F8'})`))),
-        !busy && h('div', { class: 'modes starts', style: 'margin-top:18px' }, row('raids', 'Boss + raids', 'Boss, four raids, sell, again. Starts right away: have Roblox fullscreen on the island.', 'main'), ui.setup.modes.map(m => row('mining', m[0], m[1]))),
-        !busy && h('p', { class: 'dim small', style: 'margin:14px 0 0' }, `Raids start by themselves; mining waits until you press ${gameKey('toggle', 'F6')} in the game. ${gameKey('quit', 'F8')} in the game stops it at any time. Don't use the mouse or keyboard for something else while it runs.`)),
-      lootData?.goal && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'Raids stop by themselves '), `once you have ${Object.entries(lootData.goal.need).map(([n, k]) => `${k} ${n}`).join(', ')}.`), h('button', { onclick: act(async () => { await setGoal({}); toast('The raids go on until you stop them.'); }) }, 'Keep raiding instead')),
-      h('div', { id: 'today' }),
-      h('div', { class: 'cols c2 homecols' },
-        h('div', {}, h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, `Your build: ${setup.name}`), h('button', { class: 'flat', onclick: () => { ui.gear = 'setup'; go('gear'); } }, 'Open')),
-          r ? [h('div', { class: 'figures small4' }, figure('Gear score', fmt(r.gear_score)), figure('Damage a second', fmt(r.total_dps), '', 'gold'), figure('Health', fmt(r.hp), '', 'good'), figure('EHP', fmt(r.ehp))), loadout(s => { slot = s; itemIn(s) ? details(itemIn(s)) : go('calc'); })]
-            : h('div', {}, h('p', { class: 'dim', style: 'margin-top:0' }, 'Fill in your weapon, armor and accessories to see your damage and health, or let the app find a build. Nothing here changes the game.'), h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => go('calc') }, 'Fill in my gear'), h('button', { onclick: () => go('opt') }, 'Find the best build'))))),
-        h('div', { class: 'card compact' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, last ? `Last raid: ${when(last.t)}` : 'Last raid'), h('button', { class: 'flat', onclick: () => go('loot') }, 'All loot')),
-          last ? [h('div', { class: 'figures small4' }, figure('Result', last.won ? 'Won' : 'Lost', '', last.won ? 'good' : 'bad'), last.gold > 0 && figure('Gold', '+$' + fmt(last.gold), '', 'gold'), last.secs && figure('Cleared in', mmss(last.secs)), last.tier && figure('Tier', last.tier)), tiles(total([last]), 1)] : h('p', { class: 'dim', style: 'margin:0' }, lootData ? 'What your raids give shows here.' : 'Reading the loot…'))),
-      Object.values(mine).some(i => i.ores?.length && !i.made) && h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, 'Still to farm for it'), h('button', { class: 'flat', onclick: () => { ui.gear = 'need'; go('gear'); } }, 'What I need')), needed(mine)),
-      h('details', { class: 'card', open: busy || ui.log, ontoggle: e => { ui.log = e.target.open; drawLog(); } }, h('summary', {}, 'What the macro says'), h('div', { class: 'log', id: 'log', tabindex: 0, style: 'margin-top:12px' }))];
-  },
   calc() {
     const o = setup.o, it = itemIn(slot);
     return [setupBar('Click a piece to change it: every number follows at once. The "?" says what a word means.'), h('div', { id: 'sum', class: 'sum' }), h('div', { class: 'cols c3' },
@@ -275,13 +237,12 @@ const view = {
         h('div', { id: 'found', style: 'margin-top:12px' }, found(it)))];
   },
   gear() {
-    const tabs = seg('What to show', [['setup', 'My setup'], ['items', `All my gear (${store.items.length})`], ['need', 'What I need'], ['ores', `My ores (${Object.keys(store.ores).length})`], ['stash', 'My stash']], ui.gear, k => { ui.gear = k; ui.search = ''; });
+    const tabs = seg('What to show', [['setup', 'My setup'], ['items', `All my gear (${store.items.length})`], ['need', 'What I need'], ['ores', `My ores (${Object.keys(store.ores).length})`]], ui.gear, k => { ui.gear = k; ui.search = ''; });
     const box = h('div', { class: ui.gear === 'ores' ? 'tiles' : '' }), has = text => text.toLowerCase().includes(ui.search.toLowerCase());
     const find = h('input', { type: 'search', class: 'grow', placeholder: 'Search', 'aria-label': 'Search', value: ui.search, oninput: e => { ui.search = e.target.value; fill(); } });
     const top = kids => [head('Gear', ui.gear === 'ores' ? 'How many of each ore you have. The Optimizer can keep to these, and "What I need" tells you what is still missing.' : 'Every piece you own, also those of other setups. Click one to see everything about it, wear it, copy or delete it.', tabs), h('div', { class: 'row', style: 'margin-bottom:14px' }, kids)];
     let fill;
     if (ui.gear === 'setup') return [head('Gear', '', tabs), setupPage()];
-    if (ui.gear === 'stash') return [head('Gear', 'Everything in your stash, read from the game by the macro.', tabs), stashPage()];
     if (ui.gear === 'need') return [head('Gear', 'What is still to be farmed for a setup. Tick the pieces you have forged already: their ores are not counted.', tabs), needPage()];
     if (ui.gear === 'ores') {
       const list = Object.keys(store.ores).sort();
@@ -289,8 +250,7 @@ const view = {
         h('input', { type: 'number', min: 0, value: store.ores[n], 'aria-label': 'How many ' + n, oninput: e => { store.ores[n] = Math.max(0, Math.floor(+e.target.value) || 0); save(); } }))));
       fill();
       return [top([h('button', { class: 'go', onclick: () => pick('Add an ore', oreOptions(''), n => { store.ores[n] = store.ores[n] || 1; save(); render(); }) }, 'Add an ore'), find]),
-        lootData?.stash && h('div', { class: 'card' }, followTick()),
-        !list.length && h('p', { class: 'dim' }, 'No ores yet. Add them here, or let the macro read them from your inventory: "My stash" above.'), box];
+        !list.length && h('p', { class: 'dim' }, 'No ores yet. Add the ones you have.'), box];
     }
     const kinds = KINDS.filter(k => store.items.some(i => i.kind === k));
     if (!kinds.includes(ui.kind)) ui.kind = '';
@@ -305,35 +265,10 @@ const view = {
       kinds.length > 1 && h('div', { class: 'row chips', style: 'margin-bottom:14px' }, ['', ...kinds].map(k => h('button', { class: 'chip' + (k === ui.kind ? ' on' : ''), 'aria-pressed': String(k === ui.kind), onclick: () => { ui.kind = k; render(); } }, k ? kindName(k) : 'All'))),
       store.items.length ? box : h('p', { class: 'dim' }, 'No gear yet. Add your weapon and armor, then see what they do in the calculator.')];
   },
-  loot() {
-    if (!lootData) { loadLoot(); return [head('Loot', 'Reading the loot…')]; }
-    const raids = ui.loot === 'raids', all = lootData[ui.loot], sessions = split(all), pickd = ui.session === 'all' ? all : sessions[ui.session] || [];
-    const last = all[all.length - 1], hours = (ui.session === 'all' ? sessions : [pickd]).reduce((s, x) => s + span(x), 0), gold = pickd.reduce((s, r) => s + (r.gold || 0), 0), won = pickd.filter(r => r.won).length;
-    return [head('Loot', raids ? 'What your raids gave, read from the win screen by the macro. The rarest first.' : 'What the rocks in the Eclipse Temple gave while the mining macro ran. The rarest first.', seg('Where from', [['raids', 'Raids'], ['eclipse', 'Eclipse Temple']], ui.loot, k => { ui.loot = k; ui.session = 0; })),
-      lootData.problem && h('div', { class: 'card bad' }, lootData.problem),
-      (() => {
-        const n = Calc.newOres(G, [lootData.raids, lootData.eclipse], store.lootAt), sum = Object.values(n.ores).reduce((a, b) => a + b, 0);
-        return sum > 0 && !store.follow && h('div', { class: 'card row between' }, h('div', { class: 'grow' }, h('b', {}, fmt(sum)), ' new ores since you last added them to My ores', fold('newores', false, 'Which ones', h('p', { class: 'small dim' }, Object.entries(n.ores).sort((a, b) => b[1] - a[1]).map(([o, c]) => `${c} ${o}`).join(', ')))),
-          h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => { for (const o in n.ores) store.ores[o] = (store.ores[o] || 0) + n.ores[o]; store.lootAt = n.last; save(); render(); toast('Added. Correct them in Gear, My ores, when you forge or sell.'); } }, 'Add to my ores'), h('button', { class: 'flat', onclick: () => { store.lootAt = n.last; save(); render(); } }, 'Skip these')));
-      })(),
-      !last ? h('div', { class: 'card' }, h('p', {}, raids ? 'No raids yet.' : 'Nothing from the Eclipse Temple yet. It fills up while the mining macro runs: each rock that breaks adds what its pop-up shows.')) : [
-        h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('b', {}, raids ? `Last raid · ${when(last.t)}` + (last.tier ? ` · tier ${last.tier}` : '') + (last.secs ? ` · ${mmss(last.secs)}` : '') : `Last rock · ${when(last.t)}`),
-          raids && h('span', { class: last.won ? 'gold' : 'bad' }, last.won ? (last.gold ? '+$' + fmt(last.gold) : 'won') : 'lost')), tiles(total([last]), 1)),
-        h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('label', {}, 'Session ', select(ui.session, [...sessions.slice(0, 40).map((s, i) => [i, `${when(s[0].t)} · ${s.length} ${raids ? 'raids' : 'rocks'}`]), ['all', `Everything · ${all.length}`]], v => { ui.session = v === 'all' ? v : +v; render(); })),
-          h('div', { class: 'row num', style: 'gap:22px' }, raids ? [h('span', {}, h('b', {}, `${won}/${pickd.length}`), ' won'), h('span', { class: 'gold' }, h('b', {}, '$' + fmt(gold))), hours > 0.2 && h('span', { class: 'gold' }, h('b', {}, '$' + fmt(gold / hours)), ' an hour')] : h('span', {}, h('b', {}, fmt(pickd.reduce((s, r) => s + r.items.reduce((q, i) => q + (i[1] || 1), 0), 0))), ' items'))),
-          tiles(total(pickd), pickd.length), h('p', { class: 'dim small' }, 'The % is how often it dropped. Raids from before this app have names only, no amounts: they show in how many raids an item dropped. A + means some amounts could not be read, so there were more.'))]];
-  },
-  stats() {
-    const s = ui.stats;
-    if (!s || !lootData) { if (!lootData) loadLoot(); loadStats(); return [head('Stats', 'Reading…')]; }
-    return [head('Stats', 'How the macro is doing. Point at a bar to see its numbers.', h('div', { class: 'row' }, seg('Raids or mining', [['raids', 'Raids'], ['mining', 'Mining']], ui.stat, k => { ui.stat = k; }), seg('Which days', [[1, 'Today'], [7, '7 days'], [30, '30 days'], [0, 'Everything']], ui.range, k => { ui.range = k; }))),
-      ui.stat === 'raids' ? raidStats(s) : miningStats(s)];
-  },
   guide() {
     const tabs = ['Basics', 'Ores', 'Weapons', 'Armor', 'Races', 'Runes', 'Accessories', 'Skills', 'Synergies', 'Stat caps'], match = x => JSON.stringify(x).toLowerCase().includes(ui.find.toLowerCase());
     const table = (heads, rows) => h('table', {}, h('tr', {}, heads.map(t => h('th', {}, t))), rows), named = (x, name, kind) => [h('td', { style: 'width:50px' }, pic(x.image, name)), h('td', {}, kind ? h('button', { class: 'flat iname', style: `color:${colour(x.rarity)}`, onclick: () => details({ kind, name, ores: [], rows: [], quality: 100, enhance: 0 }) }, name) : h('span', { class: 'iname', style: `color:${colour(x.rarity)}` }, name), h('div', { class: 'dim small' }, x.rarity || ''))];
-    const start = [['Fill in your gear', 'In the Calculator, click each piece and set its ores, enhance level and runes as in the game. The bar on top shows your damage, health and gear score.', 'calc'], ['See what to do next', 'The Gear page lists every single upgrade with what it gives. The Optimizer finds a whole new build for your goal.', 'gear'],
-      ['Let the macro farm', 'Start raids or mining on Home. Loot and Stats fill up by themselves.', 'home']];
+    const start = [['Fill in your gear', 'In the Calculator, click each piece and set its ores, enhance level and runes as in the game. The bar on top shows your damage, health and gear score.', 'calc'], ['See what to do next', 'The Gear page lists every single upgrade with what it gives. The Optimizer finds a whole new build for your goal.', 'gear']];
     const body = () => ({
       Basics: () => [!ui.find && h('div', { class: 'steps' }, start.map(([t, text, p], i) => h('div', {}, h('b', {}, `${i + 1}. ${t}`), h('p', { class: 'dim' }, text), h('button', { onclick: () => go(p) }, 'Open ' + PAGES.find(x => x[0] === p)[1])))), h('h3', {}, 'What the words mean'), h('dl', { class: 'words' }, Object.entries(WORDS).filter(match).map(([w, t]) => h('div', {}, h('dt', {}, w), h('dd', {}, t))))],
       Ores: () => table(['', 'Ore', 'Multiplier', 'In a weapon (at 30%)', 'In armor (at 30%)', 'Where'], forging().filter(o => match([o.name, D.ores[o.name]])).sort((a, b) => b.multiplier - a.multiplier).map(o => { const x = D.ores[o.name]; return h('tr', {}, named(x, o.name), h('td', {}, '×' + o.multiplier), h('td', { class: 'small' }, traitList(x.weapon)), h('td', { class: 'small' }, traitList(x.armor)), h('td', { class: 'small pre dim' }, [x.where, x.chance].filter(Boolean).join('\n'))); })),
@@ -350,30 +285,8 @@ const view = {
     return [head('Guide', 'How forging works, and everything in the game with its numbers.'), h('div', { class: 'row chips', style: 'margin-bottom:14px' }, tabs.map(t => h('button', { class: 'chip' + (ui.guide === t ? ' on' : ''), 'aria-pressed': String(ui.guide === t), onclick: () => { ui.guide = t; render(); } }, t)), h('input', { type: 'search', class: 'grow', placeholder: `Search in ${ui.guide}`, 'aria-label': `Search in ${ui.guide}`, value: ui.find, oninput: e => { ui.find = e.target.value; box.replaceChildren(...[body()].flat(9).filter(Boolean)); } })), box,
       h('p', { class: 'dim small' }, `${D.source}, ${D.updated}. ${CAPS.source}.`)];
   },
-  settings() {
-    const set = (id, value) => act(async () => { await api('setting', { id, value }); ui.setup = await api('setup'); toast('Saved. The macro uses it from its next start.'); })();
-    const all = ui.setup.settings, control = s => s.kind === 'int' ? h('input', { type: 'number', min: 1, value: s.value, 'aria-label': s.label, onchange: e => set(s.id, +e.target.value) }) : select(s.value, s.kind === 'key' ? ui.setup.keys.map(k => [k, k.toUpperCase()]) : [['walk', 'Walk to Greedy Cey'], ['stash', 'Stash gamepass (T menu)']], v => set(s.id, v));
-    return [head('Settings', 'Saved right away. The macro uses a change from its next start.'),
-      h('div', { class: 'card' }, h('h3', {}, 'Mining'), h('div', { class: 'fields' }, all.filter(s => s.kind !== 'bool').map(s => field(s.label.replace('every ... minutes', 'every (minutes)'), control(s)))),
-        h('div', { class: 'ticks' }, all.filter(s => s.kind === 'bool').map(s => tick(s.label, s.value, v => set(s.id, v))))),
-      h('div', { class: 'card' }, h('h3', {}, 'Tests and tools'), h('p', { class: 'dim', style: 'margin-top:0' }, 'For when something doesn\'t work. These need Roblox open.'), h('div', { class: 'modes' }, ui.setup.tools.map(t => h('button', { disabled: !!live.job, onclick: act(async () => { await start('tool', t[0]); go('home'); }) }, h('b', {}, t[0]), h('span', { class: 'dim small' }, t[1]))))),
-      h('div', { class: 'card' }, h('h3', {}, 'Raids'), h('div', { class: 'fields' }, field('Stop by itself after (hours)', h('input', { type: 'number', min: 1, max: 24, value: ui.setup.raid_hours, onchange: e => set('raid_hours', +e.target.value) }), 'From 1 to 24.'),
-        tick('New aiming in raids', ui.setup.raid_turn_aim, v => set('raid_turn_aim', v), 'Shift lock, turn until it hits the boss, then both skills, the stronger one first. Turn on Shift Lock Switch in Roblox\'s own settings. Off: the old way, facing one side after the other.'))),
-      h('div', { class: 'card' }, h('h3', {}, 'Discord messages'), h('p', { class: 'dim', style: 'margin-top:0' }, `Problems, the totals of your raids every 3 rounds (gold and the best drops), and rare drops right away, in a Discord channel of yours. Now ${ui.setup.discord ? 'on' : 'off'}. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.`),
-        h('div', { class: 'row' }, h('input', { id: 'hook', type: 'password', class: 'grow', placeholder: 'Paste the webhook link here', 'aria-label': 'Discord webhook link' }),
-          h('button', { onclick: act(async () => { const url = $('#hook').value.trim(); if (!url) throw new Error('Paste the link first.'); await api('discord', { url }); ui.setup = await api('setup'); await start('tool', 'Discord test message'); go('home'); }) }, 'Save and send a test'),
-          ui.setup.discord && h('button', { class: 'flat', onclick: act(async () => { await api('discord', { url: '' }); ui.setup = await api('setup'); render(); toast('Discord messages are off.'); }) }, 'Turn off'))),
-      h('div', { class: 'card' }, h('h3', {}, 'Update'), h('p', { class: 'dim', style: 'margin-top:0' }, `This version: ${ui.setup.version}. ` + (ui.setup.git ? 'This is the development folder: update it with git.' : 'Forge.exe gets the newest version by itself when you open it. Your settings, gear and stats are kept.')),
-        h('div', { class: 'row' }, h('button', { class: 'go', disabled: !!live.job || ui.setup.git, onclick: act(async () => { await start('tool', 'Update'); go('home'); }) }, 'Get the newest version'),
-          h('button', { disabled: !!live.job || ui.setup.git, onclick: act(async () => { await start('tool', 'Update to the test version'); go('home'); }) }, 'Get the test version'))),
-      h('div', { class: 'card' }, h('h3', {}, 'Logs'), h('div', { class: 'row' }, h('button', { onclick: act(() => api('logs', {})) }, 'Open the folder'), h('button', { disabled: !!live.job, onclick: act(async () => { await start('tool', 'Export logs'); go('home'); }) }, 'Put them in a zip on the desktop')),
-        h('p', { class: 'dim' }, 'Something wrong? This sends the newest logs and problem screenshots to the maker of the macro on Discord.'),
-        h('div', { class: 'row' }, h('input', { id: 'wrong', class: 'grow', maxlength: 500, placeholder: 'Your Discord name and what went wrong', 'aria-label': 'Your Discord name and what went wrong' }), h('button', { disabled: !!live.job, onclick: act(async () => { const note = $('#wrong').value.trim(); if (!note) throw new Error('Say who you are and what went wrong first.'); await api('start', { what: 'tool', name: 'Send logs', note }); go('home'); await poll(); }) }, 'Send logs'))),
-      h('div', { class: 'card row' }, h('button', { onclick: makeIcon }, 'Add a desktop and Start menu icon'))];
-  }
 };
 
-const start = async (what, name) => { await saveNow(); await api('start', { what, name }); await poll(); };
 function sure(text, f, what = text) {   // asks once more, on the button itself
   const say = (t, name) => { b.textContent = t; b.setAttribute('aria-label', name); };
   const b = h('button', { class: 'flat', 'aria-label': what, onclick: () => { if (b.dataset.ask) return f(); b.dataset.ask = 1; say('Sure?', `${what}: press again to do it`); $('#say').textContent = 'Press again to do it.'; b.classList.add('bad'); setTimeout(() => { delete b.dataset.ask; say(text, what); b.classList.remove('bad'); }, 5000); } }, text);
@@ -404,25 +317,14 @@ function skillBox(o) {   // the three skills of the weapon: known numbers, or ty
       field('Cooldown upgrade, 0 to 5', number(o.cooldowns?.[i] || '', v => { (o.cooldowns ||= [5, 5, 5])[i] = v; }, { min: 0, max: 5, placeholder: 0 }), '6% shorter a level.')))));
 }
 function needed(items) {   // the ores still to get for these pieces
-  if (!lootData) loadLoot();
-  const todo = Object.entries(items).filter(([, i]) => i.ores?.length && !i.made), list = Calc.missing(Object.fromEntries(todo.map(([s, i]) => [s, { ores: amounts(i) }])), store.ores, lootData?.raids || []);
+  const todo = Object.entries(items).filter(([, i]) => i.ores?.length && !i.made), list = Calc.missing(Object.fromEntries(todo.map(([s, i]) => [s, { ores: amounts(i) }])), store.ores, []);
   if (!list.length) return h('p', { class: 'good', style: 'margin:0' }, todo.length ? 'You have all the ores for this.' : 'Nothing left to forge here.');
-  return fold('needed', true, `Ores still needed: ${list.length} ${list.length === 1 ? 'kind' : 'kinds'}`, h('div', { style: 'overflow-x:auto', tabindex: 0, role: 'group', 'aria-label': 'Ores still needed' }, h('table', {}, h('tr', {}, ['Ore', 'You have', 'You need', 'Of raids', 'Raids to go'].map((t, i) => h('th', { class: i ? 'num' : '' }, t))),
-    list.map(x => h('tr', {}, h('td', {}, h('span', { class: 'row', style: 'gap:9px;flex-wrap:nowrap', title: D.ores[x.ore].where }, pic(D.ores[x.ore].image, x.ore), h('div', { class: 'grow' }, oreName(x.ore), h('div', { class: 'bar' }, h('i', { style: `width:${100 * x.have / x.need}%` }))))), h('td', { class: 'num' }, x.have), h('td', { class: 'num' }, x.need), h('td', { class: 'num' }, x.rate ? fmt(100 * x.rate, x.rate < 0.1 ? 1 : 0) + '%' : 'no raid yet'), h('td', { class: 'num' }, x.raids ? fmt(x.raids) : '–'))))),
-    h('p', { class: 'dim small' }, 'Counted against My ores (Gear). The number of raids shows once the app has read amounts from new raids.'), goalTick(list));
-}
-/* Off unless ticked: the raids macro ends by itself once these ores are there */
-function goalTick(list) {
-  const g = lootData?.goal, same = !!g && list.every(x => g.need[x.ore] === x.need) && Object.keys(g.need).length === list.length;
-  return tick('Stop the raids when I have all of these', same, act(async on => {
-    await setGoal(on ? { name: setup.name, need: Object.fromEntries(list.map(x => [x.ore, x.need])), have: store.ores, follow: !!store.follow } : {});
-    toast(on ? 'The raids will stop by themselves once you have all of these ores.' : 'The raids go on until you stop them.');
-  }), (g && !same ? `Now set for another list (${g.name}): ticking this replaces it. ` : '') + 'Normally off: the raids go on for gold and everything else until you stop them. On: after each round of 4 raids the macro counts your ores. When none of these is missing any more, it sends you a message and stops, also in the middle of the night.');
+  return fold('needed', true, `Ores still needed: ${list.length} ${list.length === 1 ? 'kind' : 'kinds'}`, h('div', { style: 'overflow-x:auto', tabindex: 0, role: 'group', 'aria-label': 'Ores still needed' }, h('table', {}, h('tr', {}, ['Ore', 'You have', 'You need'].map((t, i) => h('th', { class: i ? 'num' : '' }, t))),
+    list.map(x => h('tr', {}, h('td', {}, h('span', { class: 'row', style: 'gap:9px;flex-wrap:nowrap', title: D.ores[x.ore].where }, pic(D.ores[x.ore].image, x.ore), h('div', { class: 'grow' }, oreName(x.ore), h('div', { class: 'bar' }, h('i', { style: `width:${100 * x.have / x.need}%` }))))), h('td', { class: 'num' }, x.have), h('td', { class: 'num' }, x.need))))),
+    h('p', { class: 'dim small' }, 'Counted against My ores (Gear).'));
 }
 const oreName = n => h('span', { class: 'iname', style: `color:${colour(D.ores[n].rarity)}` }, n);
 const madeTick = i => tick('Already forged', !!i.made, v => { i.made = v; save(); render(); });
-const makeIcon = act(async () => { await api('shortcut', {}); ui.setup.shortcut = true; render(); toast('Forge is on your desktop and in the Start menu now.'); });
-const setGoal = async goal => { try { await api('goal', goal); lootData = await api('loot'); } finally { render(); } };
 function shareCode() { return 'FORGE1:' + btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify({ name: setup.name, o: setup.o, items: worn() })))); }
 function openCode(text) {   // someone else's: only known names and plain numbers get in
   let c;
@@ -982,144 +884,11 @@ function found(it) {
     h('p', { class: 'dim small' }, '"Try it" puts a copy in your setup and keeps the piece you had. Traits that do nothing for damage or health (luck, speed) are not counted. Only ores you can get in World 4 are used.'));
 }
 
-/* ---- loot */
-const time = t => new Date(t.replace(' ', 'T')).getTime(), span = s => s.length > 1 ? (time(s[s.length - 1].t) - time(s[0].t)) / 36e5 : 0;
-const when = t => new Date(t.replace(' ', 'T')).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const mmss = s => s == null ? '–' : `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}`;
-function split(l) { const out = []; l.forEach((r, i) => { if (!i || time(r.t) - time(l[i - 1].t) > 45 * 6e4) out.push([]); out[out.length - 1].push(r); }); return out.reverse(); }
-function total(l) { const m = {}; l.forEach(r => r.items.forEach(([n, a]) => { const x = m[n] ||= { n: 0, times: 0, unsure: 0 }; x.times++; x.n += a || 1; if (a == null) x.unsure++; })); return m; }
-function tiles(m, of) {
-  const order = Object.keys(RARITY), list = Object.entries(m).sort((a, b) => order.indexOf(String(thing(b[0]).rarity).toLowerCase()) - order.indexOf(String(thing(a[0]).rarity).toLowerCase()) || b[1].n - a[1].n);
-  return list.length ? h('div', { class: 'tiles' }, list.map(([n, x]) => h('div', { class: 'tile', style: `--r:${colour(thing(n).rarity)}` }, pic(thing(n).image, n), h('b', { class: 'num' }, x.unsure < x.times ? `×${fmt(x.n)}${x.unsure ? '+' : ''}` : of > 1 ? `${x.times} ${x.times === 1 ? 'raid' : 'raids'}` : '×?'), h('span', { class: 'iname', style: `color:${colour(thing(n).rarity)}` }, n), of > 1 && h('div', { class: 'dim' }, fmt(100 * x.times / of) + '%')))) : h('p', { class: 'dim' }, 'No items read.');
-}
-/* The stash as the macro last read it. "My ores" follow it, unless you filled those in yourself and didn't ask for it. */
-function takeStash() {
-  const s = lootData?.stash;
-  if (s) store.follow ??= !Object.keys(store.ores).length;
-  if (!s || !store.follow || s.t === store.stashAt) return;
-  store.ores = Object.fromEntries(s.items.filter(([n]) => D.ores[n]).map(([n, c]) => [n, c ?? store.ores[n] ?? 1]));   // (null: the number could not be read)
-  store.stashAt = store.lootAt = s.t; save();
-}
-const followTick = () => tick('Keep My ores the same as my stash', !!store.follow, v => { store.follow = v; if (v) store.stashAt = ''; takeStash(); save(); render(); }, `Read ${when(lootData.stash.t)}. Each new reading replaces the numbers, also those you changed by hand. Ores in the Vault are not in the stash.`);
-function stashPage() {
-  const s = lootData?.stash, read = h('button', { class: 'go', disabled: !!live.job, onclick: act(async () => { await start('tool', 'Read my inventory'); toast('Click into Roblox: the macro opens your inventory and scrolls through it.'); render(); }) }, live.label === 'Read my inventory' && live.job ? 'Reading…' : 'Read it now');
-  const how = h('p', { class: 'dim small', style: 'margin-bottom:0' }, 'It also reads it by itself after each sale through the inventory (raids, or mining with the sell-anywhere gamepass), at most every 15 minutes. Settings has a switch for that. It takes about 15 seconds and never clicks an item.');
-  if (!lootData) return h('p', { class: 'dim' }, 'Reading…');
-  if (!s) return h('div', { class: 'card' }, h('p', { style: 'margin-top:0' }, 'Nothing read yet. Stand still in the game, with no other macro running, and press the button.'), read, how);
-  const unsure = s.items.filter(i => i[1] == null).length, of = test => tiles(total([{ items: s.items.filter(i => test(i[0])) }]), 1), group = (title, test) => s.items.some(i => test(i[0])) && h('div', { class: 'card' }, h('h3', {}, title), of(test));
-  const ore = n => !!D.ores[n], rune = n => D.runes.some(r => n.startsWith(r.name)), useful = n => !ore(n) && !rune(n) && /Shard|Mold|Stone|Enhancer|Raid Ticket/.test(n), rest = n => !ore(n) && !rune(n) && !useful(n);
-  return [h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('b', {}, 'Read ' + when(s.t)), read), lootData.problem && h('p', { class: 'bad' }, lootData.problem),
-    unsure > 0 && h('p', {}, `The number of ${unsure} ${unsure === 1 ? 'item' : 'items'} could not be read: ×?.`), followTick(), how), group('Ores', ore), group('Runes', rune), group('Shards, molds and stones', useful), s.items.some(i => rest(i[0])) && h('div', { class: 'card' }, fold('stashrest', false, 'Everything else: essences, potions, totems...', of(rest)))];
-}
-let lootBusy = false;
-async function loadLoot() {
-  if (lootBusy) return;
-  lootBusy = true;
-  try { const l = await api('loot'), changed = !lootData || l.stash?.t !== lootData.stash?.t || l.raids.length !== lootData.raids.length || l.eclipse.length !== lootData.eclipse.length || JSON.stringify(l.raids.slice(-1)) !== JSON.stringify(lootData.raids.slice(-1)); lootData = l; takeStash(); if (changed && ['loot', 'home', 'gear'].includes(page)) render(); }
-  catch (e) { toast(e.message); lootData ||= { raids: [], eclipse: [] }; } finally { lootBusy = false; }
-}
-
-/* ---- stats */
-const mean = l => l.length ? l.reduce((a, b) => a + b, 0) / l.length : null, sumOf = l => l.reduce((a, b) => a + b, 0);
-const hm = min => min >= 60 ? `${Math.floor(min / 60)} h ${Math.round(min % 60)} min` : `${Math.round(min)} min`;
-const dayOf = t => t.slice(0, 10), dayName = d => new Date(d + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-async function loadStats() {
-  try { ui.stats = await api('stats'); if (page === 'stats' && lootData) render(); else today(); } catch (e) { toast(e.message); }
-}
-function since0(days) {   // the first day of the last so many days, as in the logs ('' = everything)
-  if (!days) return '';
-  const d = new Date(); d.setDate(d.getDate() - days + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-const figure = (name, value, note, cls) => h('div', { class: 'figure' }, h('div', { class: 'dim small' }, name), h('div', { class: 'num value ' + (cls || '') }, value), h('div', { class: 'dim small' }, note || ''));
 function tip(e, text) { const t = $('#tip'), r = e.currentTarget.getBoundingClientRect(); t.textContent = text; const half = t.offsetWidth / 2 + 8, up = r.top - t.offsetHeight - 6; t.style.left = Math.max(half, Math.min(innerWidth - half, r.left + r.width / 2)) + 'px'; t.style.top = (up < 4 ? r.bottom + 6 : up) + 'px'; t.classList.add('show'); }
 addEventListener('keydown', e => { if (e.key === 'Escape') noTip(); }); addEventListener('scroll', () => noTip(), true);
 const hover = text => ({ tabindex: 0, 'aria-label': text, onpointerenter: e => tip(e, text), onfocus: e => { const on = e.currentTarget; requestAnimationFrame(() => { if (document.activeElement === on) tip({ currentTarget: on }, text); }); }, onpointerleave: noTip, onblur: noTip });
 function noTip() { $('#tip').classList.remove('show'); }
 /* Columns: list = [[label, value, what it says when pointed at]] */
-function columns(title, list, show) {
-  const top = Math.max(...list.map(x => x[1] || 0), 1), most = list.findIndex(x => x[1] === top), every = Math.ceil(list.length / 9);
-  return h('div', { class: 'card' }, h('h3', {}, title), h('div', { class: 'chart' }, list.map(([l, v, t], i) => h('div', Object.assign({ class: 'col', role: 'img' }, hover(t)),
-    h('i', { style: `height:${v ? Math.max(2, 100 * v / top) : 0}%` }, i === most || i === list.length - 1 ? h('span', { class: 'small num' }, show(v)) : ''), h('span', { class: 'dim small lab' }, (list.length - 1 - i) % every ? '' : l)))));
-}
-function bars(title, list, show) {
-  const top = Math.max(...list.map(x => x[1] || 0), 1);
-  return h('div', { class: 'card' }, h('h3', {}, title), list.map(([l, v, t]) => h('div', Object.assign({ class: 'hbar', role: 'img' }, hover(t || `${l}: ${show(v)}`)), h('span', { class: 'dim' }, l), h('div', {}, h('i', { style: `width:${100 * (v || 0) / top}%` })), h('span', { class: 'num' }, show(v)))));
-}
-const byDay = (l, key) => Object.entries(l.reduce((m, x) => { (m[dayOf(x[key])] ||= []).push(x); return m; }, {})).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(-30);
-const table2 = (heads, rows) => h('table', {}, h('tr', {}, heads.map((t, i) => h('th', { class: i ? 'num' : '' }, t))), rows.map(r => h('tr', {}, r.map((v, i) => h('td', { class: i ? 'num' : '' }, v)))));
-
-function raidStats(s) {
-  const from = since0(ui.range), l = s.raids.filter(r => r.time >= from), won = l.filter(r => r.result === 'won'), loot = lootData.raids.filter(r => r.t >= from);
-  if (!l.length) return h('div', { class: 'card' }, h('p', { class: 'dim' }, s.raids.length ? 'No raids in this time.' : 'No raids yet.'));
-  const secs = (k, q = won) => q.map(r => +r[k]).filter(x => x > 0), avg = k => mean(secs(k)), gold = sumOf(loot.map(r => r.gold || 0)), hours = sumOf(split(loot).map(span)), bosses = s.bosses.filter(b => b[0] >= from), revives = s.revives.filter(t => t >= from).length;
-  let run = 0, best = 0; l.forEach(r => { run = r.result === 'won' ? run + 1 : 0; best = Math.max(best, run); });
-  const order = Object.keys(RARITY), rare = Object.fromEntries(Object.entries(total(loot)).filter(([n]) => order.indexOf(String(thing(n).rarity).toLowerCase()) >= order.indexOf('mythic')));
-  const times = loot.filter(r => r.won && r.secs).map(r => r.secs), fast = times.length ? Math.min(...times) : null,   // (the game's own clock: raid_stats also has raids that were joined halfway)
-     waves = ['wave8', 'wave9', 'wave10'].map(avg), days = byDay(l, 'time');
-  const wins = d => d.filter(r => r.result === 'won'), took = d => mean(secs('secs', wins(d)));
-  return [h('div', { class: 'figures' },
-      figure('Raids won', `${fmt(won.length)} of ${fmt(l.length)}`, `${fmt(100 * won.length / l.length, 1)}% won`), figure('Average raid', mmss(avg('secs')), `fastest ${mmss(fast)}`),
-      figure('Gold', '$' + fmt(gold), loot.length ? `$${fmt(gold / Math.max(1, loot.filter(r => r.gold).length))} a raid` : '', 'gold'), figure('Gold an hour', hours > 0.2 ? '$' + fmt(gold / hours) : '–', hours > 0.2 ? `${fmt(loot.length / hours, 1)} raids an hour` : 'after a few raids', 'gold'),
-      figure('Most wins in a row', fmt(best), run ? `${fmt(run)} in a row now` : ''), figure('Time fighting in raids', hm(sumOf(secs('secs', l)) / 60), ''),
-      figure('Bosses killed', fmt(bosses.length), bosses.length ? `${fmt(mean(bosses.map(b => b[1])))} s on average, fastest ${Math.min(...bosses.map(b => b[1]))} s` : ''), figure('Resurrection stones used', fmt(revives), `${fmt(revives / l.length, 2)} a raid`)),
-    days.length > 1 && h('div', { class: 'cols c2' }, columns('Raids won a day', days.map(([d, x]) => [dayName(d), wins(x).length, `${dayName(d)}: ${wins(x).length} won, ${x.length - wins(x).length} lost`]), v => fmt(v)),
-      columns('Average time of a won raid', days.map(([d, x]) => [dayName(d), took(x), `${dayName(d)}: ${mmss(took(x))}`]), mmss)),
-    h('div', { class: 'cols c2' }, bars('Where the time of a raid goes', [['Waves 1 to 7', Math.max(0, avg('secs') - sumOf(waves))], ['Wave 8', waves[0]], ['Wave 9', waves[1]], ['Wave 10', waves[2]]], mmss),
-      h('div', { class: 'card' }, h('h3', {}, 'Rarest drops (Mythic and up)'), h('div', { class: 'short', tabindex: 0, role: 'group', 'aria-label': 'Rarest drops' }, tiles(rare, loot.length)))),
-    h('div', { class: 'card' }, h('h3', {}, 'Day by day'), table2(['Day', 'Raids', 'Won', 'Average', 'Wave 8', 'Wave 9', 'Wave 10'], days.slice().reverse().map(([d, x]) => [dayName(d), x.length, fmt(100 * wins(x).length / x.length, 1) + '%', mmss(took(x)), ...['wave8', 'wave9', 'wave10'].map(k => mmss(mean(secs(k, wins(x)))))])))];
-}
-function miningStats(s) {
-  const from = since0(ui.range), l = s.mining.filter(r => r.started >= from), all = (k, q = l) => sumOf(q.map(r => +r[k] || 0));
-  if (!l.length) return h('div', { class: 'card' }, h('p', { class: 'dim' }, s.mining.length ? 'No mining in this time.' : 'No mining runs yet.'));
-  const min = all('active_min'), days = byDay(l, 'started'), rate = q => all('active_min', q) > 1 ? 60 * all('rocks', q) / all('active_min', q) : 0, part = k => min ? sumOf(l.map(r => (+r[k] || 0) * (+r.active_min || 0))) / min : 0;
-  return [h('div', { class: 'figures' }, figure('Rocks mined', fmt(all('rocks')), `${fmt(all('yellow'))} yellow, ${fmt(all('grey'))} grey`), figure('Rocks an hour', fmt(rate(l), 1), ''), figure('Time mining', hm(min), `${l.length} runs`),
-      figure('Kept by the ore hunt', fmt(all('hunt_kept')), `${fmt(all('half_left'))} yellow rocks left at half`), figure('Stash sold', fmt(all('sold')), `${fmt(all('sell_failed'))} tries failed`), figure('Longest run', hm(Math.max(...l.map(r => +r.active_min || 0))), '')),
-    days.length > 1 && h('div', { class: 'cols c2' }, columns('Rocks a day', days.map(([d, x]) => [dayName(d), all('rocks', x), `${dayName(d)}: ${fmt(all('rocks', x))} rocks, ${fmt(all('yellow', x))} yellow`]), v => fmt(v)), columns('Rocks an hour, by day', days.map(([d, x]) => [dayName(d), rate(x), `${dayName(d)}: ${fmt(rate(x), 1)} rocks an hour`]), v => fmt(v))),
-    bars('Where the time goes', [['Mining', part('mining_pct')], ['Walking', part('walking_pct')], ['Searching', part('searching_pct')], ['Selling', part('selling_pct')]], v => fmt(v) + '%'),
-    h('div', { class: 'card' }, h('h3', {}, 'Runs'), table2(['Started', 'Mode', 'Minutes', 'Rocks', 'Yellow', 'Rocks an hour', 'Sold'], l.slice(-40).reverse().map(r => [when(r.started), r.mode.replace('_', ' '), r.active_min, r.rocks, r.yellow, r.rocks_per_hour, r.sold])))];
-}
-function today() {   // the few numbers of today on the first page
-  const box = $('#today');
-  if (!box) return;
-  if (!ui.stats) return void loadStats();
-  const from = since0(1), l = ui.stats.raids.filter(r => r.time >= from), won = l.filter(r => r.result === 'won'), rocks = sumOf(ui.stats.mining.filter(r => r.started >= from).map(r => +r.rocks || 0)), bosses = ui.stats.bosses.filter(b => b[0] >= from).length;
-  if (!l.length && !rocks && !bosses) return void box.replaceChildren();
-  box.replaceChildren(h('div', { class: 'figures' }, figure('Raids won today', `${won.length} of ${l.length}`), figure('Average raid', mmss(mean(won.map(r => +r.secs)))), figure('Bosses today', fmt(bosses)), figure('Rocks today', fmt(rocks))));
-}
-
-/* ---- running */
-let lost = '';   // why the page can't reach the app any more
-function status() {   // beside every page what runs, and on Home the big one
-  const now = $('#now'), text = lost || (live.job ? `${live.label}: ${live.state}` : 'Nothing running');
-  if (now.textContent !== text) now.replaceChildren(h('span', { class: 'dot ' + (live.job && !lost ? live.state : '') }), h('span', { class: lost ? 'bad' : '' }, text));
-  if (page !== 'home') return;
-  $('#dot').className = 'dot ' + (live.job ? live.state : '');
-  $('#status').textContent = live.job ? live.label : 'Nothing running';
-  $('#statusnote').textContent = { stopped: 'Pick what to start.', running: live.job === 'raids' ? 'Running. F6 in the game pauses it.' : 'Running', paused: live.job === 'mining' ? `Paused: press Run / Pause, or ${gameKey('toggle', 'F6')} in the game` : 'Paused: press F6 in the game', stopping: 'Stopping…' }[live.state] || '';
-  $('#toggle').hidden = live.job !== 'mining'; $('#toggle').disabled = live.state === 'stopping';
-  $('#restart').hidden = !live.updated || !!live.job;
-  $('#stop').disabled = !live.job || live.state === 'stopping';
-}
-async function poll() {
-  const s = await api('state?since=' + since), was = live.job;
-  live = s;
-  if (s.lines.length) {
-    since = s.lines[s.lines.length - 1][0];
-    log = log.concat(s.lines.map(l => l[1])).slice(-1500);
-    drawLog();
-  }
-  if (was && !s.job) loadLoot();   // (it may just have read the inventory)
-  if (was !== s.job && ['home', 'settings', 'gear'].includes(page)) render(); else status();
-}
-function drawLog() { const l = $('#log'); if (!l) return; const end = l.scrollTop + l.clientHeight > l.scrollHeight - 30 || !l.textContent; l.textContent = log.join('\n') || 'Nothing yet.'; if (end) l.scrollTop = l.scrollHeight; }
-
-function timers() {
-  const now = Date.now(), H = 36e5, day = now % (24 * H), left = (ms) => { const m = Math.ceil(ms / 6e4); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-  const comet = (day - H + 24 * H) % (6 * H), rows = [comet < H / 2 ? ['Comet Star is here', H / 2 - comet, 1 - comet / (H / 2), 'left'] : ['Comet Star', 6 * H - comet, comet / (6 * H), ''], ['Fungi Shop', 24 * H - day, day / (24 * H), ''], ['World Event', H / 2 - now % (H / 2), (now % (H / 2)) / (H / 2), '']];
-  $('#timers').replaceChildren(...rows.map(([t, ms, p, s]) => h('div', {}, h('div', { class: 'row between' }, h('span', { class: s ? 'gold' : '' }, t), h('span', { class: 'dim num' }, `${left(ms)} ${s}`)), h('div', { class: 'bar' }, h('i', { style: `width:${100 * p}%` })))));
-}
-
 function navIcon(k) {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
   s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICONS[k]); s.append(p);
@@ -1131,7 +900,7 @@ function draw() {
   noTip();
   main.replaceChildren(...view[page]().flat(9).filter(Boolean));
   main.scrollTop = at;
-  results(); drawLog(); status(); today();
+  results();
 }
 function render() {   // everything is made new: put the focus back on the same thing, or on what took its place
   const a = document.activeElement, root = a?.closest('#page,#tabs');
@@ -1146,15 +915,13 @@ function render() {   // everything is made new: put the focus back on the same 
 function go(p) {
   const moved = p !== page && $('#page').contains(document.activeElement);
   page = p; history.replaceState(null, '', '#' + p);   // (F5 opens the same page)
-  if (p === 'stats') ui.stats = null;
-  if (p === 'loot') loadLoot();
   if (moved) { draw(); $('#page').focus({ preventScroll: true }); } else render();
   $('#page').scrollTop = 0;
 }
 
 (async () => {
   try {
-    [D, CAPS, store, ui.setup] = await Promise.all([fetch('/data.json').then(r => r.json()), fetch('/caps.json').then(r => r.json()), api('store'), api('setup')]);
+    [D, CAPS, store] = await Promise.all([fetch('/data.json').then(r => r.json()), fetch('/caps.json').then(r => r.json()), api('store')]);
   } catch (e) { $('#page').textContent = 'The app could not start: ' + e.message; return; }
   G = Calc.load(D);
   if (!store.items) store = { items: [], setups: [{ name: 'My setup', slots: {}, o: { race: '', achievement: '', mastery: 100, hits_taken: 0.5 } }], current: 0, ores: {} };
@@ -1164,9 +931,6 @@ function go(p) {
   for (const s of store.setups) s.o.cooldowns ||= [5, 5, 5];   // (everyone has these maxed: the user, 2026-12-25)
   if (!store.hits) { for (const s of store.setups) if (!(s.o.hits_taken > 0)) s.o.hits_taken = 0.5; store.hits = true; }   // (once: nobody fights without being hit, and Bizzarite's mark needs it: the user, 2026-12-25)
   setup = store.setups[store.current] || store.setups[0];
-  if (view[location.hash.slice(1)]) page = location.hash.slice(1);   // (http://127.0.0.1:47815/#stats)
-  remember(); render(); loadLoot(); timers(); setInterval(timers, 15000);
-  const loop = async () => { try { await poll(); if (lost) { lost = ''; status(); } } catch (e) { if (!lost) toast(e.message, true); lost = e.message; status(); } setTimeout(loop, 1500); };
-  loop();
-  setInterval(() => { if (page === 'loot' || live.job) loadLoot(); if (page === 'home' && live.job) { ui.stats = null; today(); } }, 20000);
+  if (view[location.hash.slice(1)]) page = location.hash.slice(1);
+  remember(); render();
 })();

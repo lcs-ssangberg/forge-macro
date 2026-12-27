@@ -1,6 +1,1 @@
-opencv-python
-numpy
-mss
-pydirectinput
-keyboard
-soundcard
+pywebview
