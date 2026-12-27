@@ -16,6 +16,7 @@ GUILD_SWING_MS := 2000         ; right without attacking first
 GUILD_HIT_MS := 12000          ; no popup this long after the start: walk back anyway
 GUILD_BACK_MS := 4000
 GUILD_KILL_MS := 600000
+GUILD_GONE := 60                 ; no bar in this many looks (about a second each) = over, when the "defeated" message was missed. 8 was too few: the bar went unread for 9 s with the boss in front of the camera (2026-12-28)
 GUILD_DIR := EnvGet("LOCALAPPDATA") "\ForgeMacro"   ; (raids.ahk sets LOGDIR only after its includes have run)
 GUILD_MARK := GUILD_DIR "\guild_loadout.txt"   ; there while the guild boss's loadout may be on: a restart puts the raid loadout back first
 gGuildTimes := []
@@ -32,7 +33,7 @@ GuildBoss() {   ; from the island or the hub, with no menu open
     try {
         CloseEvents()
         SetLoadout(GUILD_LOADOUT)
-        GoToGuildIsland()
+        GuildTravel(true)
         if mins <= GUILD_NOW_MIN
             GuildFight(A_TickCount + (mins + GUILD_WAIT_MIN) * 60000)
         else
@@ -44,8 +45,14 @@ GuildBoss() {   ; from the island or the hub, with no menu open
         try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\guild_error.png"', A_ScriptDir, LOGDIR), , "Hide")
     }
     ReleaseAll()
-    RejoinGame()
-    CloseEvents()
+    try GuildTravel(false)
+    catch as e {
+        if e.Message = "quit" || e.Message = "disconnected"
+            throw e
+        Log("guild: no way back by the button (" e.Message "): leaving the game and joining again")
+        RejoinGame()
+        CloseEvents()
+    }
     SetLoadout(RAID_LOADOUT)
     Log("guild: done, back to the raids")
 }
@@ -84,18 +91,19 @@ SetLoadout(n) {   ; T -> Equipments -> the loadout's number -> Equip. Never Save
         FileDelete(GUILD_MARK)
 }
 
-GoToGuildIsland() {
+GuildTravel(there) {   ; the guild tab's button: to the guild island (true), or back to the main world (false)
+    what := there ? "the guild island" : "the main world", want := there ? HitGuildIsland : HitMainWorld, other := there ? HitMainWorld : HitGuildIsland
     Act("key", "F4", "open the guild tab")
-    r := WaitStable((s) => HitGuildIsland(s) || HitMainWorld(s), STEP_TIMEOUT_MS, "Go to Guild Island")
-    if HitMainWorld(r.s) {                      ; (a restart can find us there)
+    r := WaitStable((s) => want(s) || other(s), STEP_TIMEOUT_MS, "the guild tab's travel button")
+    if other(r.s) {                             ; (a restart can find us there)
         Act("key", "F4", "close the guild tab")
-        Log("guild: on the guild island already")
+        Log("guild: in " what " already")
         return
     }
     Loop 2 {
-        Act("click", r.hit, "Go to Guild Island", r.s)
+        Act("click", r.hit, "the button to " what, r.s)
         try {
-            WaitFor((s) => !HitHudLevel(s), 15000, "the trip to the guild island")   ; (the loading screen hides the HUD)
+            WaitFor((s) => !HitHudLevel(s), 15000, "the trip to " what)   ; (the loading screen hides the HUD)
             break
         } catch as e {
             if e.Message = "quit" || A_Index = 2
@@ -103,10 +111,10 @@ GoToGuildIsland() {
             Log("guild: still here: clicking again")
         }
     }
-    WaitFor(HitHudLevel, 90000, "the guild island to load")
+    WaitFor(HitHudLevel, 90000, what " to load")
     Nap(3000)
     CloseEvents()
-    Log("guild: on the guild island")
+    Log("guild: in " what)
 }
 
 GuildFight(giveUp) {
@@ -147,15 +155,17 @@ GuildFight(giveUp) {
     KeyDown("s")
     Nap(GUILD_BACK_MS)
     KeyUp("s")
-    gone := 0, end := A_TickCount + GUILD_KILL_MS, note := 0
-    while gone < 8 && A_TickCount < end {       ; (8 looks, like the raid boss: the bar is not read every time)
+    gone := 0, end := A_TickCount + GUILD_KILL_MS, note := 0, dead := false
+    while !dead && gone < GUILD_GONE && A_TickCount < end {
         Nap(1000)
-        gone := HitBossHp(Scan.Look()) ? 0 : gone + 1
+        s := Scan.Look()
+        dead := HitGuildDead(s)
+        gone := HitBossHp(s) ? 0 : gone + 1
         if A_TickCount > note {
             Log("guild: waiting until the boss is dead")
             note := A_TickCount + 60000
         }
     }
-    Log("guild: " (gone >= 8 ? "the boss is dead" : "the boss still lives after " GUILD_KILL_MS // 60000 " min: leaving"))
+    Log("guild: " (dead ? "the boss is dead" : gone >= GUILD_GONE ? "no boss bar for " GUILD_GONE " looks: leaving" : "the boss still lives after " GUILD_KILL_MS // 60000 " min: leaving"))
     Nap(15000)                                  ; the loot
 }

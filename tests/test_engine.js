@@ -36,7 +36,7 @@ near(deed(9).forged_damage / x27.multiplier * 27, 2494.8);
   const Sim = require('../app/sim.js'), glaive = { weapon: { name: "Royal Guardian's Glaive", ores: [['Fireatacckite', 12], ['Frost Star', 12], ['Kitsunite', 12], ['Bismuth', 4]], enhance: 9 }, golem1: { kind: 'golem', ores: [['Aidaite', 10]], level: 50 } };
   const parts = r => Object.entries(r).filter(([k]) => /_dps$/.test(k) && !/^(total|min|max)_/.test(k)).reduce((t, x) => t + x[1], 0);
   const alone = { Halberd: [null, null, [720, 1.964]] }, m = Calc.evaluate(G, glaive, { mastery: 100, skills: alone }), bare = Calc.evaluate(G, glaive, { mastery: 100 });   // (only Armorbreaker: every 17 s)
-  near(m.marked[0], 30); near(m.marked[1], 100 * 5 / 17); const cast = 1.964 + 1 / bare.attack_rate; near(m.weapon_dps, bare.weapon_dps * (1 - cast / 17) * (1 + 0.3 * 5 / (17 - cast)));   // (no swings during the cast and one swing's time before it)
+  near(m.marked[0], 30); near(m.marked[1], 100 * 5 / 17); const cast = 1.964 + 0.5 / bare.attack_rate; near(m.weapon_dps, bare.weapon_dps * (1 - cast / 17) * (1 + 0.3 * 5 / (17 - cast)));   // (no swings during the cast and half a swing before it)
   near(m.golemite_dps, bare.golemite_dps * (1 + 0.3 * 5 / 17));
   near(m.skills_dps, bare.weapon_dps / bare.attack_rate * 7.2 / 17 * (1 + m.skill_dmg / 100));   // (its own hits come before the 30%; the Golemite gives Skill Damage)
   for (const race of ['Dragon', 'Demon']) { const o = { race, mastery: 100, with_skills: true }, r = Calc.evaluate(G, glaive, o); assert(r.skills_used.includes('Armorbreaker')); near(parts(r), r.total_dps); near(Sim.run(G, glaive, o, 600).dps, r.total_dps, 0.05); }
@@ -115,7 +115,7 @@ assert.deepStrictEqual([["Dreadhorn's Helmet", "Juggernaut's Chestplate", "Jugge
 const m60 = Calc.evaluate(G, legend, { mastery: 60 }), m0 = Calc.evaluate(G, legend, {});
 near(m60.crit_dmg, m0.crit_dmg + 0.08); near(m60.life_steal, m0.life_steal + 2); near(m60.defence.vitality, m0.defence.vitality);
 const sk = Calc.evaluate(G, legend, { skills: { 'Great Axe': [[1000, 2], [0, 5], null] } }), hit1 = m0.weapon_dps / m0.attack_rate * 1.72 * (1 + 0.04 * 8);   // Mightfall: every 8 s from the press, 2 of them casting; Aidaite's 72% Skill Damage, 8 s of Ewalkerite (from press to press: the user, 2026-12-24)
-const stop = 1 / m0.attack_rate / 8;   // one swing's time without attacks before every skill (the user, 2026-12-27)
+const stop = 0.5 / m0.attack_rate / 8;   // half a swing is lost before every skill (measured, 2026-12-28)
 near(sk.skills_dps, hit1 * 10 / 8); near(sk.skills_busy, 0.25 + stop); near(sk.weapon_dps, m0.weapon_dps * (0.75 - stop));
 assert(sk.total_dps > m0.total_dps * (0.75 - stop) + hit1 * 1.25 && sk.total_dps < m0.total_dps + hit1 * 1.25 + 1.25 * (m0.total_dps - m0.weapon_dps) / m0.attack_rate); near(sk.gear_score, m0.gear_score); near(Calc.evaluate(G, legend, {}).total_dps, m0.total_dps);
 // the known skills: every one has numbers, only the ones mastery has opened count, at most two, and typed numbers win
@@ -161,7 +161,7 @@ near(wind({ skill_delay: 0.5 }, []).skills_dps, a1.weapon_dps / a1.attack_rate *
 // two skills: the stronger one gets most of the build-up of Ewalkerite and the other follows right behind it, when that beats using each as soon as it is ready
 {
   const two = Calc.evaluate(G, Object.assign({}, post, { belt: { rows: [] } }), Object.assign({ skills: { 'Great Axe': [[400, 1], [1000, 1], null] } }, night)), h = a1.weapon_dps / a1.attack_rate;   // Mightfall every 8 s, Windcaller every 7.5 s: both every 8 s, pressed 7 s and 1 s after the other
-  assert.deepStrictEqual(two.skills_used, ['Windcaller', 'Mightfall']); near(two.skills_busy, 2 / 8 + 1 / a1.attack_rate / 8); near(two.skills_dps, h * 1.72 * (10 * (1 + 0.04 * 7) + 4 * (1 + 0.04 * 1)) / 8);
+  assert.deepStrictEqual(two.skills_used, ['Windcaller', 'Mightfall']); near(two.skills_busy, 2 / 8 + 0.5 / a1.attack_rate / 8); near(two.skills_dps, h * 1.72 * (10 * (1 + 0.04 * 7) + 4 * (1 + 0.04 * 1)) / 8);
   const apart = Calc.evaluate(G, Object.assign({}, post, { belt: { rows: [] } }), Object.assign({ skills: { 'Great Axe': [[1000, 1], null, [1000, 1]] } }, night));   // every 8 s and every 12 s: waiting for each other would cost too much
   assert(apart.skills_dps > h * 1.72 * (10 * (1 + 0.04 * 11) + 10 * (1 + 0.04 * 1)) / 12 * 1.05);
 }
@@ -276,8 +276,8 @@ const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Kram
   const dice = (mastery, cooldowns, skills) => Calc.evaluate(G, { weapon: { name: 'Cultist Dagger', enhance: 9, ores: [['Singularity', 3]] } }, { mastery, cooldowns, skills, with_skills: true });
   assert(dice(100, [5, 5, 0]).skills_used.includes('Roll Dice (Luck)')); assert(dice(99, [0, 0, 0]).skills_used.includes('Roll Dice')); assert.strictEqual(dice(100, [5, 5, 5]).skills_used.filter(n => /^Roll Dice/.test(n)).length, 1);
   let left = 1, mean = 0; for (const n of [6, 5, 4, 3, 2, 1]) { const c = Math.min(1, 2 / n) * left; mean += n * c; left -= c; }
-  const typed = dice(100, [5, 5, 0], { Dagger: [null, null, [174 * (mean + 2), 1.392]] }); near(dice(100, [5, 5, 0]).total_dps, typed.total_dps); assert(dice(100, [5, 5, 5]).total_dps >= typed.total_dps * 0.9999);
-  near(hit * Calc.SKILLS['Roll Dice'][1], 393 * [1, 2, 3, 4, 5, 6].reduce((t, n) => t + n + 2, 0) / 6, 0.003); }   // (393 for each eye of the die, and 2 more)
+  const typed = dice(100, [5, 5, 0], { Dagger: [null, null, [464 + 174 * (mean + 2 + 1 / 3), 1.392]] }); near(dice(100, [5, 5, 0]).total_dps, typed.total_dps); assert(dice(100, [5, 5, 5]).total_dps >= typed.total_dps * 0.9999);
+  near(hit * Calc.SKILLS['Roll Dice'][1], 1048 + 393 * [1, 2, 3, 4, 5, 7].reduce((t, n) => t + n + 2, 0) / 6, 0.003); }   // (the first hit, then 393 for each eye of the die and 2 more; a 6 counts as 7)
 
 // Reverberation on an accessory: Eclipse only, 1 to 4% at every level, the highest one counts, on swings and on every hit of a skill
 { const wear = (...v) => Object.assign({}, legend, Object.fromEntries(['ring', 'necklace'].slice(0, v.length).map((k, n) => [k, { kind: k, name: 'Eclipse ' + k[0].toUpperCase() + k.slice(1), enhance: 9, rows: [['reverberation', v[n]]] }]))), at = (v, o) => Calc.evaluate(G, wear(...v), Object.assign({ mastery: 100 }, o));

@@ -31,10 +31,10 @@ var Calc = (function (E) {
   // = its "Total Damage Multiplier" x skill power x 0.8. Not the Total itself: Windcaller seen at 5.2, not 6.5 (a build maker, 2026-12-27), and Roll Dice below has the same 1.45 x 0.8 in it. theforge.gg gives the same for all 34 it lists;
   // the rest: theforge.gg)
   // Mutilate: 9.76 on the DPS dummy (the user, 2026-12-27: 2,199 to 2,212 from hits of 225.87), about 9 of its 12 hits; the user chose the sheet's number
-  // Roll Dice: 1.74 x (what the die shows + 2), so 5.2 to 13.9 (measured the same way: a 1 did 1,179, a 4 2,358, a 5 2,751; the sheet's 11.6 is what Luck gives)
+  // Roll Dice: a first hit of 4.64, then 1.74 x (what the die shows + 2), a 6 counting as 7 (54 casts on the DPS dummy, hits of 225.87, 2026-12-28: always 1,048 first, then 1,179 / 1,572 / 1,965 / 2,358 / 2,751 / 3,537)
   // The die tries for a 6, then a 5, and so on; Luck at its most doubles each of those chances (the user, 2026-12-27): 4.67 on average in place of 3.5, if it is a fair die
   var SKILLS = {
-    'Trick Spinner': [0, 7.2, 1.525, 2], 'Mutilate': [40, 13.08, 1.942, 12], 'Roll Dice': [70, 9.57, 1.392, 2], 'Gap Closer': [0, 9, 1.154, 1], 'Leap Strike': [40, 5.2, 0.769, 1],
+    'Trick Spinner': [0, 7.2, 1.525, 2], 'Mutilate': [40, 13.08, 1.942, 12], 'Roll Dice': [70, 14.5, 1.392, 2], 'Gap Closer': [0, 9, 1.154, 1], 'Leap Strike': [40, 5.2, 0.769, 1],
     'Fourfold Slash': [70, 15.72, 2.215, 5], 'Lightning Flash': [0, 8.4, 0.485, 2], 'Ishigiri': [40, 13.44, 0.862, 2], 'Rolling Slash': [70, 9.4, 0.831, 1], 'Wavecut': [0, 4.8, 1.071, 2],
     'Strikedown': [40, 4.8, 1.714, 3], 'Excalibur': [70, 7.2, 1.714, 1], 'Coresplitter': [0, 3.32, 1.202, 3], 'Earthbreaker': [40, 5.6, 1.44, 2], 'Unstoppable Force': [70, 5.48, 2.69, 11],
     'Thousand Punch': [0, 11.04, 0.972, 8], 'Dragon Kick': [40, 6.1, 1.056, 1], 'Falling Axekick': [70, 10.19, 1.528, 1], 'Batter': [0, 3.2, 1.19, 1], 'Rockshoot': [40, 8, 1.262, 3],
@@ -42,7 +42,7 @@ var Calc = (function (E) {
     'Lightning Strike': [40, 4.8, 1.282, 4], 'Angel Split': [70, 7.52, 1.282, 1], 'Mightfall': [0, 3.68, 1.55, 2], 'Windcaller': [40, 5.2, 1.786, 1], 'Giant Slayer': [70, 0, 2.607, 1],
     'Guillotine': [0, 2.68, 1, 1], 'Executioner': [40, 6.31, 1.607, 4], 'Armorbreaker': [70, 5.76, 1.964, 3], 'Push Slash': [0, 4.64, 1.154, 2], 'Shield Charge': [40, 4.87, 1, 1], 'Tauntcry': [70, 1.52, 2.5, 1]
   };
-  var LUCKY_DICE = 1.74 * (14 / 3 + 2);
+  var LUCKY_DICE = 4.64 + 1.74 * (14 / 3 + 2 + 1 / 3);   // (a 6 one time in three)
   // enemies hit take so much more damage (%) for so many seconds: all damage, from the end of the cast
   var MARKS = { 'Armorbreaker': [30, 5], 'Batter': [45, 3] };
   // trait caps sheet, Discord guides, 2026-12-16
@@ -198,7 +198,7 @@ var Calc = (function (E) {
     var full = fullSet(ARMOR.map(function (s) { return (items[s] || {}).name; })), focus = full === 'Shogun' ? 1.5 : full === 'Voidstrider' && !o.macro ? 0.3 : 0, charges = focus && (full === 'Shogun' ? (+o.blocks || 0) / 3 : 1 / DASH_EVERY);
     var pick = null, echo = plain.weapon_dps ? plain.reverberation_dps / plain.weapon_dps : 0;   // (Reverberation: every hit of a skill is a hit of its own and can echo, as a swing does: the user, 2026-12-27)
     sets.forEach(function (list) {
-      var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together, plain.attack_rate ? Math.round(1000 / plain.attack_rate) / 1000 : 0);   // (rounded: rhythm() keeps what it has worked out)
+      var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together, plain.attack_rate ? Math.round(500 / plain.attack_rate) / 1000 : 0);   // (rounded: rhythm() keeps what it has worked out)
       function sum(f) { return list.reduce(function (t, s, i) { return t + f(s, i) * when.casts[i]; }, 0); }
       var p = { list: list, together: together, casts: when.casts, busy: Math.min(1, sum(function (s) { return s.cast; }) + when.wait), hits: sum(function (s) { return s.hits; }), swings: sum(function (s) { return s.swings; }) };
       if (p.busy - when.wait >= 1 - 1e-9) { return; }
@@ -276,7 +276,7 @@ var Calc = (function (E) {
 
   /* How often a second each skill is used and how long ago another one was pressed then (`free`). The stronger one comes first in the list and goes first when both are
      ready; with `together` it waits until the other can follow right behind it, so that it gets the whole build-up of Ewalkerite. */
-  // For one whole swing (with the attack speed in it) before a skill nothing is swung: a swing has to end before a skill starts (the user, 2026-12-27). Not between two skills right behind each other
+  // Before a skill half a swing (with the attack speed in it) is lost: no swing starts that would not end in time, the one under way still lands (measured with a Greataxe on the dummy, 2026-12-28: 3.9 swings per 8.2 s with Mightfall). Not between two skills right behind each other
   var RHYTHMS = {};
   function rhythm(list, together, swing) {
     var key = together + ',' + swing + ',' + list.map(function (s) { return s.every + ',' + s.cast + ',' + (s.mark || ''); }).join();

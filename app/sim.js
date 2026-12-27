@@ -124,7 +124,7 @@ var Sim = (function (E, Calc) {
           continue;
         }
         var length = swing / (1 + m.atk_speed);
-        if (next - t < length * 1.5) { t = next; continue; }   // (one swing's time before a skill is without attacks, on average: as rhythm())
+        if (next - t < length) { t = next; continue; }   // (a swing that would not end before the skill is not started: half a swing lost on average, as rhythm())
         t += length; m = now(); crit = rnd() < m.crit_chance;
         var hit = strike(m, crit);
         add('weapon', hit); if (rnd() < chance(p.reverberation_chance)) { add('reverberation', hit); }

@@ -6,6 +6,17 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-28 - Raids: the guild boss works (first real boss, 2 AM; the way back by the button is not tried yet)
+- **The macro joined the 2:00 guild boss by itself:** loadout 1, the guild island, one hit, a step back, and loadout 2 afterwards.
+- **It now knows the boss is dead from the game's own message** ("defeated the Fallen Guardian", "Guardian's Chest sent to your mailbox"). Before, it went by the health bar, which can't be read with the boss right in front of the camera, so it thought the boss was dead 4 seconds too early.
+- **It goes back with "Return to Main World" instead of leaving the game and joining again.** That is only done when the button fails.
+
+## 2026-12-28 - App: Roll Dice does more
+- **Roll Dice does 14.5 times a normal hit on average, not 9.57.** It always starts with a fixed hit (4.64 times a normal one), which the app left out, and a 6 does more than thought. Daggers gain the most: about 19% on a Cultist Dagger. With Luck at its maximum it is 16.8.
+
+## 2026-12-28 - App: normal attacks before a skill, measured
+- **Skill builds show about 1 to 3% more damage, and more of it from normal attacks.** Before each skill the app took off one whole swing. Timed on the DPS dummy with an Executioner's Greataxe, it is half a swing on average: the swing already under way still lands. The simulated fight does the same.
+
 ## 2026-12-28 - App: constellations on or off
 - **New: "Count constellations", under You.** On, your damage is shown as a range, from the worst constellation to the best, with the average below it. Off, they are left out. The Optimizer compares builds by the average.
 

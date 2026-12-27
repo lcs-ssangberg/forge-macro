@@ -109,6 +109,7 @@ HitLoadoutOn(s) => s.Find("EQUIPPED", [0.80, 0.69, 0.88, 0.78])                ;
 HitEquip(s) => s.Find("Equip", [0.85, 0.69, 0.91, 0.77])
 HitHudLevel(s) => s.Find("Level", [0.0, 0.88, 0.08, 0.97])                     ; "Level 350", bottom left: not on a loading screen
 HitGuildBuff(s) => s.FindRaw("i)prismatic|^polar", [0, 0.65, 0.22, 0.92])   ; bottom left, from the first hit on: "Prismatic Shift: Blast Chip for 10s!" (purple), "Polar Shift: +10% Attack Speed for 10s!" (blue: Frost Star)
+HitGuildDead(s) => s.FindRaw("i)defeated|mailbox|got mail", [0, 0.65, 0.30, 0.95])   ; bottom left: "[EVIL] EVILS defeated the Fallen Guardian!", then "Guardian's Chest sent to your mailbox!" (live, 2026-12-28)
 LoadoutAt(title, n, gw) => {cx: title.cx + Round((-0.0110 + 0.0255 * (n - 1)) * gw), cy: title.cy + Round(0.0193 * gw)}   ; button n, from the title
 LOADOUT_EDGE := 18 / 2880      ; this far left of its middle a loadout button shows only its colour, not its number
 LoadoutLit(rgb) => ((rgb >> 16) & 255) - (rgb & 255) > 15                      ; the selected button is gold, the others grey
@@ -146,5 +147,5 @@ DETECTORS := [
     ["ShopTab", HitShopTab], ["RaceMenuBtn", HitRaceMenuBtn], ["RaceOpen", HitRaceOpen], ["RaceClose", HitRaceClose],
     ["DiffNormal", HitDiffNormal], ["DiffMythic", HitDiffMythic], ["FightMythic", HitFightMythic],
     ["Skip", HitSkip], ["BossTicket", HitBossTicket], ["TicketCap", HitTicketCap], ["BossBar", HitBossBar],
-    ["GuildIsland", HitGuildIsland], ["MainWorld", HitMainWorld], ["Loadouts", HitLoadouts], ["LoadoutOn", HitLoadoutOn], ["Equip", HitEquip], ["GuildBuff", HitGuildBuff],
+    ["GuildIsland", HitGuildIsland], ["MainWorld", HitMainWorld], ["Loadouts", HitLoadouts], ["LoadoutOn", HitLoadoutOn], ["Equip", HitEquip], ["GuildBuff", HitGuildBuff], ["GuildDead", HitGuildDead],
 ]

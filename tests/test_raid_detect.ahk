@@ -14,6 +14,7 @@ SHOT_H := EnvGet("FORGE_SHOT_H") ? Integer(EnvGet("FORGE_SHOT_H")) : 1800
 ; shot -> the detectors that must fire. Everything not listed must be silent.
 EXPECT := Map(
     "33_mailbox_synth.png", ["Mailbox", "ClaimAll"],
+    "40_guild_defeated.jpg", ["GuildDead"], "41_guild_chest.jpg", ["GuildDead"], "42_guild_bar_unread.jpg", [],   ; (42: the boss lives, its bar is not read)
     "01_spawn.png", [], "02_map_open.png", ["MapOpen"],
     "03_travel_spot_on_map.png", ["MapOpen", "TeleportAsk", "TeleportTarget", "Yes"],
     "04_travel_confirm.png", ["MapOpen", "TeleportAsk", "TeleportTarget", "Yes"],
