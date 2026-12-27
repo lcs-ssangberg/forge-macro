@@ -50,7 +50,7 @@ DO_RAIDS := true
 paused := true
 quitting := false
 runStart := A_TickCount
-RUN_FROM := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+RUN_FROM := FormatTime(, "yyyy-MM-dd HH:mm:ss"), lootFrom := RUN_FROM   ; lootFrom: the last message with the totals
 statWon := 0
 statFailed := 0
 cycleTotal := 0
@@ -341,7 +341,7 @@ RunForever() {   ; Main(), and when something goes wrong: wait, then start a cyc
 }
 
 CycleDone() {
-    global cycleTotal, failStreak
+    global cycleTotal, failStreak, lootFrom
     failStreak := 0
     cycleTotal += 1
     Log("totals: " cycleTotal " cycle(s), " statWon " raid(s) won, " statFailed " failed, " Round((A_TickCount - runStart) / 60000) " min running")
@@ -350,16 +350,18 @@ CycleDone() {
         Report("summary", "You have all the ores you wanted: raids stopped", statWon " raids won, " statFailed " failed, " cycleTotal " cycles.")
         return "goal"
     }
-    if Mod(cycleTotal, 3) = 0
-        Report("summary", "Raid macro: " cycleTotal " cycles", statWon " raids won, " statFailed " failed, " Round((A_TickCount - runStart) / 60000) " min")
+    if Mod(cycleTotal, 3) = 0 {   ; (its loot since the last one: counted from the start, one Galaxite was in every message of the run, 2026-12-28)
+        Report("summary", "Raid macro: " cycleTotal " cycles", statWon " raids won, " statFailed " failed, " Round((A_TickCount - runStart) / 60000) " min (loot: since the last of these messages)", lootFrom)
+        lootFrom := FormatTime(, "yyyy-MM-dd HH:mm:ss")
+    }
 }
 
-Report(what, title := "", text := "") {   ; messages with loot (raid_report.py), in the background: "raid" = a rare drop of the raid just won, "summary" = the totals of this run
+Report(what, title := "", text := "", from := "") {   ; messages with loot (raid_report.py), in the background: "raid" = a rare drop of the raid just won, "summary" = the totals of this run
     if gMode != "live"
         return
     if title != ""
         Log("MESSAGE: " title " - " text)
-    try Run(Format('"{1}" -W ignore "{2}\raid_report.py" {3} "{4}" "{5}" "{6}"', PYTHON, ROOT, what, title, text, RUN_FROM), ROOT, "Hide")
+    try Run(Format('"{1}" -W ignore "{2}\raid_report.py" {3} "{4}" "{5}" "{6}"', PYTHON, ROOT, what, title, text, from || RUN_FROM), ROOT, "Hide")
 }
 
 GoalReached() {   ; only when the user set a goal in the app ("Stop the raids when I have all of these", off by default): are those ores there now?

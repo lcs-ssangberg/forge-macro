@@ -86,8 +86,19 @@ var Calc = (function (E) {
 
   /* items: {slot: {name, ores: [[ore, amount]], quality, enhance, rows: [[stat, value]], main, level}};
      o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, cooldowns: [level of the Cooldown upgrade, 0 to 5, of the first, second and third skill, with every weapon type, as mastery], skill_delay: [seconds from a skill being ready to you pressing it], with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), night (true unless it's false)} */
+  /* The damage with each constellation in turn, complete the whole fight: [the lowest, the highest]; null when there is none or they are off */
+  function starRange(G, items, o) {
+    if (o && o.stars === false) { return null; }
+    var all = E.CONSTELLATIONS.map(function (c, i) { return evaluate(G, items, Object.assign({}, o, { stars: i })).total_dps; }), low = Math.min.apply(null, all), high = Math.max.apply(null, all);
+    return high > low * 1.0001 ? [low, high] : null;
+  }
   function evaluate(G, items, o) {
     o = o || {};
+    if (o.stars === false || typeof o.stars === 'number') {   // constellations off, or only this one; otherwise their average, by how often each comes (the user, 2026-12-28)
+      var was = E.CONSTELLATIONS.map(function (c) { return c.slice(); });
+      E.CONSTELLATIONS.forEach(function (c, i) { if (o.stars === false) { c[1] = 0; } else { c[0] = i === o.stars ? 1 : 0; } });
+      try { return evaluate(G, items, Object.assign({}, o, { stars: true })); } finally { E.CONSTELLATIONS.forEach(function (c, i) { c[0] = was[i][0]; c[1] = was[i][1]; }); }
+    }
     if (o.macro) { o = Object.assign({}, o, { blocks: 0 }); }   // (standing still: no movement, dashes, blocks or parries)
     var add = {}, free = { lethality: 0, crit_dmg: 0, atk_speed: 0 }, FREE = Object.keys(free), golems = [], calmGolems = [], weapon = items.weapon || {}, wslots = slots(weapon);
     function put(k, v) {
@@ -1214,7 +1225,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, improve: improve, atRolls: atRolls, weapons: weapons, readBuild: readBuild, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, improve: improve, atRolls: atRolls, weapons: weapons, readBuild: readBuild, evaluate: evaluate, starRange: starRange, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, oreCount: oreCount, amounts: amounts, looksLikeRatio: looksLikeRatio, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS, SIGIL: SIGIL, SIGIL_TIME: SIGIL_TIME, SIGIL_BLAST: SIGIL_BLAST };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

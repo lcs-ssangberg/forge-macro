@@ -220,7 +220,7 @@ const view = {
       h('div', { id: 'today' }),
       h('div', { class: 'cols c2 homecols' },
         h('div', {}, h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, `Your build: ${setup.name}`), h('button', { class: 'flat', onclick: () => { ui.gear = 'setup'; go('gear'); } }, 'Open')),
-          r ? [h('div', { class: 'figures small4' }, figure('Gear score', fmt(r.gear_score)), figure('Damage a second', fmt(r.total_dps), '', 'gold'), figure('Health', fmt(r.hp), '', 'good'), figure('EHP', fmt(r.ehp))), loadout(s => { slot = s; itemIn(s) ? details(itemIn(s)) : go('calc'); })]
+          r ? [h('div', { class: 'figures small4' }, figure('Gear score', fmt(r.gear_score)), (x => figure('Damage a second', x.text, x.note, 'gold'))(damageOf(r, worn(), setup.o)), figure('Health', fmt(r.hp), '', 'good'), figure('EHP', fmt(r.ehp))), loadout(s => { slot = s; itemIn(s) ? details(itemIn(s)) : go('calc'); })]
             : h('div', {}, h('p', { class: 'dim', style: 'margin-top:0' }, 'Fill in your weapon, armor and accessories to see your damage and health, or let the app find a build. Nothing here changes the game.'), h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => go('calc') }, 'Fill in my gear'), h('button', { onclick: () => go('opt') }, 'Find the best build'))))),
         h('div', { class: 'card compact' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, last ? `Last raid: ${when(last.t)}` : 'Last raid'), h('button', { class: 'flat', onclick: () => go('loot') }, 'All loot')),
           last ? [h('div', { class: 'figures small4' }, figure('Result', last.won ? 'Won' : 'Lost', '', last.won ? 'good' : 'bad'), last.gold > 0 && figure('Gold', '+$' + fmt(last.gold), '', 'gold'), last.secs && figure('Cleared in', mmss(last.secs)), last.tier && figure('Tier', last.tier)), tiles(total([last]), 1)] : h('p', { class: 'dim', style: 'margin:0' }, lootData ? 'What your raids give shows here.' : 'Reading the loot…'))),
@@ -447,7 +447,7 @@ function openCode(text) {   // someone else's: only known names and plain number
     made.push(it); slots[s] = it.id;
   }
   if (!made.length) throw new Error('There is no gear in this code.');
-  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true, macro: c.o?.macro === true };
+  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true, macro: c.o?.macro === true, stars: c.o?.stars !== false };
   for (const k of ['mastery', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks']) o[k] = num(c.o?.[k]);
   o.mastery = o.mastery || 100; o.skill_delay = Math.min(5, num(c.o?.skill_delay));
   o.cooldowns = Array.isArray(c.o?.cooldowns) ? [0, 1, 2].map(i => Math.min(5, num(c.o.cooldowns[i]))) : [5, 5, 5];
@@ -554,7 +554,12 @@ function youFields() {
     field('Weapon mastery', number(o.mastery, v => { o.mastery = v; }, { min: 0, max: 100 }), 'Your level with this weapon type: it opens skills and gives bonuses.'),
     field('How you play', select(o.macro ? 'macro' : 'play', [['play', 'Playing: everything'], ['macro', 'Macroing: standing still']], v => put('macro', v === 'macro')), 'Macroing: no movement, dashes, blocks or parries. Playing: also what your race does with those, as often as it can.'),
     tick('At night', o.night !== false, v => put('night', v), 'Moon Knight and other night bonuses count.'),
-    tick('Count skills', !!o.with_skills, v => put('with_skills', v), 'Your two best skills, whenever they are ready.')];
+    tick('Count skills', !!o.with_skills, v => put('with_skills', v), 'Your two best skills, whenever they are ready.'),
+    tick('Count constellations', o.stars !== false, v => put('stars', v), 'Aidaite in armor. On: your damage is a range, from the worst constellation to the best, each complete the whole fight. Everything that compares builds uses the average. How they really build up in a fight has not been measured.')];
+}
+function damageOf(r, items, o) {   // "180,000 – 210,000" when a constellation comes by chance, or one number
+  const x = Calc.starRange(G, items, o);
+  return x ? { text: `${fmt(x[0])} – ${fmt(x[1])}`, note: `${fmt(r.total_dps)} on average` } : { text: fmt(r.total_dps), note: '' };
 }
 /* What is missing or does nothing in the open setup: [text, button, what it does] */
 function toFix(me) {
@@ -704,10 +709,10 @@ function results(quick) {
   const box = $('#results');
   if (!box) return;
   $('#next')?.replaceChildren(nextUp()); $('#improve')?.replaceChildren(...improveCard());
-  const r = Calc.evaluate(G, worn(), setup.o), d = r.defence;
+  const r = Calc.evaluate(G, worn(), setup.o), d = r.defence, dmg = damageOf(r, worn(), setup.o);
   const parts = Object.entries(r).filter(([k, v]) => /_dps$/.test(k) && v > 0 && !['total_dps', 'min_dps', 'max_dps'].includes(k)).sort((a, b) => b[1] - a[1]);
   const line = (t, v, word) => h('div', { class: 'line' }, h('span', { class: 'dim' }, t, word && [' ', help(word)]), h('span', { class: 'num' }, v)), big = (t, v, cls, about) => h('div', {}, h('div', { class: 'dim small' }, t, about, ' ', help(t)), h('div', { class: 'big num ' + (cls || '') }, fmt(v)));
-  $('#sum').replaceChildren(big('Damage a second', r.total_dps, 'gold'), big('Gear score', r.gear_score, '', ' (about)'), big('Health', r.hp, 'good'), big('EHP', r.ehp), big('Healing a second', r.heal_ps));
+  $('#sum').replaceChildren(h('div', {}, h('div', { class: 'dim small' }, 'Damage a second ', help('Damage a second')), h('div', { class: 'big num gold' }, dmg.text), dmg.note && h('div', { class: 'dim small' }, dmg.note)), big('Gear score', r.gear_score, '', ' (about)'), big('Health', r.hp, 'good'), big('EHP', r.ehp), big('Healing a second', r.heal_ps));
   const cards = [h('div', { class: 'card' }, h('h3', {}, 'Damage'), line('Damage on the weapon', fmt(r.forged_damage, 1)), line('Ore multiplier', '×' + fmt(r.avg_power, 2), 'Multiplier'), line('Hits a second', fmt(r.attack_rate, 2)),
     setup.o.with_skills && line('Skills counted', r.skills_used.join(', ') || 'none: casting costs more than it adds'),
     r.skills_dps > 0 && line('Time not swinging, for skills', fmt(100 * r.skills_busy) + '%'),
@@ -756,7 +761,7 @@ function simulate() {   // the same fight hit by hit, in the worker; only the ne
 function compare(r) {   // this setup beside another one, in the same fight
   const box = $('#compare'), others = store.setups.filter(s => s !== setup), head = h('h3', { style: 'margin:0' }, 'Compare with another setup');
   if (!others.length) { box.replaceChildren(head, h('p', { class: 'dim', style: 'margin-bottom:0' }, 'You have one setup. Press "Copy setup" above, change a piece in the copy ("Make it separate" first), and see here what it does.')); return; }
-  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'skill_delay', 'macro', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
+  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'stars', 'skill_delay', 'macro', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
   const x = Calc.evaluate(G, worn(b), Object.assign({}, b.o, same)), pc = k => e => 100 * e[k], mine = worn(), theirs = worn(b);
   const rows = [['Damage a second', e => e.total_dps], ['Biggest hit', e => e.nuke], ['Gear score (about)', e => e.gear_score], ['Health', e => e.hp], ['EHP (effective HP)', e => e.ehp], ['Healing a second', e => e.heal_ps], ['Hits a second', e => e.attack_rate, 2], ['Lethality', pc('lethality'), 1, '%'], ['Critical Chance', pc('crit_chance'), 1, '%'],
     ['Critical Damage', pc('crit_dmg'), 1, '%'], ['Attack Speed', pc('atk_speed'), 1, '%'], ['Vitality', e => e.defence.vitality, 1, '%'], ['Damage reduction', e => e.defence.reduction, 1, '%'], ['Life Steal', e => e.life_steal, 1, '%'], ['Skill Damage', e => e.skill_dmg, 1, '%']];
@@ -855,9 +860,9 @@ function wearBuild(r, from) {   // as a new setup, so nothing you had changes
 }
 function best() {
   if (!ui.best || ui.best.setup !== setup) return null;
-  const { r, want, before } = ui.best, e = Calc.evaluate(G, r.items, r.o), set = Calc.fullSet(Calc.ARMOR.map(s => r.items[s]?.name));
+  const { r, want, before } = ui.best, e = Calc.evaluate(G, r.items, r.o), dmg = damageOf(e, r.items, r.o), set = Calc.fullSet(Calc.ARMOR.map(s => r.items[s]?.name));
   const goal = { balance: 'balance', dps: 'total_dps', nuke: 'nuke', gs: 'gear_score', ehp: 'ehp' }[want.objective];
-  const figure = (k, name, title) => h('div', { class: 'figure' }, h('div', { class: 'dim small' }, name, title && [' ', help(name, title)]), h('div', { class: 'big num' + (k === goal ? ' gold' : '') }, fmt(e[k])), before && before[k] > 0 && h('div', { class: 'small num ' + (e[k] >= before[k] ? 'good' : 'bad') }, `${e[k] >= before[k] ? '+' : ''}${fmt(100 * (e[k] / before[k] - 1))}% against this setup`));
+  const figure = (k, name, title) => h('div', { class: 'figure' }, h('div', { class: 'dim small' }, name, title && [' ', help(name, title)]), h('div', { class: 'big num' + (k === goal ? ' gold' : '') }, k === 'total_dps' ? dmg.text : fmt(e[k])), k === 'total_dps' && dmg.note && h('div', { class: 'dim small' }, dmg.note), before && before[k] > 0 && h('div', { class: 'small num ' + (e[k] >= before[k] ? 'good' : 'bad') }, `${e[k] >= before[k] ? '+' : ''}${fmt(100 * (e[k] / before[k] - 1))}% against this setup`));
   const about = s => { const i = r.items[s], x = s === 'weapon' ? D.weapons[i.name] : D.armor.find(a => a.name === i.name), n = i.ores.reduce((t, m) => t + m[1], 0), type = s === 'weapon' ? G.game._weapon_index.get(i.name).type : `${x.category} ${SLOT_NAMES[s].toLowerCase()}`;
     return n < x.lock ? `${n} ores of 1 each: a gamble on the type (${x.lock} would lock it)` : `${n} ores lock the type (${type}), then ${x.molds ? x.molds + ' molds' : 'molds'} for this one`; };
   const shogun = ['balance', 'dps'].includes(want.objective) && set !== 'Shogun' && !(r.o.blocks > 0);

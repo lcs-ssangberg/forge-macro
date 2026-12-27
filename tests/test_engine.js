@@ -343,6 +343,11 @@ near(Calc.evaluate(G, real, { race: 'Dragon', achievement: '', mastery: 100 }).g
 // Eclipse's +20% explosion damage starts at two pieces
 const boom = n => Calc.evaluate(G, Object.assign({ weapon: { name: 'Excalibur', ores: [['Echotite', 50]] } }, Object.fromEntries(['necklace', 'ring', 'belt'].slice(0, n).map(s => [s, { name: 'Eclipse ' + s, main: 0 }]))), {}).explosion_dps;
 near(boom(1), boom(0)); near(boom(2), boom(0) * 1.2); near(boom(3), boom(2));
+// constellations: off = none, on = the average, with a range from the worst (no damage at all) to the best; the shared list stays as it was
+{ const E = require('../app/engine.js'), list = JSON.stringify(E.CONSTELLATIONS), items = { weapon: { name: 'Excalibur', ores: [['Aidaite', 45]] }, chestplate: { name: "Juggernaut's Chestplate", ores: [['Aidaite', 60]] } }, dps = o => Calc.evaluate(G, items, o).total_dps;
+  const [low, high] = Calc.starRange(G, items, {}); near(low, dps({ stars: false })); assert(low < dps({}) && dps({}) < high); near(dps({ stars: true }), dps({}));
+  assert.strictEqual(Calc.starRange(G, items, { stars: false }), null); assert.strictEqual(Calc.starRange(G, { weapon: items.weapon }, {}), null); assert.strictEqual(JSON.stringify(E.CONSTELLATIONS), list);
+  assert(require('../app/sim.js').run(G, items, { stars: false }, 600).dps < require('../app/sim.js').run(G, items, {}, 600).dps); }
 // Super Nova's chance grows with the share of Fireatacckite: a tenth of it at 10%, whole from 30%
 [[5, 0.06], [10, 0.33], [15, 0.6], [20, 0.6]].forEach(([n, chance]) => near(Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Fireatacckite', n], ['Aidaite', 35 - n]] } }, {}).parts.procs.supernova_chance, chance));
 // Fireatacckite with Galaxite: Super Nova only, no Black Hole or Rainbow Wave

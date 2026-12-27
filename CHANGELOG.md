@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-28 - App: constellations on or off
+- **New: "Count constellations", under You.** On, your damage is shown as a range, from the worst constellation to the best, with the average below it. Off, they are left out. The Optimizer compares builds by the average.
+
+## 2026-12-28 - Raids: the messages no longer repeat old drops (not tried live yet)
+- **The message after every 3 rounds lists only the loot since the last one.** Before, it counted from the start of the run, so one Galaxite was in every message after it. The message at the end of a run still has the whole run.
+
 ## 2026-12-27 - Raids: the guild boss (only the trip tried in the game, not the boss)
 - **The raids macro can go to the guild boss between raids.** It puts loadout 1 on, goes to the guild island at least 5 minutes early, waits until somebody summons the boss, hits it once, steps back, and when it is dead goes back to the raids with loadout 2.
 - Off for everybody, unless `%LOCALAPPDATA%\ForgeMacro\guild_times.txt` has the times of your guild's boss on your PC's clock, like `2:00,8:00,14:00,20:00`.
