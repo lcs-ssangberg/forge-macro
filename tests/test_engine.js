@@ -325,6 +325,14 @@ near(Calc.evaluate(G, real, { race: 'Dragon', achievement: '', mastery: 100 }).g
 // Eclipse's +20% explosion damage starts at two pieces
 const boom = n => Calc.evaluate(G, Object.assign({ weapon: { name: 'Excalibur', ores: [['Echotite', 50]] } }, Object.fromEntries(['necklace', 'ring', 'belt'].slice(0, n).map(s => [s, { name: 'Eclipse ' + s, main: 0 }]))), {}).explosion_dps;
 near(boom(1), boom(0)); near(boom(2), boom(0) * 1.2); near(boom(3), boom(2));
+// Fireatacckite with Galaxite: Super Nova only, no Black Hole or Rainbow Wave
+{ const r = Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Fireatacckite', 15], ['Bismuth', 5], ['Aidaite', 15]] } }, {}); assert(r.supernova_dps > 0); assert.strictEqual(r.blackhole_dps, 0);
+  assert(Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Bismuth', 5], ['Aidaite', 30]] } }, {}).blackhole_dps > 0); }
+// all four: Super Nova and Black Hole x1.6, but not Bismuth's Rainbow Wave (60% of the weapon's damage is the hole, 125% the wave); in the simulated fight too
+{ const four = ['necklace', 'earring', 'ring', 'belt'], wear = (ores, n) => Object.assign({ weapon: { name: 'Excalibur', ores } }, Object.fromEntries(four.slice(0, n).map(s => [s, { name: 'Eclipse ' + s, main: 0 }]))), on = (ores, n) => Calc.evaluate(G, wear(ores, n), {});
+  const up = (ores, k) => { const a = on(ores, 0), b = on(ores, 4); assert(a[k] > 0); near(on(ores, 3)[k], a[k]); near(b.total_dps - a.total_dps, b[k] - a[k]); return b[k] / a[k]; };
+  near(up([['Galaxite', 15], ['Fireatacckite', 15], ['Aidaite', 20]], 'supernova_dps'), 1.6); near(up([['Galaxite', 15], ['Aidaite', 35]], 'blackhole_dps'), 1.6); near(up([['Galaxite', 15], ['Bismuth', 5], ['Aidaite', 30]], 'blackhole_dps'), (0.6 * 1.6 + 1.25) / 1.85);
+  for (const [k, ores] of [['supernova', [['Galaxite', 15], ['Fireatacckite', 15], ['Aidaite', 20]]], ['blackhole', [['Galaxite', 15], ['Bismuth', 5], ['Aidaite', 30]]]]) { const [bare, set] = [0, 4].map(n => require('../app/sim.js').run(G, wear(ores, n), {}, 600).parts.find(p => p[0] === k)); assert(set[1] > bare[1] * 1.15); near(set[2] / bare[2], set[1] / bare[1], 0.02); } }
 // a Golemite with 10% Bismuth passes on 30% of Vital Power, two of them no more than one (the burn of the boss fight on 2026-12-24: 489 a tick from 1,025.38 and Dragon's 45%)
 const lid = x => Calc.evaluate(G, Object.assign({}, real, { weapon: { name: 'Coffin Lid', ores: [['Echotite', 50]], quality: 98, rows: [['atk_speed', 900]] } }, x), dragon).fire_dps, plainG = { ores: [['Aidaite', 10]], level: 1 };
 near(lid({}) / lid({ golem1: plainG, golem2: plainG }), 489 / (1025.38 * 0.45), 0.01);

@@ -11,6 +11,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **Mutilate does 9.76 times a normal hit, not 10.9:** measured on the game's DPS dummy.
 - **Roll Dice does 5.2 to 13.9 times a normal hit, 9.57 on average (it was 10):** every number on the die adds 1.74, on top of a fixed 3.48. With Luck at its maximum it is 11.6: that takes the place of Cooldown, and the app uses whichever gives more damage.
 - The Optimizer now says which skill upgrade it counts: a skill has one active at a time, and the app takes Cooldown, at the maximum unless you change it. What Bleed, Execute and the others do is not counted.
+- **The full Eclipse set's +60% Super Nova and Black Hole damage counts now.** It was left out. All four pieces are needed (the wiki); that it multiplies, as the set's explosion bonus does, is not measured in the game yet.
+- **Fireatacckite and Galaxite together: only Super Nova counts.** It takes the place of the Black Hole and of Bismuth's Rainbow Wave. The app counted all three, so weapons with both ores looked better than they are.
 
 ## 2026-12-25 - App: Bizzarite is not whole from 10% after all
 - **Bizzarite in armor grows until 30%, like other ores.** The game's forge preview with 10% of it says: Void Mark 3% chance for 1.5% more damage (not 30% and 15%), Void Phase 1.2% (not 12%). The calculator and the Optimizer counted all of it from 10% since earlier today, so builds with 10% looked better than they are. With Galaxite in your armor the dodge is still 15% and the mark 22.5% from 10%, as the game says.

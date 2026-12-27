@@ -160,6 +160,8 @@ var Calc = (function (E) {
       var r = E.calculate(build, G.game);
       r.chain_lash_dps = o.race === 'Krampus' ? r.unforged_damage * 0.75 * 0.35 * r.attack_rate : 0;   // (Chain Lash: 35% of hits, 75% weapon damage)
       r.total_dps += r.chain_lash_dps;
+      // Fireatacckite's Super Nova takes the place of Galaxite's Black Hole, and of the Rainbow Wave with it (the user and a build maker's calculator, 2026-12-27)
+      if (r.supernova_dps > 0) { r.total_dps -= r.blackhole_dps; r.blackhole_dps = r.parts.procs.blackhole_dmg = 0; }
       return r;
     }
     var b = run();
@@ -215,6 +217,11 @@ var Calc = (function (E) {
     }
     list.forEach(function (x, i) { if (x.name === 'Fireatacckite') { blast *= 1 + SIGIL_BLAST * SIGIL_TIME * strength(shares[i]); } });
     if (blast > 1) { b.total_dps += b.explosion_dps * (blast - 1); b.explosion_dps *= blast; }
+    // all four Eclipse pieces: Super Nova and Black Hole +60% (the wiki). Not Bismuth's Rainbow Wave, which the engine adds to the Black Hole
+    // shortcut: that it multiplies, as the explosion bonus does, and needs all four is not measured; correct it when somebody has seen it in the game
+    var nova = set === 'Eclipse' ? 1.6 : 1, procs = b.parts.procs, wave = golems.reduce(function (t, g) { return t + (g.resonance_dmg || 0); }, 0) + (list.some(function (x, i) { return x.name === 'Bismuth' && strength(shares[i]); }) ? 1.25 : 0);
+    var hole = procs.blackhole_dmg > 0 ? 1 + (nova - 1) * Math.max(0, 1 - wave / procs.blackhole_dmg) : 1;
+    [['supernova_dps', nova], ['blackhole_dps', hole]].forEach(function (x) { b.total_dps += b[x[0]] * (x[1] - 1); b[x[0]] *= x[1]; });
     if (hp.vital) { vital = 1; }
     // Vital Power (Bismuth in armor, whole from 10% on; a Golemite gives its part): 1% per 500 health, up to 20%. A Dryad's own: 5% per 1,000, up to 50%
     var stronger = vital * Math.min(20, Math.floor(hp.hp / 500)) + (o.race === 'Dryad' ? Math.min(50, 5 * Math.floor(hp.hp / 1000)) : 0);
@@ -249,7 +256,7 @@ var Calc = (function (E) {
       return Math.sqrt(Math.max(0, dps) * Math.max(0, hp.hp / (1 - hp.lasting / 100)));
     } });
     b.balance = Math.sqrt(Math.max(0, b.total_dps) * Math.max(0, hp.ehp));
-    if (o.fight) { b.fight = { plain: plain, pick: b.skills_dps ? pick : null, blast: blast, stronger: stronger, skill_dmg: hp.skill_dmg, patience: hp.patience }; }   // (for sim.js)
+    if (o.fight) { b.fight = { plain: plain, pick: b.skills_dps ? pick : null, blast: blast, nova: nova, hole: hole, stronger: stronger, skill_dmg: hp.skill_dmg, patience: hp.patience }; }   // (for sim.js)
     return b;
   }
 

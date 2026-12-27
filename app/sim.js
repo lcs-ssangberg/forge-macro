@@ -77,11 +77,11 @@ var Sim = (function (E, Calc) {
         burn('soul_burn', chance(p.soulburn_chance), u * p.soulburn_dmg * tdm, Math.min(5, Math.max(1, p.soulburn_duration)), 0.5);
         burn('foxfire', p.foxfire_chance, u * p.foxfire_dmg, p.foxfire_duration, 0);
         once('smite', chance(p.smite_chance), 0, u * p.smite_dmg);
-        once('blackhole', chance(p.blackhole_chance), 1, u * p.blackhole_dmg * tdm * stronger);
+        once('blackhole', chance(p.blackhole_chance), 1, u * p.blackhole_dmg * tdm * stronger * f.hole);
         once('lightning', chance(p.lightning_chance), p.lightning_cooldown, u * p.lightning_dmg * tdm * stronger);
         once('starfall', chance(p.starfall_chance), p.starfall_cooldown, u * p.starfall_dmg);
         once('arcane_missile', p.arcane_chance, 0.3, u * p.arcane_dmg * tdm * 3);
-        once('supernova', p.supernova_chance, 1, pl.supernova_dps > 0 ? u * p.supernova_dmg * tdm : 0);
+        once('supernova', p.supernova_chance, 1, pl.supernova_dps > 0 ? u * p.supernova_dmg * tdm * f.nova : 0);
         once('smash', p.smash_chance, p.smash_cooldown, u * p.smash_dmg);
         once('archangel_smite', 0.33, 10, pl.archangel_smite_dps > 0 ? u * 1.5 : 0);
         once('chain_lash', 0.35, 0, pl.chain_lash_dps > 0 ? u * 0.75 : 0);
