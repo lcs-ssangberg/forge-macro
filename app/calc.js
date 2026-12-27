@@ -27,19 +27,20 @@ var Calc = (function (E) {
   var ON_HIT = ['explosion', 'fire', 'poison', 'smite', 'blackhole', 'lightning', 'smash', 'fox_claws', 'foxfire', 'archangel_smite', 'dark_smite', 'trident_toss', 'frost_slash',
     'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn', 'chain_lash'].map(function (k) { return k + '_dps'; });
   var MASTERY = { 'Attack Speed': 'atk_speed', 'Critical Chance': 'crit_chance', 'Critical Damage': 'crit_dmg', 'Vitality': 'vitality', 'Life Steal': 'life_steal', 'Shield': 'reduction' };
-  // each skill: [mastery level it opens at, damage in normal hits, seconds it takes, hits] (damage and hits: a "Skills" sheet by build makers in the game's Discord, 2026-12-22;
+  // each skill: [mastery level it opens at, damage in normal hits, seconds it takes, hits] (damage and hits: the "Damage Multiplier" column of a "Skills" sheet by build makers in the game's Discord,
+  // = its "Total Damage Multiplier" x skill power x 0.8. Not the Total itself: Windcaller seen at 5.2, not 6.5 (a build maker, 2026-12-27), and Roll Dice below has the same 1.45 x 0.8 in it. theforge.gg gives the same for all 34 it lists;
   // the rest: theforge.gg)
-  // Mutilate: measured on the DPS dummy (the user, 2026-12-27: 2,199 to 2,212 from hits of 225.87); the sheet the others come from says 10.9
-  // Roll Dice: 1.74 x (what the die shows + 2), so 5.2 to 13.9 (measured the same way: a 1 did 1,179, a 4 2,358, a 5 2,751; the sheet says 10)
+  // Mutilate: 9.76 on the DPS dummy (the user, 2026-12-27: 2,199 to 2,212 from hits of 225.87), about 9 of its 12 hits; the user chose the sheet's number
+  // Roll Dice: 1.74 x (what the die shows + 2), so 5.2 to 13.9 (measured the same way: a 1 did 1,179, a 4 2,358, a 5 2,751; the sheet's 11.6 is what Luck gives)
   // The die tries for a 6, then a 5, and so on; Luck at its most doubles each of those chances (the user, 2026-12-27): 4.67 on average in place of 3.5, if it is a fair die
   var SKILLS = {
-    'Trick Spinner': [0, 6, 1.525, 2], 'Mutilate': [40, 9.76, 1.942, 12], 'Roll Dice': [70, 9.57, 1.392, 2], 'Gap Closer': [0, 7.5, 1.154, 1], 'Leap Strike': [40, 6.5, 0.769, 1],
-    'Fourfold Slash': [70, 13.55, 2.215, 5], 'Lightning Flash': [0, 7, 0.485, 2], 'Ishigiri': [40, 9.6, 0.862, 2], 'Rolling Slash': [70, 9.4, 0.831, 1], 'Wavecut': [0, 6, 1.071, 2],
-    'Strikedown': [40, 6, 1.714, 3], 'Excalibur': [70, 7.2, 1.714, 1], 'Coresplitter': [0, 4.15, 1.202, 3], 'Earthbreaker': [40, 7, 1.44, 2], 'Unstoppable Force': [70, 6.85, 2.69, 11],
-    'Thousand Punch': [0, 12, 0.972, 8], 'Dragon Kick': [40, 6.1, 1.056, 1], 'Falling Axekick': [70, 9.8, 1.528, 1], 'Batter': [0, 4, 1.19, 1], 'Rockshoot': [40, 10, 1.262, 3],
-    'Groundbreaker': [70, 10.2, 1.964, 4], 'Rampage': [0, 5.4, 2.115, 5], 'War Cry': [40, 1.9, 1.923, 1], 'Leviathan Throw': [70, 12.4, 1.5, 3], 'Machbreaker': [0, 4.85, 1.923, 8],
-    'Lightning Strike': [40, 6, 1.282, 4], 'Angel Split': [70, 9.4, 1.282, 1], 'Mightfall': [0, 4.6, 1.55, 2], 'Windcaller': [40, 6.5, 1.786, 1], 'Giant Slayer': [70, 0, 2.607, 1],
-    'Guillotine': [0, 3.35, 1, 1], 'Executioner': [40, 7.89, 1.607, 4], 'Armorbreaker': [70, 7.2, 1.964, 3], 'Push Slash': [0, 5.8, 1.154, 2], 'Shield Charge': [40, 6.09, 1, 1], 'Tauntcry': [70, 0, 2.5, 1]
+    'Trick Spinner': [0, 7.2, 1.525, 2], 'Mutilate': [40, 13.08, 1.942, 12], 'Roll Dice': [70, 9.57, 1.392, 2], 'Gap Closer': [0, 9, 1.154, 1], 'Leap Strike': [40, 5.2, 0.769, 1],
+    'Fourfold Slash': [70, 15.72, 2.215, 5], 'Lightning Flash': [0, 8.4, 0.485, 2], 'Ishigiri': [40, 13.44, 0.862, 2], 'Rolling Slash': [70, 9.4, 0.831, 1], 'Wavecut': [0, 4.8, 1.071, 2],
+    'Strikedown': [40, 4.8, 1.714, 3], 'Excalibur': [70, 7.2, 1.714, 1], 'Coresplitter': [0, 3.32, 1.202, 3], 'Earthbreaker': [40, 5.6, 1.44, 2], 'Unstoppable Force': [70, 5.48, 2.69, 11],
+    'Thousand Punch': [0, 11.04, 0.972, 8], 'Dragon Kick': [40, 6.1, 1.056, 1], 'Falling Axekick': [70, 10.19, 1.528, 1], 'Batter': [0, 3.2, 1.19, 1], 'Rockshoot': [40, 8, 1.262, 3],
+    'Groundbreaker': [70, 8.16, 1.964, 4], 'Rampage': [0, 6.48, 2.115, 5], 'War Cry': [40, 1.52, 1.923, 1], 'Leviathan Throw': [70, 9.92, 1.5, 3], 'Machbreaker': [0, 5.82, 1.923, 8],
+    'Lightning Strike': [40, 4.8, 1.282, 4], 'Angel Split': [70, 7.52, 1.282, 1], 'Mightfall': [0, 3.68, 1.55, 2], 'Windcaller': [40, 5.2, 1.786, 1], 'Giant Slayer': [70, 0, 2.607, 1],
+    'Guillotine': [0, 2.68, 1, 1], 'Executioner': [40, 6.31, 1.607, 4], 'Armorbreaker': [70, 5.76, 1.964, 3], 'Push Slash': [0, 4.64, 1.154, 2], 'Shield Charge': [40, 4.87, 1, 1], 'Tauntcry': [70, 1.52, 2.5, 1]
   };
   var LUCKY_DICE = 1.74 * (14 / 3 + 2);
   // enemies hit take so much more damage (%) for so many seconds: all damage, from the end of the cast
@@ -217,8 +218,8 @@ var Calc = (function (E) {
     }
     list.forEach(function (x, i) { if (x.name === 'Fireatacckite') { blast *= 1 + SIGIL_BLAST * SIGIL_TIME * strength(shares[i]); } });
     if (blast > 1) { b.total_dps += b.explosion_dps * (blast - 1); b.explosion_dps *= blast; }
-    // all four Eclipse pieces: Super Nova and Black Hole +60% (the wiki). Not Bismuth's Rainbow Wave, which the engine adds to the Black Hole
-    // shortcut: that it multiplies, as the explosion bonus does, and needs all four is not measured; correct it when somebody has seen it in the game
+    // all four Eclipse pieces: Super Nova and Black Hole +60% (the wiki; that it needs all four: the user, 2026-12-27). Not Bismuth's Rainbow Wave, which the engine adds to the Black Hole
+    // shortcut: that it multiplies, as the explosion bonus does, is not measured; correct it when somebody has seen it in the game
     var nova = set === 'Eclipse' ? 1.6 : 1, procs = b.parts.procs, wave = golems.reduce(function (t, g) { return t + (g.resonance_dmg || 0); }, 0) + (list.some(function (x, i) { return x.name === 'Bismuth' && strength(shares[i]); }) ? 1.25 : 0);
     var hole = procs.blackhole_dmg > 0 ? 1 + (nova - 1) * Math.max(0, 1 - wave / procs.blackhole_dmg) : 1;
     [['supernova_dps', nova], ['blackhole_dps', hole]].forEach(function (x) { b.total_dps += b[x[0]] * (x[1] - 1); b[x[0]] *= x[1]; });

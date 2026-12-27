@@ -86,7 +86,7 @@ var Sim = (function (E, Calc) {
         once('archangel_smite', 0.33, 10, pl.archangel_smite_dps > 0 ? u * 1.5 : 0);
         once('chain_lash', 0.35, 0, pl.chain_lash_dps > 0 ? u * 0.75 : 0);
         once('dark_smite', chance(0.3), 0, pl.dark_smite_dps > 0 ? u * 0.35 : 0);
-        once('frost_slash', chance(p.frost_slash_chance), 0, u * p.frost_slash_dmg);
+        once('frost_slash', chance(p.frost_slash_chance), 8, u * p.frost_slash_dmg);
         if (crit) {
           once('meteor_shower', p.meteor_chance, 10, u * p.meteor_dmg * tdm * (3 + Math.floor(rnd() * 3)));
           once('glacier_explosion', chance(p.glacier_chance), 0, u * p.glacier_dmg);

@@ -6,12 +6,16 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-27 - App: skill damage was counted wrong
+- **Most skills do less damage than the app said, most of them 20% less, and some do more** (Ishigiri 13.44 times a normal hit in place of 9.6, Fourfold Slash 15.72 in place of 13.55, also Trick Spinner, Gap Closer, Lightning Flash, Rampage, Machbreaker and Falling Axekick). The numbers came from the wrong column of the build makers' sheet. Windcaller seen in the game (5.2 times a hit, not 6.5) and our own Roll Dice test both fit the right one, and theforge.gg gives the same numbers. Mutilate is 13.08 (it was 10.9): on the DPS dummy it did 9.76, probably because not all of its 12 hits land there. Tauntcry counts now, with 1.52.
+- Katana and Straight Sword gain from it; Great Axe, Colossal Sword and the others with 20% less lose. Look at your best build in the Optimizer again.
+- **Frost Star's Frost Slash comes at most every 8 seconds,** as the build makers in the Discord say. The app let it come on any hit. It is about 0.3% of a build's damage.
+
 ## 2026-12-27 - App: Reverberation works on skills too
 - **Every hit of a skill can echo,** with Echotite and with the accessory trait: each hit rolls on its own, and an echo repeats that one hit, not the whole skill. The calculator, the simulated fight and the Optimizer counted it on normal swings only. Daggers gain the most (their chance is the highest), but the best builds of the other weapons stay ahead of theirs.
-- **Mutilate does 9.76 times a normal hit, not 10.9:** measured on the game's DPS dummy.
 - **Roll Dice does 5.2 to 13.9 times a normal hit, 9.57 on average (it was 10):** every number on the die adds 1.74, on top of a fixed 3.48. With Luck at its maximum it is 11.6: that takes the place of Cooldown, and the app uses whichever gives more damage.
 - The Optimizer now says which skill upgrade it counts: a skill has one active at a time, and the app takes Cooldown, at the maximum unless you change it. What Bleed, Execute and the others do is not counted.
-- **The full Eclipse set's +60% Super Nova and Black Hole damage counts now.** It was left out. All four pieces are needed (the wiki); that it multiplies, as the set's explosion bonus does, is not measured in the game yet.
+- **The full Eclipse set's +60% Super Nova and Black Hole damage counts now.** It was left out. All four pieces are needed; that it multiplies, as the set's explosion bonus does, is not measured in the game yet.
 - **Fireatacckite and Galaxite together: only Super Nova counts.** It takes the place of the Black Hole and of Bismuth's Rainbow Wave. The app counted all three, so weapons with both ores looked better than they are.
 
 ## 2026-12-25 - App: Bizzarite is not whole from 10% after all

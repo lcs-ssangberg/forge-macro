@@ -145,6 +145,9 @@ PATCHES = [
      "maxOf([slotMax(build.slots, shares, game, 'starfall_dmg') * (galaxiteAmount > 0 ? STARFALL_GALAXITE_MULT : 1.0)].concat(golemiteValues(build, 'starfall_dmg')))"),
     # ... and Galaxite in the weapon only makes the weapon's own Starfall stronger (a Golemite's has its own Galaxite in it already)
     ("    var starfallMult = galaxiteAmount > 0 ? STARFALL_GALAXITE_MULT : 1.0;\n", "    var starfallMult = 1.0;\n"),
+    # Frost Slash has an 8 s cooldown (a build maker in the Discord, 2026-12-27; the game's text gives 8 s only for its slow)
+    ("      * gameChance(procs.frost_slash_chance, procs.frost_slash_dmg > 0) * atkRate;\n",
+     "      * cooldownRate(gameChance(procs.frost_slash_chance, procs.frost_slash_dmg > 0), atkRate, 8);\n"),
     # Frost Wyrm's +20% (30% with a Draconic weapon) counts towards the caps: the wiki puts it on top, a build maker's calculator in the Discord lets only
     # Kitsune past them (2026-12-25)
     ("      + raceValue(RACE_LETHALITY, race)\n", "      + raceValue(RACE_LETHALITY, race) + wyrmScales\n"),

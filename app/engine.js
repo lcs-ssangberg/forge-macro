@@ -1534,7 +1534,7 @@ var ForgeEngine = (function () {
 
     var reverberation_dps = weapon_dps * gameChance(procs.reverberation_chance, procs.reverberation_chance > 0);
     var frost_slash_dps = unforged * procs.frost_slash_dmg
-      * gameChance(procs.frost_slash_chance, procs.frost_slash_dmg > 0) * atkRate;
+      * cooldownRate(gameChance(procs.frost_slash_chance, procs.frost_slash_dmg > 0), atkRate, 8);
     var critShare = Math.min(build.base_crit_chance + totals.crit_chance, 1.0);
     var glacier_explosion_dps = unforged * procs.glacier_dmg
       * gameChance(procs.glacier_chance, procs.glacier_dmg > 0) * critShare * atkRate;

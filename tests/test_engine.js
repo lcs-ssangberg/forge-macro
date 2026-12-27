@@ -27,6 +27,10 @@ near(deed(9).forged_damage / x27.multiplier * 27, 2494.8);
   assert.strictEqual(Sim.run(G, {}, {}, 40), null);
 }
 
+// Frost Slash: at most every 8 s, in the simulated fight too (a build maker in the Discord, 2026-12-27)
+{ const Sim = require('../app/sim.js'), items = { weapon: { name: 'Dagger', ores: [['Frost Star', 40]] } }, r = Calc.evaluate(G, items, {}), row = Sim.run(G, items, {}, 600).parts.find(p => p[0] === 'frost_slash');
+  assert(r.frost_slash_dps > 0 && r.frost_slash_dps < r.unforged_damage * 0.25 / 8); near(row[2], row[1], 0.06); }
+
 // Armorbreaker: 30% more damage for 5 s after the cast, on everything; without it nothing changes, and the parts still add up
 {
   const Sim = require('../app/sim.js'), glaive = { weapon: { name: "Royal Guardian's Glaive", ores: [['Fireatacckite', 12], ['Frost Star', 12], ['Kitsunite', 12], ['Bismuth', 4]], enhance: 9 }, golem1: { kind: 'golem', ores: [['Aidaite', 10]], level: 50 } };
@@ -117,12 +121,12 @@ const skillNames = Object.values(data.mastery).flatMap(m => m.skills.map(s => s[
 assert.deepStrictEqual(skillNames.filter(n => !Calc.SKILLS[n]), []); assert.strictEqual(skillNames.length, 36);
 const bare = { weapon: { name: "Executioner's Greataxe", ores: [['Bismuth', 40]] } }, p0 = Calc.evaluate(G, bare, {}), every = 8;
 const s0 = Calc.evaluate(G, bare, { with_skills: true });
-assert.deepStrictEqual(s0.skills_used, ['Mightfall']); near(s0.skills_dps, p0.weapon_dps / p0.attack_rate * 4.6 / every); assert(s0.total_dps > p0.total_dps);
+assert.deepStrictEqual(s0.skills_used, ['Mightfall']); near(s0.skills_dps, p0.weapon_dps / p0.attack_rate * 3.68 / every); assert(s0.total_dps > p0.total_dps);
 assert.deepStrictEqual(Calc.evaluate(G, bare, { with_skills: true, mastery: 100 }).skills_used.sort(), ['Mightfall', 'Windcaller']);
 assert.strictEqual(Calc.evaluate(G, bare, { mastery: 100, skills: { 'Great Axe': [[900, 1], [900, 1], [900, 1]] } }).skills_used.length, 2);
 const ls = Calc.evaluate(G, legend, { with_skills: true });   // every hit of a skill sets off effects like a swing, worth that hit's damage
 assert.deepStrictEqual(ls.skills_used, ['Mightfall']); near(ls.weapon_dps, m0.weapon_dps * (1 - 1.55 / every));
-near(ls.arcane_missile_dps, m0.arcane_missile_dps * (1 - 1.55 / every + 4.6 / every / m0.attack_rate), 0.02); assert(ls.meteor_shower_dps > m0.meteor_shower_dps);
+near(ls.arcane_missile_dps, m0.arcane_missile_dps * (1 - 1.55 / every + 3.68 / every / m0.attack_rate), 0.02); assert(ls.meteor_shower_dps > m0.meteor_shower_dps);
 near(Object.keys(ls).filter(k => /_dps$/.test(k) && !/^(total|min|max)_/.test(k)).reduce((t, k) => t + ls[k], 0), ls.total_dps);
 const dear = Calc.evaluate(G, legend, { skills: { 'Great Axe': [[1, 9]] } }); near(dear.total_dps, m0.total_dps);   // a skill that costs more than it adds is not used
 
@@ -142,8 +146,8 @@ const night = { race: 'Kitsune', night: true }, a0 = Calc.evaluate(G, post, nigh
 post.weapon.rows = [['lethality', 305 - 100 * a0.lethality], ['atk_speed', 170 - 100 * a0.atk_speed], ['crit_dmg', 165 - 100 * a0.crit_dmg], ['crit_chance', 100]];
 const a1 = Calc.evaluate(G, post, night); console.log('the post 91819, ours', Math.round(a1.total_dps), 'without Prismatic Shift', Math.round(a1.total_dps - a1.prismatic_shift_dps));
 near(a1.weapon_dps, 2332.5 * 4.05 * 3.1 * 1.84 * a1.attack_rate); near(a1.total_dps - a1.prismatic_shift_dps - a1.soul_burn_dps - a1.trick_or_treat_dps, 91819, 0.03);
-// ... its Skill Damage (72%, before Ewalkerite) and Windcaller for 602,418
-near(a1.defence.skill_dmg, 72); near(a1.weapon_dps / a1.attack_rate * Calc.SKILLS.Windcaller[1] * (1 + a1.defence.skill_dmg / 100), 602418);
+// ... its Skill Damage (72%, before Ewalkerite) and Windcaller for 602,418 (with the sheet's 6.5, before its writer found out it is 5.2)
+near(a1.defence.skill_dmg, 72); near(431.21 / 82.9, Calc.SKILLS.Windcaller[1], 0.002); near(a1.weapon_dps / a1.attack_rate * 6.5 * (1 + a1.defence.skill_dmg / 100), 602418);
 // Ewalkerite: 4% a second between two casts, up to 140%, on top of the other Skill Damage; cooldown reduction makes casts come sooner
 const wind = (o, rows) => Calc.evaluate(G, Object.assign({}, post, { belt: { rows } }), Object.assign({ skills: { 'Great Axe': [null, [650, 1.786], null] } }, night, o)), w1 = wind({}, []), free = 7.5;
 assert.deepStrictEqual(w1.skills_used, ['Windcaller']); near(w1.skill_dmg, 100 * (1.72 * (1 + 0.04 * free) - 1)); near(w1.skills_dps, a1.weapon_dps / a1.attack_rate * 6.5 * 1.72 * (1 + 0.04 * free) / 7.5);
@@ -264,11 +268,11 @@ const kr = hits_taken => Calc.evaluate(G, bare, { with_skills: true, race: 'Kram
 { const adds = name => { const w = { weapon: { name, ores: [['Kitsunite', 40]] } }, r = Calc.evaluate(G, Object.assign({ golem1: gol, golem2: gol }, w), {}), n = Calc.evaluate(G, w, {}); return [r.lethality - n.lethality, r.atk_speed - n.atk_speed]; };
   const grave = adds("Executioner's Greataxe"), other = adds("Devil's Deed"); near(grave[0], 0.045); near(other[0], 0.009); near(grave[1] - other[1], 0.036); }
 
-// on the DPS dummy (the user, 2026-12-27): a hit of 225.87 and a Mutilate of 2,204 without a crit, a Frost Wyrm at mastery 70 with nothing else on
-{ const r = Calc.evaluate(G, { weapon: { name: 'Cultist Dagger', quality: 98, enhance: 0, ores: [['Singularity', 3]] } }, { race: 'Frost Wyrm', mastery: 70 }), hit = r.forged_damage * (1 + r.lethality); near(hit, 225.87); near(hit * Calc.SKILLS.Mutilate[1], 2204, 0.003);
+// on the DPS dummy (the user, 2026-12-27): a hit of 225.87, a Frost Wyrm at mastery 70 with nothing else on
+{ const r = Calc.evaluate(G, { weapon: { name: 'Cultist Dagger', quality: 98, enhance: 0, ores: [['Singularity', 3]] } }, { race: 'Frost Wyrm', mastery: 70 }), hit = r.forged_damage * (1 + r.lethality); near(hit, 225.87);
   // Luck in place of Cooldown on Roll Dice: from mastery 100 on, whichever gives more, never both. It doubles the chance of a 6, then of a 5, and so on
   const dice = (mastery, cooldowns, skills) => Calc.evaluate(G, { weapon: { name: 'Cultist Dagger', enhance: 9, ores: [['Singularity', 3]] } }, { mastery, cooldowns, skills, with_skills: true });
-  assert(dice(100, [5, 5, 0]).skills_used.includes('Roll Dice (Luck)')); assert(dice(99, [5, 5, 0]).skills_used.includes('Roll Dice')); assert.strictEqual(dice(100, [5, 5, 5]).skills_used.filter(n => /^Roll Dice/.test(n)).length, 1);
+  assert(dice(100, [5, 5, 0]).skills_used.includes('Roll Dice (Luck)')); assert(dice(99, [0, 0, 0]).skills_used.includes('Roll Dice')); assert.strictEqual(dice(100, [5, 5, 5]).skills_used.filter(n => /^Roll Dice/.test(n)).length, 1);
   let left = 1, mean = 0; for (const n of [6, 5, 4, 3, 2, 1]) { const c = Math.min(1, 2 / n) * left; mean += n * c; left -= c; }
   const typed = dice(100, [5, 5, 0], { Dagger: [null, null, [174 * (mean + 2), 1.392]] }); near(dice(100, [5, 5, 0]).total_dps, typed.total_dps); assert(dice(100, [5, 5, 5]).total_dps >= typed.total_dps * 0.9999);
   near(hit * Calc.SKILLS['Roll Dice'][1], 393 * [1, 2, 3, 4, 5, 6].reduce((t, n) => t + n + 2, 0) / 6, 0.003); }   // (393 for each eye of the die, and 2 more)
