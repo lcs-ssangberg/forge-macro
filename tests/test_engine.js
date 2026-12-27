@@ -36,7 +36,8 @@ near(deed(9).forged_damage / x27.multiplier * 27, 2494.8);
   const Sim = require('../app/sim.js'), glaive = { weapon: { name: "Royal Guardian's Glaive", ores: [['Fireatacckite', 12], ['Frost Star', 12], ['Kitsunite', 12], ['Bismuth', 4]], enhance: 9 }, golem1: { kind: 'golem', ores: [['Aidaite', 10]], level: 50 } };
   const parts = r => Object.entries(r).filter(([k]) => /_dps$/.test(k) && !/^(total|min|max)_/.test(k)).reduce((t, x) => t + x[1], 0);
   const alone = { Halberd: [null, null, [720, 1.964]] }, m = Calc.evaluate(G, glaive, { mastery: 100, skills: alone }), bare = Calc.evaluate(G, glaive, { mastery: 100 });   // (only Armorbreaker: every 17 s)
-  near(m.marked[0], 30); near(m.marked[1], 100 * 5 / 17); near(m.weapon_dps, bare.weapon_dps * (1 - 1.964 / 17) * (1 + 0.3 * 5 / (17 - 1.964))); near(m.golemite_dps, bare.golemite_dps * (1 + 0.3 * 5 / 17));
+  near(m.marked[0], 30); near(m.marked[1], 100 * 5 / 17); const cast = 1.964 + 1 / bare.attack_rate; near(m.weapon_dps, bare.weapon_dps * (1 - cast / 17) * (1 + 0.3 * 5 / (17 - cast)));   // (no swings during the cast and one swing's time before it)
+  near(m.golemite_dps, bare.golemite_dps * (1 + 0.3 * 5 / 17));
   near(m.skills_dps, bare.weapon_dps / bare.attack_rate * 7.2 / 17 * (1 + m.skill_dmg / 100));   // (its own hits come before the 30%; the Golemite gives Skill Damage)
   for (const race of ['Dragon', 'Demon']) { const o = { race, mastery: 100, with_skills: true }, r = Calc.evaluate(G, glaive, o); assert(r.skills_used.includes('Armorbreaker')); near(parts(r), r.total_dps); near(Sim.run(G, glaive, o, 600).dps, r.total_dps, 0.05); }
   assert(!Calc.evaluate(G, glaive, { mastery: 60, with_skills: true }).marked);
@@ -114,8 +115,9 @@ assert.deepStrictEqual([["Dreadhorn's Helmet", "Juggernaut's Chestplate", "Jugge
 const m60 = Calc.evaluate(G, legend, { mastery: 60 }), m0 = Calc.evaluate(G, legend, {});
 near(m60.crit_dmg, m0.crit_dmg + 0.08); near(m60.life_steal, m0.life_steal + 2); near(m60.defence.vitality, m0.defence.vitality);
 const sk = Calc.evaluate(G, legend, { skills: { 'Great Axe': [[1000, 2], [0, 5], null] } }), hit1 = m0.weapon_dps / m0.attack_rate * 1.72 * (1 + 0.04 * 8);   // Mightfall: every 8 s from the press, 2 of them casting; Aidaite's 72% Skill Damage, 8 s of Ewalkerite (from press to press: the user, 2026-12-24)
-near(sk.skills_dps, hit1 * 10 / 8); near(sk.skills_busy, 0.25); near(sk.weapon_dps, m0.weapon_dps * 0.75);
-assert(sk.total_dps > m0.total_dps * 0.75 + hit1 * 1.25 && sk.total_dps < m0.total_dps + hit1 * 1.25 + 1.25 * (m0.total_dps - m0.weapon_dps) / m0.attack_rate); near(sk.gear_score, m0.gear_score); near(Calc.evaluate(G, legend, {}).total_dps, m0.total_dps);
+const stop = 1 / m0.attack_rate / 8;   // one swing's time without attacks before every skill (the user, 2026-12-27)
+near(sk.skills_dps, hit1 * 10 / 8); near(sk.skills_busy, 0.25 + stop); near(sk.weapon_dps, m0.weapon_dps * (0.75 - stop));
+assert(sk.total_dps > m0.total_dps * (0.75 - stop) + hit1 * 1.25 && sk.total_dps < m0.total_dps + hit1 * 1.25 + 1.25 * (m0.total_dps - m0.weapon_dps) / m0.attack_rate); near(sk.gear_score, m0.gear_score); near(Calc.evaluate(G, legend, {}).total_dps, m0.total_dps);
 // the known skills: every one has numbers, only the ones mastery has opened count, at most two, and typed numbers win
 const skillNames = Object.values(data.mastery).flatMap(m => m.skills.map(s => s[0]));
 assert.deepStrictEqual(skillNames.filter(n => !Calc.SKILLS[n]), []); assert.strictEqual(skillNames.length, 36);
@@ -125,8 +127,8 @@ assert.deepStrictEqual(s0.skills_used, ['Mightfall']); near(s0.skills_dps, p0.we
 assert.deepStrictEqual(Calc.evaluate(G, bare, { with_skills: true, mastery: 100 }).skills_used.sort(), ['Mightfall', 'Windcaller']);
 assert.strictEqual(Calc.evaluate(G, bare, { mastery: 100, skills: { 'Great Axe': [[900, 1], [900, 1], [900, 1]] } }).skills_used.length, 2);
 const ls = Calc.evaluate(G, legend, { with_skills: true });   // every hit of a skill sets off effects like a swing, worth that hit's damage
-assert.deepStrictEqual(ls.skills_used, ['Mightfall']); near(ls.weapon_dps, m0.weapon_dps * (1 - 1.55 / every));
-near(ls.arcane_missile_dps, m0.arcane_missile_dps * (1 - 1.55 / every + 3.68 / every / m0.attack_rate), 0.02); assert(ls.meteor_shower_dps > m0.meteor_shower_dps);
+assert.deepStrictEqual(ls.skills_used, ['Mightfall']); near(ls.weapon_dps, m0.weapon_dps * (1 - 1.55 / every - stop));
+near(ls.arcane_missile_dps, m0.arcane_missile_dps * (1 - 1.55 / every - stop + 3.68 / every / m0.attack_rate), 0.02); assert(ls.meteor_shower_dps > m0.meteor_shower_dps);
 near(Object.keys(ls).filter(k => /_dps$/.test(k) && !/^(total|min|max)_/.test(k)).reduce((t, k) => t + ls[k], 0), ls.total_dps);
 const dear = Calc.evaluate(G, legend, { skills: { 'Great Axe': [[1, 9]] } }); near(dear.total_dps, m0.total_dps);   // a skill that costs more than it adds is not used
 
@@ -159,7 +161,7 @@ near(wind({ skill_delay: 0.5 }, []).skills_dps, a1.weapon_dps / a1.attack_rate *
 // two skills: the stronger one gets most of the build-up of Ewalkerite and the other follows right behind it, when that beats using each as soon as it is ready
 {
   const two = Calc.evaluate(G, Object.assign({}, post, { belt: { rows: [] } }), Object.assign({ skills: { 'Great Axe': [[400, 1], [1000, 1], null] } }, night)), h = a1.weapon_dps / a1.attack_rate;   // Mightfall every 8 s, Windcaller every 7.5 s: both every 8 s, pressed 7 s and 1 s after the other
-  assert.deepStrictEqual(two.skills_used, ['Windcaller', 'Mightfall']); near(two.skills_busy, 2 / 8); near(two.skills_dps, h * 1.72 * (10 * (1 + 0.04 * 7) + 4 * (1 + 0.04 * 1)) / 8);
+  assert.deepStrictEqual(two.skills_used, ['Windcaller', 'Mightfall']); near(two.skills_busy, 2 / 8 + 1 / a1.attack_rate / 8); near(two.skills_dps, h * 1.72 * (10 * (1 + 0.04 * 7) + 4 * (1 + 0.04 * 1)) / 8);
   const apart = Calc.evaluate(G, Object.assign({}, post, { belt: { rows: [] } }), Object.assign({ skills: { 'Great Axe': [[1000, 1], null, [1000, 1]] } }, night));   // every 8 s and every 12 s: waiting for each other would cost too much
   assert(apart.skills_dps > h * 1.72 * (10 * (1 + 0.04 * 11) + 10 * (1 + 0.04 * 1)) / 12 * 1.05);
 }
@@ -308,6 +310,15 @@ const vital = Math.floor(bis(6).hp / 500) / 100; assert(vital > 0.05 && bis(6).f
   assert(a.skills_used.length === 2 && gain > swing && gain < swing * 3);   // (between a swing and a skill's hit, mostly swings)
   near(Calc.evaluate(G, post, { ...o, blocks: 1e6 }).focus_dps, 1.5 * (a.weapon_dps + a.skills_dps)); }   // (never more than every hit)
 const shogun = Calc.evaluate(G, post, { blocks: 0.3 }), still = Calc.evaluate(G, post, {}); near(shogun.total_dps - still.total_dps, 0.1 * 1.5 * still.weapon_dps / still.attack_rate); near(Calc.evaluate(G, legend, { blocks: 0.3 }).total_dps, m0.total_dps);
+// full Voidstrider: the first hit after a dash deals 30% more: with skills the first hit of each one, without them one swing every 3 s; a Wendigo's dash is 15% on the biggest hit. Neither when macroing
+{ const at = (n, o) => Calc.evaluate(G, { weapon: post.weapon, ...Object.fromEntries([['helmet', "'s Helmet"], ['chestplate', "'s Chestplate"], ['leggings', "'s Leggings"]].map(([k, x], i) => [k, { name: i < n ? 'Voidstrider' + x : 'Light ' + x.slice(3), ores: [['Aidaite', 15]] }])) }, o);
+  const dash = at(3, {}), stand = at(3, { macro: true }); near(dash.nuke, stand.nuke * 1.15);   // (Mightfall hits twice, and only the first gets the 30%)
+  near(dash.total_dps - stand.total_dps, 0.3 / 3 * stand.weapon_dps / stand.attack_rate); near(at(2, {}).nuke, at(2, { macro: true }).nuke);
+  near(at(2, { race: 'Wendigo' }).nuke, at(2, { race: 'Wendigo', macro: true }).nuke * 1.15);
+  { const s = { mastery: 100, with_skills: true, cooldowns: [5, 5, 5], fight: true }, d = at(3, s), m = at(3, { ...s, macro: true }), p = d.fight.pick;
+    assert(p.casts.length && d.skills_dps); near(d.focus_dps, 0.3 * p.first); assert(p.first <= p.dps); near(at(2, s).focus_dps || 0, 0);
+    if (d.skills_used.join() === m.skills_used.join()) { near(d.total_dps - m.total_dps, d.focus_dps); } }
+  const w = at(3, { race: 'Wendigo' }); near(w.nuke * w.attack_rate / w.weapon_dps, dash.nuke * dash.attack_rate / dash.weapon_dps * 1.15 * 1.14 / (2 / (1 + 1 / 1.14))); }   // (the enemy is under half health; a normal hit has the average of that)
 // ores that lock the type, in tens; straight swords are gambled on with 1/1/1/1
 assert.deepStrictEqual(["Devil's Deed", 'Falchion', 'Dagger', "Juggernaut's Chestplate", 'Shogun Helmet', 'Shogun Leggings', 'Grave Maker'].map(n => Calc.lockCount(G, n)), [50, 4, 3, 60, 40, 50, 20]);
 
@@ -332,6 +343,8 @@ near(Calc.evaluate(G, real, { race: 'Dragon', achievement: '', mastery: 100 }).g
 // Eclipse's +20% explosion damage starts at two pieces
 const boom = n => Calc.evaluate(G, Object.assign({ weapon: { name: 'Excalibur', ores: [['Echotite', 50]] } }, Object.fromEntries(['necklace', 'ring', 'belt'].slice(0, n).map(s => [s, { name: 'Eclipse ' + s, main: 0 }]))), {}).explosion_dps;
 near(boom(1), boom(0)); near(boom(2), boom(0) * 1.2); near(boom(3), boom(2));
+// Super Nova's chance grows with the share of Fireatacckite: a tenth of it at 10%, whole from 30%
+[[5, 0.06], [10, 0.33], [15, 0.6], [20, 0.6]].forEach(([n, chance]) => near(Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Fireatacckite', n], ['Aidaite', 35 - n]] } }, {}).parts.procs.supernova_chance, chance));
 // Fireatacckite with Galaxite: Super Nova only, no Black Hole or Rainbow Wave
 { const r = Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Fireatacckite', 15], ['Bismuth', 5], ['Aidaite', 15]] } }, {}); assert(r.supernova_dps > 0); assert.strictEqual(r.blackhole_dps, 0);
   assert(Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Bismuth', 5], ['Aidaite', 30]] } }, {}).blackhole_dps > 0); }
@@ -466,7 +479,7 @@ assert.deepStrictEqual(Calc.ARMOR.map(s => made.items[s].rows), Calc.ARMOR.map((
 assert(made.runes.length === 3 && made.runes.every(l => new Set(l.map(x => x[0])).size === 3));
 for (const s in Calc.ACCESSORIES) { const i = made.items[s]; assert(i.name.startsWith('Eclipse')); assert.strictEqual(new Set(i.rows.map(r => r[0])).size, 3); assert(!i.rows.some(r => r[0] === (s === 'belt' ? i.stat : Calc.ACCESSORIES[s]))); }
 for (const [k, s] of Object.entries(Calc.breakdown(G, made.items, made.o))) assert(!s.cap || s.total < s.cap * 1.2, `${k} ${s.total} of ${s.cap}`);   // (one start of the search: 9 to 15% too much crit is common there, old rules or new, and no single swap gained over 0.2%)
-const mult = s => Calc.multiplier(G, made.items[s].ores); console.log('multipliers', ['weapon', ...Calc.ARMOR].map(s => mult(s).toFixed(1)).join(' / ')); assert(mult('chestplate') > 24 && mult('chestplate') >= mult('leggings') && mult('leggings') >= mult('helmet'));
+const mult = s => Calc.multiplier(G, made.items[s].ores); console.log('multipliers', ['weapon', ...Calc.ARMOR].map(s => mult(s).toFixed(1)).join(' / ')); assert(mult('chestplate') > 23 /* (23.9 to 27 by the seed, for builds as good) */ && mult('chestplate') >= mult('leggings') && mult('leggings') >= mult('helmet'));
 // ores with the same share are where the multiplier does most: no trade gives the chestplate (then the leggings) a better one for free (the user, 2026-12-25)
 for (const [k, q] of [['chestplate', 'leggings'], ['chestplate', 'helmet'], ['leggings', 'helmet']]) made.items[k].ores.forEach((m, i) => made.items[q].ores.forEach((x, j) => {
   const a = made.items[k].ores, z = made.items[q].ores, part = (l, n) => l[n][1] / l.reduce((t, y) => t + y[1], 0), put = (l, n, name) => l.map((y, p) => p === n ? [name, y[1]] : y);

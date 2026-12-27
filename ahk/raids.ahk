@@ -4,6 +4,7 @@
 #Include raiddetect.ahk
 #Include boss.ahk
 #Include turnaim.ahk
+#Include guild.ahk
 ; Raids. One cycle = the BOSS half (boss.ahk: M map -> Asura's Temple -> door -> mythic boss -> 4 tickets) then the RAID half
 ; (Tower of Hell, solo): F3 menu -> Dungeons -> Tower of Hell -> squad 1 -> FIND MATCH -> fight (hold the attack, spin with
 ; W A S D, z and x now and then) until "RAID VICTORY" -> Reveal All -> Retry -> ... for RAIDS raids -> Go To Island.
@@ -125,6 +126,7 @@ NO_RAID_MS := 90000            ; a fight that shows nothing of a raid for this l
 gRejoining := false            ; Reconnect / rejoin is busy: the disconnect check leaves it alone
 PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
 doRejoin := false
+doGuild := false
 ROOT := A_ScriptDir "\.."
 
 i := 1
@@ -140,6 +142,8 @@ while i <= A_Args.Length {
         doSell := true
     else if a = "--rejoin"
         doRejoin := true
+    else if a = "--guild-now"
+        doGuild := true
     else if a = "--topdown"
         TOPDOWN := true
     else if a = "--no-topdown"
@@ -207,6 +211,12 @@ try {
         gMode := "live"
         RejoinGame()
     }
+    else if doGuild {
+        gMode := "live", paused := false
+        WinActivate(ROBLOX)
+        Sleep(1500)
+        GuildBoss()
+    }
     else
         RunForever()
 } catch as e {
@@ -259,6 +269,10 @@ Main() {
                 Log("the sale at the start of the cycle failed (going on): " e.Message)
             }
         }
+        if stage = "menu" && gMode = "live" && FileExist(GUILD_MARK)
+            SetLoadout(RAID_LOADOUT)             ; (a guild boss that was cut short left the wrong gear on)
+        if stage = "menu" && DO_BOSS && GuildDue(GUILD_CYCLE_MIN)
+            GuildBoss()
         if stage = "menu" && DO_BOSS
             BossHalf()
         else if stage = "fight" && DO_BOSS && !DO_RAIDS {   ; a boss-only run that finds a boss bar already up: carry on with that fight
@@ -536,18 +550,17 @@ RaidHalf(stage) {
             Log("OUT OF RAID TICKETS after " n " raid(s): the panel shows No Ticket instead of Retry")
             break
         }
+        if n < RAIDS && GuildDue(GUILD_RAID_MIN) {
+            LeaveRaid()
+            StartFromMenu()                      ; (the guild boss first)
+            continue
+        }
         if n < RAIDS && PressRetry(n) = "noTickets" {
             Log("OUT OF RAID TICKETS after " n " raid(s): not going on (the game said so)")
             break
         }
     }
-    s := Scan.Screen()                       ; the last win screen: leave the raid
-    leave := HitGoToIsland(s)
-    if !leave
-        throw Error("no Go To Island button on the last win screen")
-    Act("click", leave, "Go To Island", s)
-    WaitFor((t) => !HitVictory(t) && !HitFailed(t), 20000, "the result panel to close")
-    Nap(4000)
+    LeaveRaid()
     Log(RAIDS " raid(s) done, back on the island")
     if SELL_EACH_CYCLE && gMode = "live" {
         try {
@@ -561,7 +574,19 @@ RaidHalf(stage) {
     }
 }
 
+LeaveRaid() {   ; the last win screen: leave the raid
+    s := Scan.Screen()
+    leave := HitGoToIsland(s)
+    if !leave
+        throw Error("no Go To Island button on the last win screen")
+    Act("click", leave, "Go To Island", s)
+    WaitFor((t) => !HitVictory(t) && !HitFailed(t), 20000, "the result panel to close")
+    Nap(4000)
+}
+
 StartFromMenu() {   ; a full stash (the game says so when FIND MATCH is clicked) is sold off, then the raid is started again
+    if GuildDue(GUILD_RAID_MIN)
+        GuildBoss()
     Loop 3 {
         r := TryStartRaid()
         if r = "started"

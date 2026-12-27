@@ -6,6 +6,23 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-27 - Raids: the guild boss (only the trip tried in the game, not the boss)
+- **The raids macro can go to the guild boss between raids.** It puts loadout 1 on, goes to the guild island at least 5 minutes early, waits until somebody summons the boss, hits it once, steps back, and when it is dead goes back to the raids with loadout 2.
+- Off for everybody, unless `%LOCALAPPDATA%\ForgeMacro\guild_times.txt` has the times of your guild's boss on your PC's clock, like `2:00,8:00,14:00,20:00`.
+
+## 2026-12-27 - Raids: not stuck at the quest NPC any more
+- **When E starts a conversation with the quest NPC by the boss door, the macro now says no and tries the door again.** Before, it pressed E at him until the time for the lobby was over.
+
+## 2026-12-27 - App: Super Nova with less than 30% Fireatacckite
+- **Super Nova's chance now grows with the share of Fireatacckite in the weapon:** 6% at a 10% share, up to 60% at 30%. Before, it was 60% from 10% on, as the wiki says; a build maker tested that it isn't. Weapons with 30% or more don't change.
+
+## 2026-12-27 - App: Voidstrider and Wendigo
+- **Full Voidstrider counts now:** after a dash your next hit deals 30% more. The app assumes you dash right before every skill, so its first hit gets it (without skills: a dash every 3 seconds), and never when you are macroing.
+- **A Wendigo's biggest hit has its two bonuses in it:** 15% more after dashing through the enemy, and 14% more under half health. They multiply.
+
+## 2026-12-27 - App: you stop attacking before a skill
+- **Before every skill the app now leaves out one swing's time of normal hits,** because a swing has to end before a skill starts. It depends on your attack speed. Every build with skills shows less damage: 2 to 5% for the build we checked, the most with slow weapons (Executioner's Greataxe, Grave Maker), the least with the Royal Guardian's Glaive.
+
 ## 2026-12-27 - App: skill damage was counted wrong
 - **Most skills do less damage than the app said, most of them 20% less, and some do more** (Ishigiri 13.44 times a normal hit in place of 9.6, Fourfold Slash 15.72 in place of 13.55, also Trick Spinner, Gap Closer, Lightning Flash, Rampage, Machbreaker and Falling Axekick). The numbers came from the wrong column of the build makers' sheet. Windcaller seen in the game (5.2 times a hit, not 6.5) and our own Roll Dice test both fit the right one, and theforge.gg gives the same numbers. Mutilate is 13.08 (it was 10.9): on the DPS dummy it did 9.76, probably because not all of its 12 hits land there. Tauntcry counts now, with 1.52.
 - Katana and Straight Sword gain from it; Great Axe, Colossal Sword and the others with 20% less lose. Look at your best build in the Optimizer again.

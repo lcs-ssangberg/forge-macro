@@ -47,7 +47,7 @@ APP_ID = "ForgeMacro.Forge"  # what the taskbar knows the window by
 QUIET_S = 150  # this long without a word from the page = its window is closed (a hidden one still asks once a minute)
 TOKEN = secrets.token_urlsafe(24)  # only our own page knows it: another website can't start the macro
 RAIDLOG = os.path.join(DATA, "raids.log")
-RAID_LINES = re.compile(r"raid \d|boss:|cycle|ERROR|STOPPED|sale says|rejoin|ALERT|totals|finished|calibration", re.I)
+RAID_LINES = re.compile(r"raid \d|boss:|guild:|cycle|ERROR|STOPPED|sale says|rejoin|ALERT|totals|finished|calibration", re.I)
 NOTIFY = os.path.join(HERE, "notify.json")
 OTHER = {  # what launcher.pyw has buttons for, besides its TOOLS
     "Discord test message": ["forge_topdown.py", "--test-message"], "Export logs": ["collect_logs.py"], "Send logs": ["collect_logs.py", "--send"],

@@ -25,6 +25,8 @@ paths:
   The goal is the time, not the win: old medians are 28 / 32 / 49 s for waves 8 / 9 / 10; variant `turn` in raid_stats.csv. `RealClick` turns shift lock off. Test: `tests/test_turn_aim.ahk`.
   Losses happen in wave 10 (two bosses; the logged "boss bar %" is the SUM of both). `DeathCheck` clicks the popup's **REVIVE** button; the word Revive on screen
   counts as dead, whatever the misread HP says.
+- Guild boss (`guild.ahk`, since 2026-12-27): on only when `%LOCALAPPDATA%\ForgeMacro\guild_times.txt` exists. `raids.ahk --live --guild-now` runs it once (no boss within 20 min: only the trip there and back). Loadout 1 there, 2 for raids; never click Save beside Equip.
+  `HitGuildBuff` = the purple "Prismatic Shift" / blue "Polar Shift" box bottom left (from a real Asura fight; only a weapon with those ores shows it, without it the macro stops hitting after 12 s). The trip worked live 2026-12-27, the boss itself not tried; pictures of the last boss: `guild_last\`. Tests: `test_raid_detect.ahk` with `research/guild/`. The user: the guild boss system changes after the week of 2026-12-27.
 - Screen sizes: the full chain works at 2880x1800 and a REAL fullscreen 1920x1080 (switch the display to test; a resized window lays the UI out differently).
   The 1080 E patch also fits real frames of 1366x768, 1440x900, 1600x900, 1680x1050, 1920x1200 and 2560x1440 (2026-12-24): no patch per width needed there.
   StarDesk's virtual screen: map, menus and rejoin worked on it at 1920x1080 (2026-12-24); it pulls other sizes back to that within seconds.

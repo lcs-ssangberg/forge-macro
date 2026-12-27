@@ -39,6 +39,7 @@ HitRaceOpen(s) => s.Find("Current Race", [0.38, 0.07, 0.62, 0.15])
 HitRaceClose(s) => s.Find("Close", [0.84, 0.05, 0.99, 0.14])
 ; the quest NPC by the temple door has an E prompt too: his "Daily Quest / Kage" label is above it (the door's has a countdown). ex, ey: the E, as fractions
 HitQuestNpc(s, ex, ey) => s.Find("Quest", [ex - 0.08, ey - 0.22, ex + 0.08, ey - 0.02]) ? true : (s.Find("Kage", [ex - 0.08, ey - 0.22, ex + 0.08, ey - 0.02]) ? true : false)
+HitQuestTalk(s) => s.FindRaw("i)^this\W*$", [0.72, 0.63, 0.82, 0.69])      ; talking to that NPC: the end of his answer 3, "I have no part in this." (read as "no.part"; 1 and 2 go on to the quest)
 
 ; ---- the boss half
 HitMapOpen(s) => s.FindRaw("i)^m[il1]n[il1]m[aeo]p$", [0.25, 0.18, 0.40, 0.28]) ? s.FindRaw("i)^m[il1]n[il1]m[aeo]p$", [0.25, 0.18, 0.40, 0.28]) : s.Find("waypoints to teleport", [0.55, 0.22, 0.82, 0.34])   ; the map window: its title (the world chat can run into it and merge with the word), else its "Click waypoints to teleport!" line (found at 1920x1080, 1280x720)
@@ -99,6 +100,34 @@ WaveNumber(s) {   ; the banner at the top centre ("CURRENT WAVE: 9"): the number
     return 0
 }
 
+; the guild boss (guild.ahk)
+HitGuildIsland(s) => s.Find("Guild Island", [0.25, 0.64, 0.50, 0.78])          ; "Go to Guild Island" on the guild tab (F4)
+HitMainWorld(s) => s.Find("Main World", [0.25, 0.64, 0.50, 0.78])              ; "Return to Main World" in its place: we are on the guild island
+HitEquipments(s) => s.Find("Equipments", [0.28, 0.69, 0.42, 0.77])             ; the inventory's bottom tab bar
+HitLoadouts(s) => s.Find("LOADOUTS", [0.76, 0.60, 0.90, 0.72])                 ; the title over the loadout buttons
+HitLoadoutOn(s) => s.Find("EQUIPPED", [0.80, 0.69, 0.88, 0.78])                ; beside the race of the selected loadout, when it is on
+HitEquip(s) => s.Find("Equip", [0.85, 0.69, 0.91, 0.77])
+HitHudLevel(s) => s.Find("Level", [0.0, 0.88, 0.08, 0.97])                     ; "Level 350", bottom left: not on a loading screen
+HitGuildBuff(s) => s.FindRaw("i)prismatic|^polar", [0, 0.65, 0.22, 0.92])   ; bottom left, from the first hit on: "Prismatic Shift: Blast Chip for 10s!" (purple), "Polar Shift: +10% Attack Speed for 10s!" (blue: Frost Star)
+LoadoutAt(title, n, gw) => {cx: title.cx + Round((-0.0110 + 0.0255 * (n - 1)) * gw), cy: title.cy + Round(0.0193 * gw)}   ; button n, from the title
+LOADOUT_EDGE := 18 / 2880      ; this far left of its middle a loadout button shows only its colour, not its number
+LoadoutLit(rgb) => ((rgb >> 16) & 255) - (rgb & 255) > 15                      ; the selected button is gold, the others grey
+GUILD_LATE_MIN := 2            ; still go this long after the time
+GuildTimes(text) {   ; "2:00, 14:30" -> [120, 870], minutes of the day
+    times := []
+    for part in StrSplit(text, ",", " `t`r`n")
+        if RegExMatch(part, "^(\d{1,2}):(\d\d)$", &m) && m[1] < 24 && m[2] < 60
+            times.Push(m[1] * 60 + m[2])
+    return times
+}
+
+GuildIn(times, now) {   ; minutes until the next boss (below 0: it was due just now), 9999 without times
+    best := 9999
+    for t in times
+        best := Min(best, Mod(t - now + GUILD_LATE_MIN + 1440, 1440) - GUILD_LATE_MIN)
+    return best
+}
+
 ; "not enough raid tickets": a GUESS at the wording (the first time it happens, raids.log shows the real text and no_tickets.png the frame).
 ; Whole words only, and the test checks it stays silent on every screenshot (the loot toast "Raid Ticket x1" must not trigger it).
 NO_TICKETS_RE := "i)\b(not enough|insufficient|don't have|do not have|no)\b[^|]{0,40}\braid tickets?\b|\braid tickets?\b[^|]{0,30}\b(required|needed)\b"
@@ -112,9 +141,10 @@ DETECTORS := [
     ["Mailbox", HitMailbox], ["ClaimAll", HitClaimAll], ["EventsMenu", HitEventsMenu], ["DailyClaim", HitDailyClaim], ["TowerCard", HitTowerCard], ["FindMatch", HitFindMatch],
     ["SoloRun", HitSoloRun], ["SquadLabel", HitSquadLabel], ["EnemiesLeft", HitEnemiesLeft],
     ["Victory", HitVictory], ["Failed", HitFailed], ["Disconnected", HitDisconnected], ["SignedOut", HitSignedOut], ["BossHp", HitBossHp], ["RevealAll", HitRevealAll], ["Retry", HitRetry], ["NoTicket", HitNoTicket], ["StashFull", HitStashFull],
-    ["GoToIsland", HitGoToIsland], ["MapOpen", HitMapOpen], ["TeleportAsk", HitTeleportAsk],
+    ["GoToIsland", HitGoToIsland], ["MapOpen", HitMapOpen], ["QuestTalk", HitQuestTalk], ["TeleportAsk", HitTeleportAsk],
     ["TeleportTarget", HitTeleportTarget], ["Yes", HitYes], ["BossLobby", HitBossLobby],
     ["ShopTab", HitShopTab], ["RaceMenuBtn", HitRaceMenuBtn], ["RaceOpen", HitRaceOpen], ["RaceClose", HitRaceClose],
     ["DiffNormal", HitDiffNormal], ["DiffMythic", HitDiffMythic], ["FightMythic", HitFightMythic],
     ["Skip", HitSkip], ["BossTicket", HitBossTicket], ["TicketCap", HitTicketCap], ["BossBar", HitBossBar],
+    ["GuildIsland", HitGuildIsland], ["MainWorld", HitMainWorld], ["Loadouts", HitLoadouts], ["LoadoutOn", HitLoadoutOn], ["Equip", HitEquip], ["GuildBuff", HitGuildBuff],
 ]

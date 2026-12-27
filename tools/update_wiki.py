@@ -309,6 +309,8 @@ def main():
     calc = {n[0].lower() + n[1:]: json.loads(pages[f"Data:{n}.json"]) for n in JSON_PAGES}
     # (the wiki's calculator says 30%, its page of the ore and the ore's text at 10% and 30% of the mix say 50%)
     next(o for o in calc["ores"]["ores"] if o["name"] == "Frost Star")["stats"]["glacier_chance"] = {"base": 50.0, "max": 50.0, "divisor": 100}
+    # (the wiki says 60% from 10% of the mix on; a build maker in the Discord tested that the chance grows with the share, 2026-12-27)
+    next(o for o in calc["ores"]["ores"] if o["name"] == "Fireatacckite")["stats"]["supernova_chance"] = {"base": 6.0, "max": 60.0, "divisor": 100}
     mods = {k: lua_table(pages[f"Module:{n}/Data"]) for k, n in MODULES.items()}
     names = [o["name"] for o in calc["ores"]["ores"]]
     # (some are spelled differently in the wiki's two lists: Blue Crystal / Blue Crystal Ore, Aurelia-no-Ki / Aurelia-No-Ki)

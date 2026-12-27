@@ -199,7 +199,7 @@ RaidsLogLines() {  ; show the main lines of raids.log in the output box (shared 
         raidsLogAt := f.Pos
         f.Close()
         for line in StrSplit(text, "`n", "`r") {
-            if RegExMatch(line, "^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d)  (.*)$", &m) && RegExMatch(m[2], "i)raid \d|boss:|cycle|ERROR|STOPPED|sale says|rejoin|ALERT|totals|finished|calibration")
+            if RegExMatch(line, "^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d)  (.*)$", &m) && RegExMatch(m[2], "i)raid \d|boss:|guild:|cycle|ERROR|STOPPED|sale says|rejoin|ALERT|totals|finished|calibration")
                 Say(m[1] "  " m[2])
         }
     }

@@ -20,9 +20,9 @@ var Calc = (function (E) {
   // damage reduction of armor pieces themselves (from the community's armour calculator: the wiki doesn't list it; its 5.3 for the helmet had mastery's 4 in it: the game's profile, 2026-12-24)
   var SET_REDUCTION = { "Dreadhorn's Helmet": 1.3, "Juggernaut's Chestplate": 5, "Juggernaut's Leggings": 5 };
   // what a race does with heavy attacks and with dashes, in weapon damage a second, each used as soon as it is ready. Macroing has no dashes (the user, 2026-12-24)
-  // shortcut: a dash every 3 s for the circles that come by chance (the base dash cooldown is on no page), and no time lost to dashing; make it a field when somebody measures it
-  var HEAVY = { 'Krampus': 2.5 / 10, 'Frost Wyrm': (1.75 + 3 * 0.75) / 10 };
-  var DASH = { 'Krampus': 2.5 / 10, 'Frost Wyrm': 1.25 / 10, 'Ice Dwarf': 1.1 / 12, 'Demon': 3 * 0.45 * 0.35 / 3, 'ArchAngel': 3 * 0.45 * 0.5 / 3 };
+  // shortcut: a dash every 3 s for the circles that come by chance (they have 3 s of cooldown themselves) and for full Voidstrider without skills; it can be done every 1.0 s (measured in the game 2026-12-27; Kitsune 0.78, ArchAngel 0.74; Surge takes off up to 75%), but a dash with no skill after it costs more swings than it gives, and no time lost to dashing; make it a field when somebody measures it
+  var DASH_EVERY = 3, HEAVY = { 'Krampus': 2.5 / 10, 'Frost Wyrm': (1.75 + 3 * 0.75) / 10 };
+  var DASH = { 'Krampus': 2.5 / 10, 'Frost Wyrm': 1.25 / 10, 'Ice Dwarf': 1.1 / 12, 'Demon': 3 * 0.45 * 0.35 / DASH_EVERY, 'ArchAngel': 3 * 0.45 * 0.5 / DASH_EVERY };
   // effects a hit sets off (not what comes by itself or when you are hit, and not Reverberation's echo: that deals damage only)
   var ON_HIT = ['explosion', 'fire', 'poison', 'smite', 'blackhole', 'lightning', 'smash', 'fox_claws', 'foxfire', 'archangel_smite', 'dark_smite', 'trident_toss', 'frost_slash',
     'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn', 'chain_lash'].map(function (k) { return k + '_dps'; });
@@ -183,12 +183,14 @@ var Calc = (function (E) {
     // shortcut: Bleed, Execute and the others are not counted; add them when it is known what they do
     var usable = mastery.skills.map(function (m, i) { return use(m, i); }).concat(mastery.skills.filter(function (m, i) { return m[0] === 'Roll Dice' && o.with_skills && +o.mastery >= 100 && !(((o.skills || {})[type] || [])[i] || [])[0]; }).map(function (m) { return use(m, mastery.skills.indexOf(m), true); })).filter(function (s) { return s.swings > 0; }).sort(function (x, y) { return y.swings - x.swings; });
     usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { if (c.of !== a.of) { sets.push([a, c], [a, c, true]); } }); });
+    // Full Voidstrider: the first hit within 2 s of a dash deals 30% more (the wiki; E-Walker in the game's Discord, 2026-12-27). With skills: a dash in the pause before each one, for its first hit; more dashes would cost swings
+    var full = fullSet(ARMOR.map(function (s) { return (items[s] || {}).name; })), focus = full === 'Shogun' ? 1.5 : full === 'Voidstrider' && !o.macro ? 0.3 : 0, charges = focus && (full === 'Shogun' ? (+o.blocks || 0) / 3 : 1 / DASH_EVERY);
     var pick = null, echo = plain.weapon_dps ? plain.reverberation_dps / plain.weapon_dps : 0;   // (Reverberation: every hit of a skill is a hit of its own and can echo, as a swing does: the user, 2026-12-27)
     sets.forEach(function (list) {
-      var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together);
+      var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together, plain.attack_rate ? Math.round(1000 / plain.attack_rate) / 1000 : 0);   // (rounded: rhythm() keeps what it has worked out)
       function sum(f) { return list.reduce(function (t, s, i) { return t + f(s, i) * when.casts[i]; }, 0); }
-      var p = { list: list, together: together, casts: when.casts, busy: sum(function (s) { return s.cast; }), hits: sum(function (s) { return s.hits; }), swings: sum(function (s) { return s.swings; }) };
-      if (p.busy >= 1 - 1e-9) { return; }
+      var p = { list: list, together: together, casts: when.casts, busy: Math.min(1, sum(function (s) { return s.cast; }) + when.wait), hits: sum(function (s) { return s.hits; }), swings: sum(function (s) { return s.swings; }) };
+      if (p.busy - when.wait >= 1 - 1e-9) { return; }
       // Ewalkerite: so much a second, from the moment a skill is pressed (its cast too: the user, 2026-12-24), all spent on the next one
       p.boosts = when.free.map(function (f) { return (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience * f) / 100); });
       var bare = plain.attack_rate * (1 - p.busy);
@@ -197,7 +199,8 @@ var Calc = (function (E) {
       p.marks = when.marked.map(function (x) { return 1 + when.more * x; }); p.swingMark = 1 + when.more * when.idle; p.timeMark = 1 + when.more * when.share; p.more = when.more; p.share = when.share;
       p.effectMark = (bare * p.swingMark + sum(function (s, i) { return s.swings * p.marks[i]; })) / (bare + p.swings);
       p.dps = hit * sum(function (s, i) { return s.swings * p.boosts[i] * p.marks[i]; });
-      p.gain = p.dps * (1 + echo) + (plain.weapon_dps + plain.reverberation_dps) * ((1 - p.busy) * p.swingMark - 1) + effects * ((bare + p.swings) * p.effectMark / plain.attack_rate - 1);   // (about: cooldowns left out)
+      p.first = hit * sum(function (s, i) { return s.swings / s.hits * p.boosts[i] * p.marks[i]; });   // (the first hit of each)
+      p.gain = (full === 'Voidstrider' ? focus * p.first : 0) + p.dps * (1 + echo) + (plain.weapon_dps + plain.reverberation_dps) * ((1 - p.busy) * p.swingMark - 1) + effects * ((bare + p.swings) * p.effectMark / plain.attack_rate - 1);   // (about: cooldowns left out)
       if (!pick || p.gain > pick.gain) { pick = p; }
     });
     if (pick && hit) {
@@ -235,12 +238,11 @@ var Calc = (function (E) {
     b.total_dps += b.race_moves_dps;
     b.hp = hp.hp; b.ehp = hp.ehp; b.defence = hp;
     // Full Shogun: after 3 blocks or parries the next hit deals 150% more, a swing or the first hit of a skill, whichever comes first, and only that one hit (the user, 2026-12-27)
-    var focus = fullSet(ARMOR.map(function (s) { return (items[s] || {}).name; })) === 'Shogun' ? 1.5 : 0, charges = focus && (+o.blocks || 0) / 3;
     var big = mastery.skills.reduce(function (t, m) { var s = SKILLS[m[0]]; return s && s[0] <= (+o.mastery || 0) ? Math.max(t, s[1] * (1 + focus / s[3])) : t; }, 1 + focus);
-    b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100);   // (Ewalkerite charged up)
+    b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100) * (wendigo ? 1.14 / prey * (o.macro ? 1 : 1.15) : 1);   // (Ewalkerite charged up; a Wendigo's enemy is under half health, and its dash multiplies: E-Walker)
     if (charges) {   // (on average it falls on an average hit: the swings between the skills and every hit of those)
       var rate = b.attack_rate * (1 - b.skills_busy) + (b.skills_dps ? pick.hits : 0);
-      b.focus_dps = rate ? focus * Math.min(1, charges / rate) * (b.weapon_dps + b.skills_dps) : 0;
+      b.focus_dps = full === 'Voidstrider' && b.skills_dps ? focus * pick.first : rate ? focus * Math.min(1, charges / rate) * (b.weapon_dps + b.skills_dps) : 0;
       b.total_dps += b.focus_dps;
     }
     b.life_steal = hp.life_steal;
@@ -263,23 +265,25 @@ var Calc = (function (E) {
 
   /* How often a second each skill is used and how long ago another one was pressed then (`free`). The stronger one comes first in the list and goes first when both are
      ready; with `together` it waits until the other can follow right behind it, so that it gets the whole build-up of Ewalkerite. */
+  // For one whole swing (with the attack speed in it) before a skill nothing is swung: a swing has to end before a skill starts (the user, 2026-12-27). Not between two skills right behind each other
   var RHYTHMS = {};
-  function rhythm(list, together) {
-    var key = together + list.map(function (s) { return s.every + ',' + s.cast + ',' + (s.mark || ''); }).join();
+  function rhythm(list, together, swing) {
+    var key = together + ',' + swing + ',' + list.map(function (s) { return s.every + ',' + s.cast + ',' + (s.mark || ''); }).join();
     if (RHYTHMS[key]) { return RHYTHMS[key]; }
-    var ready = [0, 0], n = [0, 0], free = [0, 0], t = 0, from = 0, last = 0, rest = 0, till = 0, idle = 0, casting = [0, 0], mark = list.reduce(function (x, s) { return s.mark || x; }, null);
+    var ready = [0, 0], n = [0, 0], free = [0, 0], t = 0, from = 0, last = 0, rest = 0, till = 0, idle = 0, lit = 0, wait = 0, casting = [0, 0], mark = list.reduce(function (x, s) { return s.mark || x; }, null);
     function marked(a, z) { return Math.max(0, Math.min(z, till) - a); }   // (seconds of a to z in which the enemy takes more damage)
     for (var i = 0; i < 220; i++) {
-      if (i === 20) { from = t; n = [0, 0]; free = [0, 0]; rest = 0; idle = 0; casting = [0, 0]; }   // (settled)
+      if (i === 20) { from = t; n = [0, 0]; free = [0, 0]; rest = 0; idle = 0; lit = 0; wait = 0; casting = [0, 0]; }   // (settled)
       var k = together ? i % 2 : 0, at = Math.max(t, ready[0]);
       if (together) { at = k ? Math.max(t, ready[1]) : Math.max(at, ready[1] - list[0].cast); }
       else if (list[1] && at > Math.max(t, ready[1])) { k = 1; at = Math.max(t, ready[1]); }
-      idle += marked(t, at); casting[k] += marked(at, at + list[k].cast);
-      n[k]++; rest += at - t; free[k] += at - last; last = at; ready[k] = at + list[k].every; t = at + list[k].cast;
+      var stop = Math.max(t, at - swing);
+      idle += marked(t, at); lit += marked(t, stop); wait += at - stop; casting[k] += marked(at, at + list[k].cast);
+      n[k]++; rest += stop - t; free[k] += at - last; last = at; ready[k] = at + list[k].every; t = at + list[k].cast;
       if (list[k].mark) { till = t + mark[1]; }
     }
     return (RHYTHMS[key] = { casts: list.map(function (s, j) { return n[j] / (t - from); }), free: list.map(function (s, j) { return n[j] ? free[j] / n[j] : 0; }),
-      more: mark ? mark[0] / 100 : 0, marked: list.map(function (s, j) { return n[j] && s.cast ? casting[j] / n[j] / s.cast : 0; }), idle: rest ? idle / rest : 0, share: (idle + casting[0] + casting[1]) / (t - from) });
+      more: mark ? mark[0] / 100 : 0, marked: list.map(function (s, j) { return n[j] && s.cast ? casting[j] / n[j] / s.cast : 0; }), idle: rest ? lit / rest : 0, wait: wait / (t - from), share: (idle + casting[0] + casting[1]) / (t - from) });
   }
 
   function lightPieces(G, items) { return ARMOR.filter(function (s) { return (G.pieces[(items[s] || {}).name] || {}).category === 'Light'; }).length; }

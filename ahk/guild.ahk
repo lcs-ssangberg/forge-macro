@@ -1,0 +1,161 @@
+#Requires AutoHotkey v2.0
+; The guild boss (Fallen Guardian), between raids. Included by raids.ahk, which has the helpers (Act, Nap, WaitFor, Log, RejoinGame...).
+; Off unless %LOCALAPPDATA%\ForgeMacro\guild_times.txt has the times of the boss on this PC's clock, e.g. 2:00,8:00,14:00,20:00
+; Before a raid or the raid boss that would not end in time: loadout 1 (low damage) -> F4 -> Go to Guild Island -> wait. A guild member summons
+; the boss and the game teleports everybody to it -> right, attacking after 2 s, until the buff popup shows we hit it (the user, 2026-12-27) -> back 4 s -> stand
+; still until the boss bar is gone -> rejoin the game (that is the way back) -> loadout 2 -> the raids go on.
+; raids.ahk --live --guild-now does it once by itself; with no boss within GUILD_NOW_MIN minutes it only goes there and comes back.
+
+GUILD_LOADOUT := 1             ; the user, 2026-12-27: 1 = mining, low damage (no big weapons at the guild boss), 2 = raids
+RAID_LOADOUT := 2
+GUILD_RAID_MIN := 11           ; no new raid when the boss is this near: a raid takes ~4 min, the loadout and the trip ~1.5, and be there 5 min early (the user, 2026-12-27)
+GUILD_CYCLE_MIN := 20          ; ... and no new raid boss: its lobby opens every 10 min. shortcut: this can wait up to 19 min on the island, stop the lobby wait instead if that costs too much
+GUILD_WAIT_MIN := 10           ; no boss bar this long after the time: go back
+GUILD_NOW_MIN := 20
+GUILD_SWING_MS := 2000         ; right without attacking first
+GUILD_HIT_MS := 12000          ; no popup this long after the start: walk back anyway
+GUILD_BACK_MS := 4000
+GUILD_KILL_MS := 600000
+GUILD_DIR := EnvGet("LOCALAPPDATA") "\ForgeMacro"   ; (raids.ahk sets LOGDIR only after its includes have run)
+GUILD_MARK := GUILD_DIR "\guild_loadout.txt"   ; there while the guild boss's loadout may be on: a restart puts the raid loadout back first
+gGuildTimes := []
+try gGuildTimes := GuildTimes(FileRead(GUILD_DIR "\guild_times.txt"))
+guildWent := 0
+
+GuildDue(within) => gMode = "live" && GuildIn(gGuildTimes, A_Hour * 60 + A_Min) <= within && (!guildWent || A_TickCount - guildWent > 3600000)
+
+GuildBoss() {   ; from the island or the hub, with no menu open
+    global guildWent
+    guildWent := A_TickCount                    ; (first: an error here must not send us back again and again)
+    mins := GuildIn(gGuildTimes, A_Hour * 60 + A_Min)
+    Log("guild: going to the guild island" (mins < 1440 ? ", the boss is due in " mins " min" : ""))
+    try {
+        CloseEvents()
+        SetLoadout(GUILD_LOADOUT)
+        GoToGuildIsland()
+        if mins <= GUILD_NOW_MIN
+            GuildFight(A_TickCount + (mins + GUILD_WAIT_MIN) * 60000)
+        else
+            Log("guild: no boss soon: only the trip")
+    } catch as e {
+        if e.Message = "quit" || e.Message = "disconnected"
+            throw e
+        Alert("Guild boss missed", e.Message, "default")
+        try RunWait(Format('"python" "{1}\..\capture_shot.py" "{2}\guild_error.png"', A_ScriptDir, LOGDIR), , "Hide")
+    }
+    ReleaseAll()
+    RejoinGame()
+    CloseEvents()
+    SetLoadout(RAID_LOADOUT)
+    Log("guild: done, back to the raids")
+}
+
+SetLoadout(n) {   ; T -> Equipments -> the loadout's number -> Equip. Never Save, beside it: that overwrites the loadout
+    Log("guild: loadout " n)
+    if n != RAID_LOADOUT && !FileExist(GUILD_MARK)
+        FileAppend(n, GUILD_MARK)
+    if !HitShopTab(Scan.Screen())               ; (T toggles)
+        Act("key", "t", "open the inventory")
+    WaitFor(HitEquipments, STEP_TIMEOUT_MS, "the Equipments tab")
+    Nap(800)                                    ; (the panel slides up)
+    r := WaitStable(HitEquipments, STEP_TIMEOUT_MS, "the Equipments tab")
+    Act("click", r.hit, "Equipments", r.s)
+    r := WaitStable(HitLoadouts, STEP_TIMEOUT_MS, "the loadouts")
+    at := LoadoutAt(r.hit, n, r.s.gw)
+    Loop 3 {
+        Act("click", at, "loadout " n, r.s)
+        Nap(700)
+        p := r.s.Pt(at)
+        if chosen := LoadoutLit(PixelGetColor(p.x - Round(LOADOUT_EDGE * r.s.gw), p.y))
+            break
+    }
+    if !chosen
+        throw Error("loadout " n " could not be selected")
+    s := Scan.Screen()
+    if !HitLoadoutOn(s) {
+        if !(eq := HitEquip(s))
+            throw Error("no Equip button for loadout " n)
+        Act("click", eq, "Equip", s)
+        WaitFor(HitLoadoutOn, STEP_TIMEOUT_MS, "loadout " n " to be equipped")
+    }
+    Act("key", "t", "close the inventory")
+    WaitFor((t) => !HitShopTab(t), STEP_TIMEOUT_MS, "the inventory to close")
+    if n = RAID_LOADOUT && FileExist(GUILD_MARK)
+        FileDelete(GUILD_MARK)
+}
+
+GoToGuildIsland() {
+    Act("key", "F4", "open the guild tab")
+    r := WaitStable((s) => HitGuildIsland(s) || HitMainWorld(s), STEP_TIMEOUT_MS, "Go to Guild Island")
+    if HitMainWorld(r.s) {                      ; (a restart can find us there)
+        Act("key", "F4", "close the guild tab")
+        Log("guild: on the guild island already")
+        return
+    }
+    Loop 2 {
+        Act("click", r.hit, "Go to Guild Island", r.s)
+        try {
+            WaitFor((s) => !HitHudLevel(s), 15000, "the trip to the guild island")   ; (the loading screen hides the HUD)
+            break
+        } catch as e {
+            if e.Message = "quit" || A_Index = 2
+                throw e
+            Log("guild: still here: clicking again")
+        }
+    }
+    WaitFor(HitHudLevel, 90000, "the guild island to load")
+    Nap(3000)
+    CloseEvents()
+    Log("guild: on the guild island")
+}
+
+GuildFight(giveUp) {
+    note := 0
+    Loop {                                      ; wait for the summoning
+        Nap(200)
+        s := Scan.Look()
+        if HitBossHp(s)
+            break
+        if A_TickCount > giveUp
+            throw Error("no guild boss showed up")
+        if A_TickCount > note {                 ; (also: a quiet log makes the watchdog restart us)
+            Log("guild: waiting for the boss. On screen: " SubStr(StrReplace(s.text, "`n", " | "), 1, 200))
+            note := A_TickCount + 60000
+            TapKey("Space")                     ; (Roblox disconnects after 20 min without a key)
+        }
+    }
+    Log("guild: the boss is here: " SubStr(StrReplace(s.text, "`n", " | "), 1, 300))
+    try DirDelete(LOGDIR "\guild_last", true)
+    try Run(Format('"python" "{1}\..\capture_shot.py" "{2}\guild_last" 60 500', A_ScriptDir, LOGDIR), , "Hide")   ; 30 s of pictures, only the last boss is kept
+    EquipWeapon()
+    t0 := A_TickCount
+    Loop {
+        Nap(30)
+        t := A_TickCount - t0
+        if !gHeldKeys.Has("d")                  ; (a pause lets go of everything)
+            KeyDown("d")
+        if t >= GUILD_SWING_MS
+            AttackDown()
+        s := Scan.Look()
+        if hit := HitGuildBuff(s)
+            break
+        if t > GUILD_HIT_MS
+            break
+    }
+    Log("guild: " (hit ? "the buff popup shows: the boss is hit" : "no buff popup in " GUILD_HIT_MS // 1000 " s") ". On screen: " SubStr(StrReplace(s.text, "`n", " | "), 1, 300))
+    ReleaseAll()
+    KeyDown("s")
+    Nap(GUILD_BACK_MS)
+    KeyUp("s")
+    gone := 0, end := A_TickCount + GUILD_KILL_MS, note := 0
+    while gone < 8 && A_TickCount < end {       ; (8 looks, like the raid boss: the bar is not read every time)
+        Nap(1000)
+        gone := HitBossHp(Scan.Look()) ? 0 : gone + 1
+        if A_TickCount > note {
+            Log("guild: waiting until the boss is dead")
+            note := A_TickCount + 60000
+        }
+    }
+    Log("guild: " (gone >= 8 ? "the boss is dead" : "the boss still lives after " GUILD_KILL_MS // 60000 " min: leaving"))
+    Nap(15000)                                  ; the loot
+}

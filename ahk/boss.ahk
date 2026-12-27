@@ -238,6 +238,11 @@ EnterLobby(open := false) {
                 KeyUp("w")
                 Nap(400)
             }
+            if no := HitQuestTalk(s := Scan.Screen()) {   ; (his label was missed on the way and E went to him: 12 minutes of E at an open conversation, 2026-12-27)
+                Log("boss: E went to the quest NPC, not the boss door: saying no and trying the door again")
+                Act("click", no, "I have no part in this", s)
+                Nap(4000)                       ; (he answers first; from the same spot E then opened the lobby)
+            }
             Act("key", "e", "interact with the door")
             try {
                 WaitFor(HitBossLobby, 6000, "the Boss Lobby")
