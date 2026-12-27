@@ -4,10 +4,11 @@ const RARITY = { common: '#b6b3c2', uncommon: '#6fd08c', rare: '#6cb4f5', epic: 
 const PARTS = ['#b9a2ff', '#e9bd63', '#7fdba5', '#6fb7ff', '#ff9aa8', '#ffb27a', '#7fe3e0', '#e79bf0', '#c5d96c', '#9aa6d6', '#d9c7a0'];
 const SLOT_NAMES = { weapon: 'Weapon', helmet: 'Helmet', chestplate: 'Chestplate', leggings: 'Leggings', necklace: 'Necklace', earring: 'Earring', ring: 'Ring', belt: 'Belt', golem1: 'Golemite 1', golem2: 'Golemite 2' };
 const MAIN = { necklace: 'Vitality %', earring: 'Weapon Damage %', ring: 'Lethality %', belt: 'Main stat %' };
-const PAGES = [['calc', 'Calculator'], ['opt', 'Optimizer'], ['gear', 'Gear'], ['guide', 'Guide']];
+const PAGES = [['calc', 'Calculator'], ['opt', 'Optimizer'], ['rank', 'Ranking'], ['gear', 'Gear'], ['guide', 'Guide']];
 const ICONS = {   // drawn in a 24 x 24 box
   calc: 'M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01',
   opt: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4',
+  rank: 'M4 20h16M5 20v-6h5v6M10 20V6h5v14M15 20v-9h4v9',
   gear: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z',
   guide: 'M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1zM12 6v14',
 };
@@ -38,7 +39,7 @@ const WORDS = {
   'Gear, pieces and setups': 'Gear is everything you own. A setup says which piece you wear in each slot, so one piece can be in two setups: change it, and it changes in both, unless you press "Make it separate".',
 };
 let D, G, CAPS, store, setup, page = 'calc', slot = 'weapon';
-const ui = { folds: {}, guide: 'Basics', gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '',
+const ui = { folds: {}, guide: 'Basics', gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '', rank: 'end', rankSkills: true, rankAll: false,
   one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false, traits: '', deep: false } };
 
 /* h('div', {class: 'x', onclick: f}, children...): text is always text, never HTML */
@@ -265,6 +266,21 @@ const view = {
       kinds.length > 1 && h('div', { class: 'row chips', style: 'margin-bottom:14px' }, ['', ...kinds].map(k => h('button', { class: 'chip' + (k === ui.kind ? ' on' : ''), 'aria-pressed': String(k === ui.kind), onclick: () => { ui.kind = k; render(); } }, k ? kindName(k) : 'All'))),
       store.items.length ? box : h('p', { class: 'dim' }, 'No gear yet. Add your weapon and armor, then see what they do in the calculator.')];
   },
+  rank() {   // every weapon in the same build, as AlohTea's lists in the Discord
+    const lists = [['end', 'Endgame'], ['noinv', 'No Invertite'], ['late', 'Late game'], ['base', 'Bare weapon'], ['mine', 'My gear']], about = { end: "AlohTea's endgame build", noinv: 'The endgame build without Invertite', late: 'The endgame build without Invertite, Aidaite and Ewalkerite',
+      base: 'Only the weapon at 100% quality: no ore traits, armor, accessories or race', mine: `What you wear in "${setup.name}", with your ores and runes on every weapon` }[ui.rank];
+    const b = ui.rank === 'mine' ? { items: worn(), o: setup.o } : Calc.rankingBuild(ui.rank), top = [head('Ranking', 'Every weapon in the same build, by damage a second.', seg('Which build', lists, ui.rank, k => { ui.rank = k; ui.rankAll = false; }))];
+    if (!b.items.weapon) return [top, h('div', { class: 'card' }, h('p', { class: 'dim', style: 'margin-top:0' }, 'Fill in your weapon first: its ores and runes are used for all of them.'), h('button', { class: 'go', onclick: () => go('calc') }, 'Fill in my gear'))];
+    const l = Calc.weapons(G, b.items, Object.assign({}, b.o, { with_skills: ui.rankSkills, stars: setup.o.stars, skill_delay: setup.o.skill_delay }), 'dps'), digits = l[0].dps < 1000 ? 1 : 0, own = itemIn('weapon')?.name;
+    const ores = Calc.SLOTS.filter(s => b.items[s]?.ores?.length && s !== 'golem2').map(s => h('div', { class: 'small' }, h('span', { class: 'dim' }, `${s === 'golem1' ? 'Golemites' : b.items[s].kind || s === 'weapon' ? SLOT_NAMES[s] : b.items[s].name}: `), b.items[s].ores.map(x => `${x[1]}${s === 'weapon' && ui.rank !== 'mine' ? '%' : ''} ${x[0]}`).join(', ')));
+    return [top, h('div', { class: 'card' }, h('div', { class: 'row between' }, h('span', {}, h('span', { class: 'dim' }, 'Build used: '), h('b', {}, about)), tick('Count skills', ui.rankSkills, v => { ui.rankSkills = v; render(); })),
+        ui.rank !== 'mine' && ui.rank !== 'base' && fold('rank', false, 'Show the ores and gear', ores, h('p', { class: 'dim small' }, 'Frost Wyrm, +20% Damage Boost, everything at +9, four Eclipse accessories with top rolls, mastery and skill upgrades at their highest, standing still.'))),
+      h('div', { class: 'card' }, h('table', {}, h('tr', {}, ['', '', 'Weapon', 'Type', 'Damage a second', '', ui.rankSkills && 'Skills'].filter(t => t !== false).map(t => h('th', {}, t))),
+          l.slice(0, ui.rankAll ? l.length : 20).map((w, i) => h('tr', {}, h('td', { class: 'dim num' }, i + 1), h('td', { style: 'width:50px' }, pic(D.weapons[w.name].image, w.name)), h('td', {}, h('b', {}, w.name), w.name === own && h('span', { class: 'gold small' }, ' yours')), h('td', { class: 'dim' }, w.type),
+            h('td', { class: 'num' }, fmt(w.dps, digits)), h('td', { style: 'width:22%' }, h('div', { class: 'bar' }, h('i', { style: `width:${100 * w.dps / l[0].dps}%` }))), ui.rankSkills && h('td', { class: 'small dim' }, w.skills.join(', ') || '–')))),
+        !ui.rankAll && h('button', { style: 'margin-top:12px', onclick: () => { ui.rankAll = true; render(); } }, `Show all ${l.length}`)),
+      h('p', { class: 'dim small' }, 'The best ores and armor differ a little for each weapon, so close ones can swap places in their own best build: the Optimizer finds that. Constellations and your skill delay count as set in the Calculator.')];
+  },
   guide() {
     const tabs = ['Basics', 'Ores', 'Weapons', 'Armor', 'Races', 'Runes', 'Accessories', 'Skills', 'Synergies', 'Stat caps'], match = x => JSON.stringify(x).toLowerCase().includes(ui.find.toLowerCase());
     const table = (heads, rows) => h('table', {}, h('tr', {}, heads.map(t => h('th', {}, t))), rows), named = (x, name, kind) => [h('td', { style: 'width:50px' }, pic(x.image, name)), h('td', {}, kind ? h('button', { class: 'flat iname', style: `color:${colour(x.rarity)}`, onclick: () => details({ kind, name, ores: [], rows: [], quality: 100, enhance: 0 }) }, name) : h('span', { class: 'iname', style: `color:${colour(x.rarity)}` }, name), h('div', { class: 'dim small' }, x.rarity || ''))];
@@ -311,7 +327,7 @@ function skillBox(o) {   // the three skills of the weapon: known numbers, or ty
   const mine = i => ((o.skills ||= {})[type] ||= [[0, 0], [0, 0], [0, 0]])[i];
   const now = i => o.skills?.[type]?.[i] || [0, 0];
   return fold('skills', false, `Skills of the ${type}`, h('p', { class: 'dim small' }, 'The two skills that add the most are counted (you have two slots), if your weapon mastery has opened them. While a skill is being used you do not swing: that time is taken off, but every hit of a skill can set off ore effects too, and they get its damage. The grey numbers are from build makers in the Discord, Mutilate and Roll Dice (its average) measured in the game; type your own over them if you measured something else. A skill has one active upgrade at a time: the app takes Cooldown, at the maximum unless you change it (set it to 0 if you use another one: what Bleed, Execute and the others do is not counted). Roll Dice gets Luck at its maximum in place of it when that gives more, from mastery 100 on. The Cooldown levels go for every weapon type, in the Optimizer too, as your mastery does.'),
-    h('div', { class: 'fields' }, field('Delay before you press a skill (s)', number(o.skill_delay || '', v => { o.skill_delay = v; }, { min: 0, max: 5, step: 0.1, placeholder: 0 }), `0: the moment it is ready, which gives the most damage. Finishing a swing first costs about ${fmt(0.5 / Calc.evaluate(G, worn(), o).attack_rate, 2)} seconds with this setup. The Optimizer uses it too.`)),
+    h('div', { class: 'fields' }, field('Delay before you press a skill (s)', number(o.skill_delay || '', v => { o.skill_delay = v; }, { min: 0, max: 5, step: 0.1, placeholder: 0 }), `0: the moment it is ready, which gives the most damage. That you start no swing in the last ${fmt(1 / Calc.evaluate(G, worn(), o).attack_rate, 2)} seconds before it (one swing with this setup) is counted already. The Optimizer uses it too.`)),
     skills.map((s, i) => h('div', { class: 'skill' }, h('div', {}, h('b', {}, s[0]), h('div', { class: 'dim small' }, `${s[1]} Every ${s[2]} s without upgrades.`)), h('div', { class: 'fields' },
       field('Damage, % of a normal hit', number(now(i)[0] || '', v => { mine(i)[0] = v; }, { min: 0, placeholder: Math.round(Calc.SKILLS[s[0]]?.[1] * 100) || '' })), field('Time it takes (s)', number(now(i)[1] || '', v => { mine(i)[1] = v; }, { min: 0, placeholder: Calc.SKILLS[s[0]]?.[2] || '' })),
       field('Cooldown upgrade, 0 to 5', number(o.cooldowns?.[i] || '', v => { (o.cooldowns ||= [5, 5, 5])[i] = v; }, { min: 0, max: 5, placeholder: 0 }), '6% shorter a level.')))));
@@ -349,7 +365,7 @@ function openCode(text) {   // someone else's: only known names and plain number
     made.push(it); slots[s] = it.id;
   }
   if (!made.length) throw new Error('There is no gear in this code.');
-  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true, macro: c.o?.macro === true };
+  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true, macro: c.o?.macro === true, stars: c.o?.stars !== false };
   for (const k of ['mastery', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks']) o[k] = num(c.o?.[k]);
   o.mastery = o.mastery || 100; o.skill_delay = Math.min(5, num(c.o?.skill_delay));
   o.cooldowns = Array.isArray(c.o?.cooldowns) ? [0, 1, 2].map(i => Math.min(5, num(c.o.cooldowns[i]))) : [5, 5, 5];
@@ -456,7 +472,12 @@ function youFields() {
     field('Weapon mastery', number(o.mastery, v => { o.mastery = v; }, { min: 0, max: 100 }), 'Your level with this weapon type: it opens skills and gives bonuses.'),
     field('How you play', select(o.macro ? 'macro' : 'play', [['play', 'Playing: everything'], ['macro', 'Macroing: standing still']], v => put('macro', v === 'macro')), 'Macroing: no movement, dashes, blocks or parries. Playing: also what your race does with those, as often as it can.'),
     tick('At night', o.night !== false, v => put('night', v), 'Moon Knight and other night bonuses count.'),
-    tick('Count skills', !!o.with_skills, v => put('with_skills', v), 'Your two best skills, whenever they are ready.')];
+    tick('Count skills', !!o.with_skills, v => put('with_skills', v), 'Your two best skills, whenever they are ready.'),
+    tick('Count constellations', o.stars !== false, v => put('stars', v), 'Aidaite in armor. On: your damage is a range, from the worst constellation to the best, each complete the whole fight. Everything that compares builds uses the average. How they really build up in a fight has not been measured.')];
+}
+function damageOf(r, items, o) {   // "180,000 – 210,000" when a constellation comes by chance, or one number
+  const x = Calc.starRange(G, items, o);
+  return x ? { text: `${fmt(x[0])} – ${fmt(x[1])}`, note: `${fmt(r.total_dps)} on average` } : { text: fmt(r.total_dps), note: '' };
 }
 /* What is missing or does nothing in the open setup: [text, button, what it does] */
 function toFix(me) {
@@ -606,13 +627,13 @@ function results(quick) {
   const box = $('#results');
   if (!box) return;
   $('#next')?.replaceChildren(nextUp()); $('#improve')?.replaceChildren(...improveCard());
-  const r = Calc.evaluate(G, worn(), setup.o), d = r.defence;
+  const r = Calc.evaluate(G, worn(), setup.o), d = r.defence, dmg = damageOf(r, worn(), setup.o);
   const parts = Object.entries(r).filter(([k, v]) => /_dps$/.test(k) && v > 0 && !['total_dps', 'min_dps', 'max_dps'].includes(k)).sort((a, b) => b[1] - a[1]);
   const line = (t, v, word) => h('div', { class: 'line' }, h('span', { class: 'dim' }, t, word && [' ', help(word)]), h('span', { class: 'num' }, v)), big = (t, v, cls, about) => h('div', {}, h('div', { class: 'dim small' }, t, about, ' ', help(t)), h('div', { class: 'big num ' + (cls || '') }, fmt(v)));
-  $('#sum').replaceChildren(big('Damage a second', r.total_dps, 'gold'), big('Gear score', r.gear_score, '', ' (about)'), big('Health', r.hp, 'good'), big('EHP', r.ehp), big('Healing a second', r.heal_ps));
+  $('#sum').replaceChildren(h('div', {}, h('div', { class: 'dim small' }, 'Damage a second ', help('Damage a second')), h('div', { class: 'big num gold' }, dmg.text), dmg.note && h('div', { class: 'dim small' }, dmg.note)), big('Gear score', r.gear_score, '', ' (about)'), big('Health', r.hp, 'good'), big('EHP', r.ehp), big('Healing a second', r.heal_ps));
   const cards = [h('div', { class: 'card' }, h('h3', {}, 'Damage'), line('Damage on the weapon', fmt(r.forged_damage, 1)), line('Ore multiplier', '×' + fmt(r.avg_power, 2), 'Multiplier'), line('Hits a second', fmt(r.attack_rate, 2)),
     setup.o.with_skills && line('Skills counted', r.skills_used.join(', ') || 'none: casting costs more than it adds'),
-    r.skills_dps > 0 && line('Time spent on skills', fmt(100 * r.skills_busy) + '%'),
+    r.skills_dps > 0 && line('Time not swinging, for skills', fmt(100 * r.skills_busy) + '%'),
     r.marked && r.skills_dps > 0 && line(`Enemy takes +${fmt(r.marked[0])}% damage`, fmt(r.marked[1]) + '% of the time'),
     r.skill_dmg > 0 && line('Skill Damage' + (r.defence.patience && r.skills_dps > 0 ? ' (average)' : ''), '+' + fmt(r.skill_dmg) + '%'),
     parts.length > 1 && fold('from', false, 'Where it comes from', parts.map(([k, v]) => line(effect(k.slice(0, -4)), `${fmt(v)} · ${fmt(100 * v / r.total_dps)}%`)))),
@@ -658,7 +679,7 @@ function simulate() {   // the same fight hit by hit, in the worker; only the ne
 function compare(r) {   // this setup beside another one, in the same fight
   const box = $('#compare'), others = store.setups.filter(s => s !== setup), head = h('h3', { style: 'margin:0' }, 'Compare with another setup');
   if (!others.length) { box.replaceChildren(head, h('p', { class: 'dim', style: 'margin-bottom:0' }, 'You have one setup. Press "Copy setup" above, change a piece in the copy ("Make it separate" first), and see here what it does.')); return; }
-  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'skill_delay', 'macro', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
+  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'stars', 'skill_delay', 'macro', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
   const x = Calc.evaluate(G, worn(b), Object.assign({}, b.o, same)), pc = k => e => 100 * e[k], mine = worn(), theirs = worn(b);
   const rows = [['Damage a second', e => e.total_dps], ['Biggest hit', e => e.nuke], ['Gear score (about)', e => e.gear_score], ['Health', e => e.hp], ['EHP (effective HP)', e => e.ehp], ['Healing a second', e => e.heal_ps], ['Hits a second', e => e.attack_rate, 2], ['Lethality', pc('lethality'), 1, '%'], ['Critical Chance', pc('crit_chance'), 1, '%'],
     ['Critical Damage', pc('crit_dmg'), 1, '%'], ['Attack Speed', pc('atk_speed'), 1, '%'], ['Vitality', e => e.defence.vitality, 1, '%'], ['Damage reduction', e => e.defence.reduction, 1, '%'], ['Life Steal', e => e.life_steal, 1, '%'], ['Skill Damage', e => e.skill_dmg, 1, '%']];
@@ -757,9 +778,9 @@ function wearBuild(r, from) {   // as a new setup, so nothing you had changes
 }
 function best() {
   if (!ui.best || ui.best.setup !== setup) return null;
-  const { r, want, before } = ui.best, e = Calc.evaluate(G, r.items, r.o), set = Calc.fullSet(Calc.ARMOR.map(s => r.items[s]?.name));
+  const { r, want, before } = ui.best, e = Calc.evaluate(G, r.items, r.o), dmg = damageOf(e, r.items, r.o), set = Calc.fullSet(Calc.ARMOR.map(s => r.items[s]?.name));
   const goal = { balance: 'balance', dps: 'total_dps', nuke: 'nuke', gs: 'gear_score', ehp: 'ehp' }[want.objective];
-  const figure = (k, name, title) => h('div', { class: 'figure' }, h('div', { class: 'dim small' }, name, title && [' ', help(name, title)]), h('div', { class: 'big num' + (k === goal ? ' gold' : '') }, fmt(e[k])), before && before[k] > 0 && h('div', { class: 'small num ' + (e[k] >= before[k] ? 'good' : 'bad') }, `${e[k] >= before[k] ? '+' : ''}${fmt(100 * (e[k] / before[k] - 1))}% against this setup`));
+  const figure = (k, name, title) => h('div', { class: 'figure' }, h('div', { class: 'dim small' }, name, title && [' ', help(name, title)]), h('div', { class: 'big num' + (k === goal ? ' gold' : '') }, k === 'total_dps' ? dmg.text : fmt(e[k])), k === 'total_dps' && dmg.note && h('div', { class: 'dim small' }, dmg.note), before && before[k] > 0 && h('div', { class: 'small num ' + (e[k] >= before[k] ? 'good' : 'bad') }, `${e[k] >= before[k] ? '+' : ''}${fmt(100 * (e[k] / before[k] - 1))}% against this setup`));
   const about = s => { const i = r.items[s], x = s === 'weapon' ? D.weapons[i.name] : D.armor.find(a => a.name === i.name), n = i.ores.reduce((t, m) => t + m[1], 0), type = s === 'weapon' ? G.game._weapon_index.get(i.name).type : `${x.category} ${SLOT_NAMES[s].toLowerCase()}`;
     return n < x.lock ? `${n} ores of 1 each: a gamble on the type (${x.lock} would lock it)` : `${n} ores lock the type (${type}), then ${x.molds ? x.molds + ' molds' : 'molds'} for this one`; };
   const shogun = ['balance', 'dps'].includes(want.objective) && set !== 'Shogun' && !(r.o.blocks > 0);

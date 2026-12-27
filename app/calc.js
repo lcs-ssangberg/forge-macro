@@ -20,9 +20,9 @@ var Calc = (function (E) {
   // damage reduction of armor pieces themselves (from the community's armour calculator: the wiki doesn't list it; its 5.3 for the helmet had mastery's 4 in it: the game's profile, 2026-12-24)
   var SET_REDUCTION = { "Dreadhorn's Helmet": 1.3, "Juggernaut's Chestplate": 5, "Juggernaut's Leggings": 5 };
   // what a race does with heavy attacks and with dashes, in weapon damage a second, each used as soon as it is ready. Macroing has no dashes (the user, 2026-12-24)
-  // shortcut: a dash every 3 s for the circles that come by chance (the base dash cooldown is on no page), and no time lost to dashing; make it a field when somebody measures it
-  var HEAVY = { 'Krampus': 2.5 / 10, 'Frost Wyrm': (1.75 + 3 * 0.75) / 10 };
-  var DASH = { 'Krampus': 2.5 / 10, 'Frost Wyrm': 1.25 / 10, 'Ice Dwarf': 1.1 / 12, 'Demon': 3 * 0.45 * 0.35 / 3, 'ArchAngel': 3 * 0.45 * 0.5 / 3 };
+  // shortcut: a dash every 3 s for the circles that come by chance (they have 3 s of cooldown themselves) and for full Voidstrider without skills; it can be done every 1.0 s (measured in the game 2026-12-27; Kitsune 0.78, ArchAngel 0.74; Surge takes off up to 75%), but a dash with no skill after it costs more swings than it gives, and no time lost to dashing; make it a field when somebody measures it
+  var DASH_EVERY = 3, HEAVY = { 'Krampus': 2.5 / 10, 'Frost Wyrm': (1.75 + 3 * 0.75) / 10 };
+  var DASH = { 'Krampus': 2.5 / 10, 'Frost Wyrm': 1.25 / 10, 'Ice Dwarf': 1.1 / 12, 'Demon': 3 * 0.45 * 0.35 / DASH_EVERY, 'ArchAngel': 3 * 0.45 * 0.5 / DASH_EVERY };
   // effects a hit sets off (not what comes by itself or when you are hit, and not Reverberation's echo: that deals damage only)
   var ON_HIT = ['explosion', 'fire', 'poison', 'smite', 'blackhole', 'lightning', 'smash', 'fox_claws', 'foxfire', 'archangel_smite', 'dark_smite', 'trident_toss', 'frost_slash',
     'glacier_explosion', 'starfall', 'stellar_mark', 'ancient_poison', 'prismatic_shift', 'meteor_shower', 'arcane_missile', 'supernova', 'soul_burn', 'chain_lash'].map(function (k) { return k + '_dps'; });
@@ -31,10 +31,10 @@ var Calc = (function (E) {
   // = its "Total Damage Multiplier" x skill power x 0.8. Not the Total itself: Windcaller seen at 5.2, not 6.5 (a build maker, 2026-12-27), and Roll Dice below has the same 1.45 x 0.8 in it. theforge.gg gives the same for all 34 it lists;
   // the rest: theforge.gg)
   // Mutilate: 9.76 on the DPS dummy (the user, 2026-12-27: 2,199 to 2,212 from hits of 225.87), about 9 of its 12 hits; the user chose the sheet's number
-  // Roll Dice: 1.74 x (what the die shows + 2), so 5.2 to 13.9 (measured the same way: a 1 did 1,179, a 4 2,358, a 5 2,751; the sheet's 11.6 is what Luck gives)
+  // Roll Dice: a first hit of 4.64, then 1.74 x (what the die shows + 2), a 6 counting as 7 (54 casts on the DPS dummy, hits of 225.87, 2026-12-28: always 1,048 first, then 1,179 / 1,572 / 1,965 / 2,358 / 2,751 / 3,537)
   // The die tries for a 6, then a 5, and so on; Luck at its most doubles each of those chances (the user, 2026-12-27): 4.67 on average in place of 3.5, if it is a fair die
   var SKILLS = {
-    'Trick Spinner': [0, 7.2, 1.525, 2], 'Mutilate': [40, 13.08, 1.942, 12], 'Roll Dice': [70, 9.57, 1.392, 2], 'Gap Closer': [0, 9, 1.154, 1], 'Leap Strike': [40, 5.2, 0.769, 1],
+    'Trick Spinner': [0, 7.2, 1.525, 2], 'Mutilate': [40, 13.08, 1.942, 12], 'Roll Dice': [70, 14.5, 1.392, 2], 'Gap Closer': [0, 9, 1.154, 1], 'Leap Strike': [40, 5.2, 0.769, 1],
     'Fourfold Slash': [70, 15.72, 2.215, 5], 'Lightning Flash': [0, 8.4, 0.485, 2], 'Ishigiri': [40, 13.44, 0.862, 2], 'Rolling Slash': [70, 9.4, 0.831, 1], 'Wavecut': [0, 4.8, 1.071, 2],
     'Strikedown': [40, 4.8, 1.714, 3], 'Excalibur': [70, 7.2, 1.714, 1], 'Coresplitter': [0, 3.32, 1.202, 3], 'Earthbreaker': [40, 5.6, 1.44, 2], 'Unstoppable Force': [70, 5.48, 2.69, 11],
     'Thousand Punch': [0, 11.04, 0.972, 8], 'Dragon Kick': [40, 6.1, 1.056, 1], 'Falling Axekick': [70, 10.19, 1.528, 1], 'Batter': [0, 3.2, 1.19, 1], 'Rockshoot': [40, 8, 1.262, 3],
@@ -42,7 +42,7 @@ var Calc = (function (E) {
     'Lightning Strike': [40, 4.8, 1.282, 4], 'Angel Split': [70, 7.52, 1.282, 1], 'Mightfall': [0, 3.68, 1.55, 2], 'Windcaller': [40, 5.2, 1.786, 1], 'Giant Slayer': [70, 0, 2.607, 1],
     'Guillotine': [0, 2.68, 1, 1], 'Executioner': [40, 6.31, 1.607, 4], 'Armorbreaker': [70, 5.76, 1.964, 3], 'Push Slash': [0, 4.64, 1.154, 2], 'Shield Charge': [40, 4.87, 1, 1], 'Tauntcry': [70, 1.52, 2.5, 1]
   };
-  var LUCKY_DICE = 1.74 * (14 / 3 + 2);
+  var LUCKY_DICE = 4.64 + 1.74 * (14 / 3 + 2 + 1 / 3);   // (a 6 one time in three)
   // enemies hit take so much more damage (%) for so many seconds: all damage, from the end of the cast
   var MARKS = { 'Armorbreaker': [30, 5], 'Batter': [45, 3] };
   // trait caps sheet, Discord guides, 2026-12-16
@@ -86,8 +86,19 @@ var Calc = (function (E) {
 
   /* items: {slot: {name, ores: [[ore, amount]], quality, enhance, rows: [[stat, value]], main, level}};
      o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, cooldowns: [level of the Cooldown upgrade, 0 to 5, of the first, second and third skill, with every weapon type, as mastery], skill_delay: [seconds from a skill being ready to you pressing it], with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), night (true unless it's false)} */
+  /* The damage with each constellation in turn, complete the whole fight: [the lowest, the highest]; null when there is none or they are off */
+  function starRange(G, items, o) {
+    if (o && o.stars === false) { return null; }
+    var all = E.CONSTELLATIONS.map(function (c, i) { return evaluate(G, items, Object.assign({}, o, { stars: i })).total_dps; }), low = Math.min.apply(null, all), high = Math.max.apply(null, all);
+    return high > low * 1.0001 ? [low, high] : null;
+  }
   function evaluate(G, items, o) {
     o = o || {};
+    if (o.stars === false || typeof o.stars === 'number') {   // constellations off, or only this one; otherwise their average, by how often each comes (the user, 2026-12-28)
+      var was = E.CONSTELLATIONS.map(function (c) { return c.slice(); });
+      E.CONSTELLATIONS.forEach(function (c, i) { if (o.stars === false) { c[1] = 0; } else { c[0] = i === o.stars ? 1 : 0; } });
+      try { return evaluate(G, items, Object.assign({}, o, { stars: true })); } finally { E.CONSTELLATIONS.forEach(function (c, i) { c[0] = was[i][0]; c[1] = was[i][1]; }); }
+    }
     if (o.macro) { o = Object.assign({}, o, { blocks: 0 }); }   // (standing still: no movement, dashes, blocks or parries)
     var add = {}, free = { lethality: 0, crit_dmg: 0, atk_speed: 0 }, FREE = Object.keys(free), golems = [], calmGolems = [], weapon = items.weapon || {}, wslots = slots(weapon);
     function put(k, v) {
@@ -183,12 +194,14 @@ var Calc = (function (E) {
     // shortcut: Bleed, Execute and the others are not counted; add them when it is known what they do
     var usable = mastery.skills.map(function (m, i) { return use(m, i); }).concat(mastery.skills.filter(function (m, i) { return m[0] === 'Roll Dice' && o.with_skills && +o.mastery >= 100 && !(((o.skills || {})[type] || [])[i] || [])[0]; }).map(function (m) { return use(m, mastery.skills.indexOf(m), true); })).filter(function (s) { return s.swings > 0; }).sort(function (x, y) { return y.swings - x.swings; });
     usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { if (c.of !== a.of) { sets.push([a, c], [a, c, true]); } }); });
+    // Full Voidstrider: the first hit within 2 s of a dash deals 30% more (the wiki; E-Walker in the game's Discord, 2026-12-27). With skills: a dash in the pause before each one, for its first hit; more dashes would cost swings
+    var full = fullSet(ARMOR.map(function (s) { return (items[s] || {}).name; })), focus = full === 'Shogun' ? 1.5 : full === 'Voidstrider' && !o.macro ? 0.3 : 0, charges = focus && (full === 'Shogun' ? (+o.blocks || 0) / 3 : 1 / DASH_EVERY);
     var pick = null, echo = plain.weapon_dps ? plain.reverberation_dps / plain.weapon_dps : 0;   // (Reverberation: every hit of a skill is a hit of its own and can echo, as a swing does: the user, 2026-12-27)
     sets.forEach(function (list) {
-      var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together);
+      var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together, plain.attack_rate ? Math.round(500 / plain.attack_rate) / 1000 : 0);   // (rounded: rhythm() keeps what it has worked out)
       function sum(f) { return list.reduce(function (t, s, i) { return t + f(s, i) * when.casts[i]; }, 0); }
-      var p = { list: list, together: together, casts: when.casts, busy: sum(function (s) { return s.cast; }), hits: sum(function (s) { return s.hits; }), swings: sum(function (s) { return s.swings; }) };
-      if (p.busy >= 1 - 1e-9) { return; }
+      var p = { list: list, together: together, casts: when.casts, busy: Math.min(1, sum(function (s) { return s.cast; }) + when.wait), hits: sum(function (s) { return s.hits; }), swings: sum(function (s) { return s.swings; }) };
+      if (p.busy - when.wait >= 1 - 1e-9) { return; }
       // Ewalkerite: so much a second, from the moment a skill is pressed (its cast too: the user, 2026-12-24), all spent on the next one
       p.boosts = when.free.map(function (f) { return (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience * f) / 100); });
       var bare = plain.attack_rate * (1 - p.busy);
@@ -197,7 +210,8 @@ var Calc = (function (E) {
       p.marks = when.marked.map(function (x) { return 1 + when.more * x; }); p.swingMark = 1 + when.more * when.idle; p.timeMark = 1 + when.more * when.share; p.more = when.more; p.share = when.share;
       p.effectMark = (bare * p.swingMark + sum(function (s, i) { return s.swings * p.marks[i]; })) / (bare + p.swings);
       p.dps = hit * sum(function (s, i) { return s.swings * p.boosts[i] * p.marks[i]; });
-      p.gain = p.dps * (1 + echo) + (plain.weapon_dps + plain.reverberation_dps) * ((1 - p.busy) * p.swingMark - 1) + effects * ((bare + p.swings) * p.effectMark / plain.attack_rate - 1);   // (about: cooldowns left out)
+      p.first = hit * sum(function (s, i) { return s.swings / s.hits * p.boosts[i] * p.marks[i]; });   // (the first hit of each)
+      p.gain = (full === 'Voidstrider' ? focus * p.first : 0) + p.dps * (1 + echo) + (plain.weapon_dps + plain.reverberation_dps) * ((1 - p.busy) * p.swingMark - 1) + effects * ((bare + p.swings) * p.effectMark / plain.attack_rate - 1);   // (about: cooldowns left out)
       if (!pick || p.gain > pick.gain) { pick = p; }
     });
     if (pick && hit) {
@@ -235,12 +249,11 @@ var Calc = (function (E) {
     b.total_dps += b.race_moves_dps;
     b.hp = hp.hp; b.ehp = hp.ehp; b.defence = hp;
     // Full Shogun: after 3 blocks or parries the next hit deals 150% more, a swing or the first hit of a skill, whichever comes first, and only that one hit (the user, 2026-12-27)
-    var focus = fullSet(ARMOR.map(function (s) { return (items[s] || {}).name; })) === 'Shogun' ? 1.5 : 0, charges = focus && (+o.blocks || 0) / 3;
     var big = mastery.skills.reduce(function (t, m) { var s = SKILLS[m[0]]; return s && s[0] <= (+o.mastery || 0) ? Math.max(t, s[1] * (1 + focus / s[3])) : t; }, 1 + focus);
-    b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100);   // (Ewalkerite charged up)
+    b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100) * (wendigo ? 1.14 / prey * (o.macro ? 1 : 1.15) : 1);   // (Ewalkerite charged up; a Wendigo's enemy is under half health, and its dash multiplies: E-Walker)
     if (charges) {   // (on average it falls on an average hit: the swings between the skills and every hit of those)
       var rate = b.attack_rate * (1 - b.skills_busy) + (b.skills_dps ? pick.hits : 0);
-      b.focus_dps = rate ? focus * Math.min(1, charges / rate) * (b.weapon_dps + b.skills_dps) : 0;
+      b.focus_dps = full === 'Voidstrider' && b.skills_dps ? focus * pick.first : rate ? focus * Math.min(1, charges / rate) * (b.weapon_dps + b.skills_dps) : 0;
       b.total_dps += b.focus_dps;
     }
     b.life_steal = hp.life_steal;
@@ -263,23 +276,25 @@ var Calc = (function (E) {
 
   /* How often a second each skill is used and how long ago another one was pressed then (`free`). The stronger one comes first in the list and goes first when both are
      ready; with `together` it waits until the other can follow right behind it, so that it gets the whole build-up of Ewalkerite. */
+  // Before a skill half a swing (with the attack speed in it) is lost: no swing starts that would not end in time, the one under way still lands (measured with a Greataxe on the dummy, 2026-12-28: 3.9 swings per 8.2 s with Mightfall). Not between two skills right behind each other
   var RHYTHMS = {};
-  function rhythm(list, together) {
-    var key = together + list.map(function (s) { return s.every + ',' + s.cast + ',' + (s.mark || ''); }).join();
+  function rhythm(list, together, swing) {
+    var key = together + ',' + swing + ',' + list.map(function (s) { return s.every + ',' + s.cast + ',' + (s.mark || ''); }).join();
     if (RHYTHMS[key]) { return RHYTHMS[key]; }
-    var ready = [0, 0], n = [0, 0], free = [0, 0], t = 0, from = 0, last = 0, rest = 0, till = 0, idle = 0, casting = [0, 0], mark = list.reduce(function (x, s) { return s.mark || x; }, null);
+    var ready = [0, 0], n = [0, 0], free = [0, 0], t = 0, from = 0, last = 0, rest = 0, till = 0, idle = 0, lit = 0, wait = 0, casting = [0, 0], mark = list.reduce(function (x, s) { return s.mark || x; }, null);
     function marked(a, z) { return Math.max(0, Math.min(z, till) - a); }   // (seconds of a to z in which the enemy takes more damage)
     for (var i = 0; i < 220; i++) {
-      if (i === 20) { from = t; n = [0, 0]; free = [0, 0]; rest = 0; idle = 0; casting = [0, 0]; }   // (settled)
+      if (i === 20) { from = t; n = [0, 0]; free = [0, 0]; rest = 0; idle = 0; lit = 0; wait = 0; casting = [0, 0]; }   // (settled)
       var k = together ? i % 2 : 0, at = Math.max(t, ready[0]);
       if (together) { at = k ? Math.max(t, ready[1]) : Math.max(at, ready[1] - list[0].cast); }
       else if (list[1] && at > Math.max(t, ready[1])) { k = 1; at = Math.max(t, ready[1]); }
-      idle += marked(t, at); casting[k] += marked(at, at + list[k].cast);
-      n[k]++; rest += at - t; free[k] += at - last; last = at; ready[k] = at + list[k].every; t = at + list[k].cast;
+      var stop = Math.max(t, at - swing);
+      idle += marked(t, at); lit += marked(t, stop); wait += at - stop; casting[k] += marked(at, at + list[k].cast);
+      n[k]++; rest += stop - t; free[k] += at - last; last = at; ready[k] = at + list[k].every; t = at + list[k].cast;
       if (list[k].mark) { till = t + mark[1]; }
     }
     return (RHYTHMS[key] = { casts: list.map(function (s, j) { return n[j] / (t - from); }), free: list.map(function (s, j) { return n[j] ? free[j] / n[j] : 0; }),
-      more: mark ? mark[0] / 100 : 0, marked: list.map(function (s, j) { return n[j] && s.cast ? casting[j] / n[j] / s.cast : 0; }), idle: rest ? idle / rest : 0, share: (idle + casting[0] + casting[1]) / (t - from) });
+      more: mark ? mark[0] / 100 : 0, marked: list.map(function (s, j) { return n[j] && s.cast ? casting[j] / n[j] / s.cast : 0; }), idle: rest ? lit / rest : 0, wait: wait / (t - from), share: (idle + casting[0] + casting[1]) / (t - from) });
   }
 
   function lightPieces(G, items) { return ARMOR.filter(function (s) { return (G.pieces[(items[s] || {}).name] || {}).category === 'Light'; }).length; }
@@ -1059,8 +1074,35 @@ var Calc = (function (E) {
       var set = Object.assign({}, items, { weapon: w.name === items.weapon.name ? items.weapon : Object.assign({}, items.weapon, { name: w.name, ratio: true, total: undefined, made: false }) });
       if (items.earring && items.earring.stat) { set.earring = Object.assign({}, items.earring, { stat: w.type }); }
       var r = evaluate(G, set, o);
-      return { name: w.name, type: w.type, value: r[OBJECTIVES[objective]] || 0, dps: r.total_dps, nuke: r.nuke, ehp: r.ehp };
+      return { name: w.name, type: w.type, value: r[OBJECTIVES[objective]] || 0, dps: r.total_dps, nuke: r.nuke, ehp: r.ehp, skills: r.skills_used };
     }).sort(function (a, b) { return b.value - a.value; });
+  }
+
+  /* The lists of the Ranking page: every weapon with the same build. "end" is the build AlohTea ranks with; in the two below it the ores somebody hasn't got
+     are swapped for the ones that give the most damage instead (tried one by one on four kinds of weapons, 2026-12-28), so those are our own builds. */
+  var RANKING = {
+    end: { weapon: 'Fireatacckite 30 Invertite 30 Frost Star 30 Bismuth 10', helmet: 'Invertite 12 Takenokoishi 12 Aidaite 12 Galaxite 4', chestplate: 'Aidaite 18 Fierce Jade 18 Invertite 18 Bizzarite 6',
+      leggings: 'Aidaite 15 Invertite 15 Fierce Jade 15 Ewalkerite 5', golem1: 'Aidaite 3 Moon Stone 3 Invertite 3 Bismuth 1' },
+    noinv: { weapon: 'Fireatacckite 30 Kitsunite 30 Frost Star 30 Bismuth 10', helmet: 'Vanegos 12 Takenokoishi 12 Aidaite 12 Galaxite 4', chestplate: 'Aidaite 18 Fierce Jade 18 Vooite 18 Bizzarite 6',
+      leggings: 'Aidaite 15 Bizzarite 15 Fierce Jade 15 Ewalkerite 5', golem1: 'Aidaite 3 Moon Stone 3 Frost Star 3 Bismuth 1' },
+    late: { weapon: 'Fireatacckite 30 Kitsunite 30 Frost Star 30 Bismuth 10', helmet: 'Frost Core 12 Takenokoishi 12 Bizzarite 12 Galaxite 4', chestplate: 'Vooite 18 Fierce Jade 18 Frost Core 18 Bizzarite 6',
+      leggings: 'Vooite 15 Frost Core 15 Fierce Jade 15 Bismuth 5', golem1: 'Kitsunite 3 Moon Stone 3 Supermassive Black Hole 3 Bismuth 1' }
+  };
+  function rankingBuild(name) {   // 'base': the bare weapon
+    var plain = { ores: [], rows: [], quality: 100, enhance: 0 };
+    if (name === 'base') { return { items: { weapon: Object.assign({ name: 'Reindeer Katana' }, plain) }, o: { mastery: 100, cooldowns: [5, 5, 5], night: false, race: '' } }; }
+    var names = { weapon: "Executioner's Greataxe", helmet: "Dreadhorn's Helmet", chestplate: "Juggernaut's Chestplate", leggings: "Juggernaut's Leggings", golem1: 'Golemite' }, list = RANKING[name], items = {};
+    Object.keys(list).forEach(function (s) {
+      var ores = list[s].match(/\D+ \d+/g).map(function (t) { var m = t.trim().match(/(.*) (\d+)$/); return [m[1], +m[2]]; });
+      items[s] = { name: names[s], ores: ores, quality: 100, enhance: 9, ratio: s === 'weapon', rows: ARMOR.indexOf(s) >= 0 ? [['vitality', 30]] : [] };
+    });
+    items.weapon.rows = [['lethality', 45], ['atk_speed', 54], ['crit_dmg', 45], ['life_steal', 84]];
+    items.golem1 = items.golem2 = { name: 'Golemite', ores: items.golem1.ores, level: 25, rows: [] };
+    items.necklace = { name: 'Eclipse Necklace', enhance: 9, main: 33.3, rows: [['crit_dmg', 22.8], ['atk_speed', 13.3], ['lethality', 14.3]] };
+    items.earring = { name: 'Eclipse Earring', enhance: 9, main: 24.7, rows: [['crit_chance', 38], ['atk_speed', 13.3], ['lethality', 14.3]] };
+    items.ring = { name: 'Eclipse Ring', enhance: 9, main: 33.3, rows: [['atk_speed', 13.3], ['reverberation', 4], ['crit_dmg', 22.8]] };
+    items.belt = { name: 'Eclipse Belt', enhance: 9, main: 24.7, stat: 'lethality', rows: [['atk_speed', 13.3], ['crit_dmg', 22.8]] };
+    return { items: items, o: { mastery: 100, cooldowns: [5, 5, 5], night: true, hits_taken: 0.5, race: 'Frost Wyrm', macro: true, achievement: 'Damage Boost +20%' } };
   }
 
   /* ---- a build as people write it in the Discord: "Jugg Leggings: 15 Aidaite, 15 Kits, 5 Bis/Gal (…)", "DD: 30% fire 30% fs" */
@@ -1210,7 +1252,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, improve: improve, atRolls: atRolls, weapons: weapons, readBuild: readBuild, evaluate: evaluate, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, improve: improve, atRolls: atRolls, weapons: weapons, rankingBuild: rankingBuild, readBuild: readBuild, evaluate: evaluate, starRange: starRange, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, oreCount: oreCount, amounts: amounts, looksLikeRatio: looksLikeRatio, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS, SIGIL: SIGIL, SIGIL_TIME: SIGIL_TIME, SIGIL_BLAST: SIGIL_BLAST };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

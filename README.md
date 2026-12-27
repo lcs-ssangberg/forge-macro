@@ -4,6 +4,7 @@ A damage calculator and build optimizer for the Roblox game "The Forge". It neve
 
 - **Calculator**: damage a second, EHP and gear score of your setup, with where every stat comes from and a simulated fight.
 - **Optimizer**: finds the best build for a goal, or the best ores, race, weapon or armor for what you wear.
+- **Ranking**: every weapon by damage a second in the same build: endgame, without the rarest ores, the bare weapon, or with your own gear.
 - **Gear**: your pieces, setups and ores, what to upgrade next and what is still to be farmed.
 - **Guide**: every ore, weapon, armor, race, rune and skill with its numbers.
 
