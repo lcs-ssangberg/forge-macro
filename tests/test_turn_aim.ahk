@@ -144,6 +144,10 @@ t := New(), two := [{x: 0, w: 100, run: 0, y: 720}, {x: 0.3, w: 110, run: 0, y: 
 Check(Abs(t.seenDeg) < 10, "after the first strike: Asura right ahead, the golem at the side: Asura")
 t.probeAt := A_TickCount - 1250, TurnHunt(t, 10, two), TurnHunt(t, 10, two)
 Check(t.seenDeg > 50, "... no strike lands for 1.2 s (it floats): the golem (" Round(t.seenDeg) " degrees)")
+t := New(), alone := [{x: 0, w: 100, run: 0, y: 690}], t.upAt := A_TickCount - 5000, t.hitAt := 0, TurnHunt(t, 10, alone), t.probeAt := A_TickCount - 1250, StopTurn(), TurnHunt(t, 10, alone), TurnHunt(t, 10, alone)
+Check((gHeldKeys.Has("Left") || gHeldKeys.Has("Right")) && !t.seenAt, "... and nobody else in sight: turn round for the golem")
+TurnHunt(t, 10, [alone[1], {x: 0.3, w: 110, run: 0, y: 400}])
+Check(t.seenDeg > 50, "... there it is")
 gZoom := ZOOM_SMALL, t := New(), t.plate := PLATE_SMALL, StopTurn(), TurnHunt(t, 9, [{x: 0, w: CAM_PLATE * PLATE_SMALL / (ZOOM_SMALL * 5.14 + 5), run: 0}]), gZoom := ZOOM_OUT
 Check(Abs(t.away - 5) < 1 && Abs(t.seenDeg) < 20, "a small boss 5 studs ahead, zoomed in: " Round(t.away) " studs, " Round(t.seenDeg) " degrees")
 Check(BossPlate(8, 194105) = PLATE_SMALL && BossPlate(8, 541941) = 1 && BossPlate(8, 761658) = PLATE_GIANT && BossPlate(9, 330701) = PLATE_SMALL && BossPlate(9, 804272) = 1 && BossPlate(9, 1346536) = PLATE_GIANT, "small, usual and giant bosses by their health")

@@ -291,6 +291,8 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
     if now < t.blindTill                              ; (turning round: see below)
         return
     for q in seen {
+        if first && now < t.avoidTill && Abs(q.y - t.avoidY) < 120
+            continue
         if boss && t.one
             q.w := Max(q.w, Round(q.run / Max(0.15, bbSum)))   ; (one boss: its bar says how much of the line is gone)
         p := PlaceOf(q.x, PlateSize() * t.plate / q.w, boss ? 3 : 5), p.w := q.w, p.y := q.HasOwnProp("y") ? q.y : 0, t.near += p.away < HUNT_SPRINT
@@ -338,8 +340,13 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
         TurnTo(t.side, 180), t.blindTill := now + 1500, t.probeAt := 0, KeyUp("w")
         return
     }
-    if boss && seen.Length > 1 && quiet > 1200 && now > t.avoidTill   ; Asura floats out of reach in the first seconds of wave 10, and the golem comes: take that one (3 s lost, 2026-12-29)
+    if boss && (seen.Length > 1 || first) && quiet > 1200 && now > t.avoidTill {   ; Asura floats out of reach in the first seconds of wave 10, and the golem comes: take that one (3 s lost, 2026-12-29)
         t.avoidY := best.y, t.avoidTill := now + 3000, t.probeAt := 0
+        if seen.Length = 1 {                          ; ... or turn round to find it (4 s of swinging under Asura)
+            t.seenAt := t.goTill := 0, KeyUp("w"), TurnTo(t.side)
+            return
+        }
+    }
     if Abs(best.deg) > (best.away < HUNT_NEAR ? 25 : 8)
         TurnTo(t.side, Abs(best.deg))
     else
