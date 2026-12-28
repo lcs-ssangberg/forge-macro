@@ -88,7 +88,7 @@ Restart(why) {
 }
 
 Release() {   ; a killed macro may have left keys or the mouse button down
-    for k in ["w", "a", "s", "d", "x", "z", "1", "2"]
+    for k in ["w", "a", "s", "d", "x", "z", "1", "2", "Left", "Right", "LShift"]
         Send("{" k " up}")
     Click("up")
     Click("right up")

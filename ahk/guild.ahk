@@ -103,9 +103,18 @@ SetLoadout(n) {   ; T -> Equipments -> the loadout's number -> Equip. Never Save
     Log("guild: loadout " n)
     if n != RAID_LOADOUT && !FileExist(GUILD_MARK)
         FileAppend(n, GUILD_MARK)
-    if !HitShopTab(Scan.Screen())               ; (T toggles)
-        Act("key", "t", "open the inventory")
-    WaitFor(HitEquipments, STEP_TIMEOUT_MS, "the Equipments tab")
+    Loop 3 {
+        if !HitShopTab(Scan.Screen())           ; (T toggles)
+            Act("key", "t", "open the inventory")
+        try {
+            WaitFor(HitEquipments, STEP_TIMEOUT_MS, "the Equipments tab")
+            break
+        } catch as e {                          ; (just landed on the island the game did not take the key, and the whole guild boss was skipped, 2026-12-29)
+            if e.Message = "quit" || A_Index = 3
+                throw e
+            Log("guild: the inventory did not open: again")
+        }
+    }
     Nap(800)                                    ; (the panel slides up)
     r := WaitStable(HitEquipments, STEP_TIMEOUT_MS, "the Equipments tab")
     Act("click", r.hit, "Equipments", r.s)

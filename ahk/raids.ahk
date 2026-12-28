@@ -3,6 +3,7 @@
 #Include raidlib.ahk
 #Include raiddetect.ahk
 #Include boss.ahk
+#Include plates.ahk
 #Include turnaim.ahk
 #Include guild.ahk
 ; Raids. One cycle = the BOSS half (boss.ahk: M map -> Asura's Temple -> door -> mythic boss -> 4 tickets) then the RAID half
@@ -181,6 +182,8 @@ while i <= A_Args.Length {
         HOLD_MODE := "ab"
     else if a = "--old-aim"
         TURN_AIM := false
+    else if a = "--no-hunt"
+        HUNT := false
     else if a = "--record"
         REC := true
     else if a = "--capture-waves"
@@ -1256,7 +1259,10 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             } else if !gHeldKeys.Has(cur)
                 KeyDown(cur)
         }
-        AttackDown()
+        if !turn
+            Sprint(false)
+        if !gHeldKeys.Has("LShift")
+            AttackDown()
         canSkill := !turn && wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || (bbSum > SKILL_MIN_BOSS_HP && bbDmgRun >= SKILL_MIN_HITS)))) && (bbSeen ? (bbPresent && now - bbDmgAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill - SKILL_LEAD_MS {   ; (the cooldown runs from the last press)
             castAt := A_TickCount
@@ -1328,7 +1334,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     for bw in [8, 9, 10]
         if waveAt.Has(bw)
             times .= "  wave " bw ": " ((waveAt.Has(bw + 1) ? waveAt[bw + 1] : A_TickCount) - waveAt[bw]) // 1000 " s;"
-    variant := turn ? "turn" : FACING ? "facing" : (testRaid ? "facing-test" : (holdVar ? "hold" : "spin"))
+    variant := turn ? (HUNT ? "hunt" : "turn") : FACING ? "facing" : (testRaid ? "facing-test" : (holdVar ? "hold" : "spin"))
     Log("raid " n " summary: " result ", " (A_TickCount - start) // 1000 " s, " variant " on the boss waves;" times)
     wt := ""
     for bw in [8, 9, 10]

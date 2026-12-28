@@ -2,6 +2,7 @@
 #SingleInstance Off
 #Include ..\ahk\raidlib.ahk
 #Include ..\ahk\raiddetect.ahk
+#Include ..\ahk\plates.ahk
 #Include ..\ahk\turnaim.ahk
 ; The new aiming (ahk/turnaim.ahk) without the game: its bar reader against boss_bars.py on saved pictures, the names and skill labels, and what it
 ; does when a bar falls. No screen, no keys. AutoHotkey64.exe /ErrorStdOut tests\test_turn_aim.ahk | Out-String
@@ -59,9 +60,9 @@ New() {
 }
 t := New(), Play(t, (ms) => [0.9, -1], 8, 1500)
 Check(!t.hold && gHeldKeys.Has("Right"), "a boss, no damage: it turns")
-Play(t, (ms) => [ms < 300 ? 0.9 : 0.86, -1], 8, 700)
+Play(t, (ms) => [ms < 300 ? 0.9 : 0.84, -1], 8, 700)
 Check(t.hold && !gHeldKeys.Has("Right") && InStr(said, "hitting the boss"), "damage: it stops")
-Play(t, (ms) => [0.86, -1], 8, 2500)
+Play(t, (ms) => [0.84, -1], 8, 2500)
 Check(!t.hold && gHeldKeys.Has("Right"), "no damage any more: it turns again")
 t := New(), t.asura := 2, Play(t, (ms) => [0.9, 0.9], 10, 1200)
 Play(t, (ms) => [ms < 200 ? 0.9 : 0.86, 0.9], 10, 900)
@@ -76,6 +77,76 @@ Check(!t.hold, "no bars: it turns")
 TURN_GIVE_UP_MS := 1500
 t := New(), Play(t, (ms) => [0.9, -1], 8, 2000)
 Check(t.off && !gHeldKeys.Has("Right"), "never a hit: the old way")
+Look(t, wave, enemies*) {   ; what one look at these enemies ([studs ahead, studs to the right, health left 0..1]) makes it hold: "Right", "Left", "w", "LShift" (sprint)
+    held := "", list := []
+    StopTurn(), KeyUp("w")
+    for e in enemies
+        depth := e[1] + CAM_BACK, w := CAM_PLATE / depth, full := e.Length > 2 ? e[3] : 1
+        , list.Push({x: (e[2] - CAM_SIDE) / depth / (2 * Tan(35 * 0.0174533) * gAspect), w: Max(w * full, 0.8 * w), run: w * full})   ; (from its thickness the length is only roughly known)
+    TurnHunt(t, wave, list)
+    Sprint(gHeldKeys.Has("w") && t.away > HUNT_SPRINT)
+    for k in ["Left", "Right", "w", "LShift"]
+        held .= gHeldKeys.Has(k) ? k " " : ""
+    return Trim(held)
+}
+bbSum := 1, t := New()
+Look(t, 5, [20, 20])
+Check(Abs(t.seenDeg - 45) < 1 && Abs(t.away - 28.3) < 0.5, "an enemy 20 studs ahead and 20 to the right: " Round(t.seenDeg) " degrees, " Round(t.away) " studs")
+Look(t, 5, [-10, 0.1])
+Check(Abs(t.seenDeg) > 170 && Abs(t.away - 10) < 0.5, "... behind the character, before the camera: " Round(t.seenDeg) " degrees, " Round(t.away) " studs")
+Check(Look(t, 5, [20, 30]) = "Right", "an enemy far right: turn right, do not walk yet")
+Check(Look(t, 5, [20, -30]) = "Left", "... far left: turn left")
+Check(Look(t, 5, [35, 0]) = "w LShift", "... straight ahead and far: sprint to it")
+Check(Look(t, 5, [10, 0]) = "w", "... nearly there: walk and swing")
+Check(Look(t, 5, [4, 0]) = "", "an enemy at the sword: stand still")
+Check(Look(t, 5, [30, 0], [3, -5]) = "Left", "a far one ahead and a near one on the left: the near one")
+Check(Look(t, 5) = "", "its plate is gone for a moment: wait")
+f := New(), Look(f, 5, [15, 26])
+Check(Look(f, 5) = "", "an enemy seen at the side, then its plate is gone: go on turning there (" Round(f.facedAt - A_TickCount) " ms)")
+Sleep(420)
+Check(Look(f, 5) = "w LShift", "... facing it: run to where it was")
+Sleep(1200)
+Check(Look(f, 5) = "Right", "... nobody there: look round")
+Look(t, 5, [30, 0], [3, -5]), t.goTill := 0
+Sleep(600)
+Check(Look(t, 5) = "Left", "... for longer: turn on, the same way round")
+bbSum := 0.4, t.one := true
+Check(Look(t, 8, [6, 0, 0.4]) = "" && Abs(t.away - 6) < 0.5, "a boss at 40%: its line is that much shorter, so it is near all the same")
+t.seenAt := t.hitAt := 0, bbSum := 1
+Check(!BossClose(t, A_TickCount), "no boss in sight and no strike: no skills")
+Look(t, 9, [30, 0])
+Check(!BossClose(t, A_TickCount), "... in sight but far: no skills")
+Look(t, 9, [6, -8])
+Check(!BossClose(t, A_TickCount), "... close but at our side: no skills yet")
+Look(t, 9, [9, 0])
+Check(!BossClose(t, A_TickCount), "... near, but no strike yet: no skills")
+t.hitAt := A_TickCount
+Check(BossClose(t, A_TickCount), "... a strike landed: skills")
+t := New(), t.upAt := 0, t.wave := 9, gStrikes := [], n9 := A_TickCount
+for k, f9 in [0.90, 0.90, 0.90, 0.88, 0.88]
+    far9 := Strikes(t, [f9, -1], n9 + 100 * k)[1] || k > 1 && far9
+Check(!far9, "a fall of 2% with no boss in sight: thrown-back damage")
+t := New(), t.upAt := 0, t.wave := 9, Look(t, 9, [6, 0]), n9 := A_TickCount - 500
+for k, f9 in [0.90, 0.90, 0.90, 0.88, 0.88]
+    near9 := Strikes(t, [f9, -1], n9 + 100 * k)[1] || k > 1 && near9
+Check(near9, "... with the boss right in front of us: a strike")
+Check(!CrowdWave(1) && CrowdWave(2) && CrowdWave(7) && !CrowdWave(8), "the crowd skill: waves 2 to 7")
+t := New(), Look(t, 5, [4, 0], [6, 3], [5, -4], [30, 0])
+Check(t.near = 3, "... three at the sword, a fourth far away: " t.near)
+t := New(), t.hitAt := 0
+Check(Look(t, 9, [6, 0]) = "", "a boss that should be in reach: stand and swing")
+t.probeAt -= 1500
+Check(Look(t, 9, [6, 0]) = "w", "... 1.5 s without a strike: a step forward")
+t.probeAt -= 1600
+Check(InStr("Left Right", Look(t, 9, [6, 0])) && t.blindTill > A_TickCount, "... 3 s without one: turn round")
+Check(Look(t, 9, [-6, 0]) = "" || t.blindTill > A_TickCount, "... and do not look while turning")
+t := New(), StopTurn(), Look(t, 9, [-6, 0.5])
+Check(Abs(t.seenDeg) > 150 && gHeldKeys.Has("Right"), "a boss that jumped 6 studs behind us is behind us, not ahead: turn")
+TurnHunt(t, 9, [{x: (-3 - CAM_SIDE) / (CAM_BACK - 6) / (2 * Tan(35 * 0.0174533) * gAspect), w: CAM_PLATE / (CAM_BACK - 6), run: 0}])
+Check(gHeldKeys.Has("Right"), "... and go on turning the same way when it is seen a bit to the other side")
+StopTurn(), t := New(), Look(t, 9, [-2, 0])
+Check(Abs(t.seenDeg) < 30, "... 2 studs behind may as well be ahead")
+StopTurn(), KeyUp("w"), KeyUp("LShift")
 Loop Read A_ScriptDir "\turn_aim_bars.txt" {               ; a real raid: only sword strikes count, not what is thrown back or burns
     if SubStr(A_LoopReadLine, 1, 1) = "#"
         continue

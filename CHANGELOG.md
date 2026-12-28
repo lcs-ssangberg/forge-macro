@@ -6,6 +6,13 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-29 - Raids: it walks to the enemies (only on dev, being tuned)
+- The macro finds the enemies by the name plates above their heads, turns to the nearest one, sprints to it and keeps hitting it. It does that in every wave, so a boss that stays far away or jumps behind you no longer costs 10 to 20 seconds.
+- The camera is zoomed out at the start of a raid (keys I and O), so it sees what is behind you.
+- Waves 2 to 7: the skill with the shortest cast goes into the crowd once it is around you.
+- Only tried at 2880x1800 so far. `--no-hunt` = the way it was.
+- Watchdog: it also lets go of the arrow keys and Shift when it restarts the macro. Guild boss: it tries again when the inventory does not open while it changes the loadout.
+
 ## 2026-12-29 - Abyss: it gives up and goes to the raids
 - After 5 deaths above floor 90 without a new best floor it goes back to the island and starts the raids macro (with your raid settings), instead of trying the same floors all night. It does not go back to the Abyss by itself.
 
