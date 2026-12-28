@@ -539,4 +539,18 @@ for (const k in out) {
 assert(first.end.dps > first.noinv.dps && first.noinv.dps > first.late.dps && first.late.dps > first.base.dps); assert.strictEqual(first.end.name, "Executioner's Greataxe"); assert(first.end.skills.length);
 console.log('ranking', Object.values(first).map(x => `${x.name} ${Math.round(x.dps)}`).join(', '));
 });
+part(4, () => {   // the Ranking page's best builds (tools/make_builds.js): every type in every list, no ore a list leaves out, and playing yourself is never worse than macroing
+const lists = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'app', 'builds.json'), 'utf8')), known = G.data.calc.ores.ores.map(x => x.name), types = [...new Set(G.data.calc.weapons.weapons.map(w => w.type))].sort();
+const value = (r, k) => Calc.evaluate(G, r.items, r.o)[k], of = (l, t) => lists[l].find(r => r.type === t);
+assert.deepStrictEqual(Object.keys(lists).sort(), ['balance', 'balance_play', 'gs', 'macro', 'macro_late', 'macro_noinv', 'nuke', 'play', 'play_late', 'play_noinv', 'tank']);
+for (const k in lists) {
+  const out = /noinv/.test(k) ? ['Invertite'] : /late/.test(k) ? ['Invertite', 'Aidaite', 'Ewalkerite'] : [];
+  assert.deepStrictEqual(lists[k].map(r => r.type).sort(), types, k);
+  for (const r of lists[k]) { assert.strictEqual(G.game._weapon_index.get(r.items.weapon.name).type, r.type); assert(Object.values(r.items).flatMap(i => i.ores || []).every(x => known.includes(x[0]) && !out.includes(x[0])), k + r.type); }
+}
+for (const t of types) {
+  for (const x of ['', '_noinv', '_late']) assert(value(of('play' + x, t), 'total_dps') >= value(of('macro' + x, t), 'total_dps') * 0.9999, t + x);
+  assert(value(of('balance_play', t), 'balance') >= value(of('balance', t), 'balance') * 0.9999, t); assert(value(of('nuke', t), 'nuke') > value(of('macro', t), 'nuke') && value(of('tank', t), 'ehp') > value(of('balance', t), 'ehp'), t);
+}
+});
 console.log('all good');

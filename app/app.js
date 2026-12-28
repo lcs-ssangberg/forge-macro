@@ -42,8 +42,8 @@ const WORDS = {
   Cap: 'Most stats stop at a maximum: what goes over it does nothing. "Where your stats come from" in the Calculator shows what is wasted. Kitsune\'s bonuses come on top of the caps.',
   'Gear, pieces and setups': 'Gear is everything you own. A setup says which piece you wear in each slot, so one piece can be in two setups: change it, and it changes in both, unless you press "Make it separate".',
 };
-let D, G, CAPS, store, setup, live = { job: null, state: 'stopped', label: '' }, log = [], since = 0, page = 'home', slot = 'weapon', lootData = null;
-const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7, rank: 'end', rankSkills: true, rankAll: false,
+let D, G, CAPS, BUILDS, store, setup, live = { job: null, state: 'stopped', label: '' }, log = [], since = 0, page = 'home', slot = 'weapon', lootData = null;
+const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7, rank: 'best', rankGoal: 'dps', rankPlay: 'macro', rankOres: '', rankOpen: '', rankSkills: true, rankAll: false,
   one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false, traits: '', deep: false } };
 
 /* h('div', {class: 'x', onclick: f}, children...): text is always text, never HTML */
@@ -331,9 +331,10 @@ const view = {
       ui.stat === 'raids' ? raidStats(s) : miningStats(s)];
   },
   rank() {   // every weapon in the same build, as AlohTea's lists in the Discord
-    const lists = [['end', 'Endgame'], ['noinv', 'No Invertite'], ['late', 'Late game'], ['base', 'Bare weapon'], ['mine', 'My gear']], about = { end: "AlohTea's endgame build", noinv: 'The endgame build without Invertite', late: 'The endgame build without Invertite, Aidaite and Ewalkerite',
+    const lists = [['best', 'Best builds'], ['end', 'Endgame'], ['noinv', 'No Invertite'], ['late', 'Late game'], ['base', 'Bare weapon'], ['mine', 'My gear']], about = { end: "AlohTea's endgame build", noinv: 'The endgame build without Invertite', late: 'The endgame build without Invertite, Aidaite and Ewalkerite',
       base: 'Only the weapon at 100% quality: no ore traits, armor, accessories or race', mine: `What you wear in "${setup.name}", with your ores and runes on every weapon` }[ui.rank];
-    const b = ui.rank === 'mine' ? { items: worn(), o: setup.o } : Calc.rankingBuild(ui.rank), top = [head('Ranking', 'Every weapon in the same build, by damage a second.', seg('Which build', lists, ui.rank, k => { ui.rank = k; ui.rankAll = false; }))];
+    const b = ui.rank === 'best' ? null : ui.rank === 'mine' ? { items: worn(), o: setup.o } : Calc.rankingBuild(ui.rank), top = [head('Ranking', ui.rank === 'best' ? 'The best build of every weapon type.' : 'Every weapon in the same build, by damage a second.', seg('Which build', lists, ui.rank, k => { ui.rank = k; ui.rankAll = false; }))];
+    if (ui.rank === 'best') return [top, bestBuilds()];
     if (!b.items.weapon) return [top, h('div', { class: 'card' }, h('p', { class: 'dim', style: 'margin-top:0' }, 'Fill in your weapon first: its ores and runes are used for all of them.'), h('button', { class: 'go', onclick: () => go('calc') }, 'Fill in my gear'))];
     const l = Calc.weapons(G, b.items, Object.assign({}, b.o, { with_skills: ui.rankSkills, stars: setup.o.stars, skill_delay: setup.o.skill_delay }), 'dps'), digits = l[0].dps < 1000 ? 1 : 0, own = itemIn('weapon')?.name;
     const ores = Calc.SLOTS.filter(s => b.items[s]?.ores?.length && s !== 'golem2').map(s => h('div', { class: 'small' }, h('span', { class: 'dim' }, `${s === 'golem1' ? 'Golemites' : b.items[s].kind || s === 'weapon' ? SLOT_NAMES[s] : b.items[s].name}: `), b.items[s].ores.map(x => `${x[1]}${s === 'weapon' && ui.rank !== 'mine' ? '%' : ''} ${x[0]}`).join(', ')));
@@ -343,7 +344,7 @@ const view = {
           l.slice(0, ui.rankAll ? l.length : 20).map((w, i) => h('tr', {}, h('td', { class: 'dim num' }, i + 1), h('td', { style: 'width:50px' }, pic(D.weapons[w.name].image, w.name)), h('td', {}, h('b', {}, w.name), w.name === own && h('span', { class: 'gold small' }, ' yours')), h('td', { class: 'dim' }, w.type),
             h('td', { class: 'num' }, fmt(w.dps, digits)), h('td', { style: 'width:22%' }, h('div', { class: 'bar' }, h('i', { style: `width:${100 * w.dps / l[0].dps}%` }))), ui.rankSkills && h('td', { class: 'small dim' }, w.skills.join(', ') || '–')))),
         !ui.rankAll && h('button', { style: 'margin-top:12px', onclick: () => { ui.rankAll = true; render(); } }, `Show all ${l.length}`)),
-      h('p', { class: 'dim small' }, 'The best ores and armor differ a little for each weapon, so close ones can swap places in their own best build: the Optimizer finds that. Constellations and your skill delay count as set in the Calculator.')];
+      h('p', { class: 'dim small' }, 'The best ores and armor differ a little for each weapon, so close ones can swap places in their own best build: see "Best builds". Constellations and your skill delay count as set in the Calculator.')];
   },
   guide() {
     const tabs = ['Basics', 'Ores', 'Weapons', 'Armor', 'Races', 'Runes', 'Accessories', 'Skills', 'Synergies', 'Stat caps'], match = x => JSON.stringify(x).toLowerCase().includes(ui.find.toLowerCase());
@@ -862,7 +863,7 @@ const statName = k => Calc.STATS.find(s => s[0] === k)[1];
 function wearBuild(r, from) {   // as a new setup, so nothing you had changes
   const n = store.setups.length;
   store.setups.push(Object.assign(JSON.parse(JSON.stringify(from)), { name: `Build ${n + 1}: ${r.items.weapon.name}` }));
-  store.current = n; setup = store.setups[n]; setup.o = Object.assign({}, setup.o, { race: r.o.race, achievement: r.o.achievement, with_skills: r.o.with_skills });
+  store.current = n; setup = store.setups[n]; setup.o = Object.assign({}, setup.o, { race: r.o.race, achievement: r.o.achievement, with_skills: r.o.with_skills, macro: r.o.macro, blocks: r.o.blocks });
   for (const s of Calc.SLOTS) {
     const i = r.items[s];
     if (!i) { delete setup.slots[s]; continue; }
@@ -875,13 +876,33 @@ function wearBuild(r, from) {   // as a new setup, so nothing you had changes
   save(); go('calc');
 }
 function best() {
-  if (!ui.best || ui.best.setup !== setup) return null;
-  const { r, want, before } = ui.best, e = Calc.evaluate(G, r.items, r.o), dmg = damageOf(e, r.items, r.o), set = Calc.fullSet(Calc.ARMOR.map(s => r.items[s]?.name));
+  return ui.best && ui.best.setup === setup ? buildCard(ui.best) : null;
+}
+/* The Ranking page's best builds: worked out by tools/make_builds.js, their numbers by the calculator as it is now */
+const RANK_GOALS = [['dps', 'Damage', 'dps', 'total_dps'], ['nuke', 'Biggest hit', 'nuke', 'nuke'], ['balance', 'Balanced', 'balance', 'balance'], ['tank', 'Tank', 'ehp', 'ehp'], ['gs', 'Gear score', 'gs', 'gear_score']];
+function bestBuilds() {
+  const [goal, name, objective, key] = RANK_GOALS.find(g => g[0] === ui.rankGoal), two = goal === 'dps' || goal === 'balance', play = two && ui.rankPlay === 'play', ores = goal === 'dps' && ui.rankOres;
+  const list = BUILDS[goal === 'dps' ? ui.rankPlay + (ores ? '_' + ores : '') : goal + (play ? '_play' : '')], pick = (k, v) => { ui[k] = v; ui.rankOpen = ''; };
+  const rows = list.map(r => { const o = Object.assign({}, r.o, { stars: setup.o.stars, skill_delay: setup.o.skill_delay }); return { r: Object.assign({ left: [], others: [] }, r, { o }), e: Calc.evaluate(G, r.items, o) }; }).sort((a, b) => b.e[key] - a.e[key]);
+  const open = rows.find(x => x.r.type === ui.rankOpen), armor = r => { const n = Calc.ARMOR.map(s => r.items[s].name); return Calc.fullSet(n) || [...new Set(n.map(Calc.setName))].join(' + '); };
+  const about = { dps: play ? 'You play yourself: a dash before each skill, your race\'s moves, and a parry every 3 seconds.' : 'You stand still and hit, as with a macro: no dashes, parries or movement.', nuke: 'The strongest skill, charged up, as an average between crit and no crit. Full Shogun has its 3 parries, Wendigo its dash and an enemy under half health.',
+    balance: 'Damage and EHP count the same. ' + (play ? 'You dash before each skill and parry every 3 seconds.' : 'You stand still and hit, as with a macro.'), tank: 'The highest EHP. The weapon matters little here.', gs: 'The number on your profile.' }[goal];
+  return [h('div', { class: 'card' }, h('div', { class: 'row' }, seg('Best at what', RANK_GOALS.map(g => g.slice(0, 2)), ui.rankGoal, k => pick('rankGoal', k)), two && seg('How you play', [['macro', 'Macroing'], ['play', 'Playing']], ui.rankPlay, k => pick('rankPlay', k)),
+      goal === 'dps' && seg('Which ores', [['', 'All ores'], ['noinv', 'Without Invertite'], ['late', 'Without Invertite, Aidaite, Ewalkerite']], ui.rankOres, k => pick('rankOres', k))), h('p', { class: 'dim', style: 'margin-bottom:0' }, about)),
+    h('div', { class: 'card' }, h('div', { style: 'overflow-x:auto', tabindex: 0, role: 'group', 'aria-label': 'Best builds' }, h('table', {}, h('tr', {}, ['', '', 'Weapon', name, '', goal !== 'dps' && 'Damage a second', goal !== 'tank' && 'EHP', 'Race and armor', 'Skills', ''].filter(t => t !== false).map(t => h('th', {}, t))),
+      rows.map(({ r, e }, i) => h('tr', {}, h('td', { class: 'dim num' }, i + 1), h('td', { style: 'width:50px' }, pic(D.weapons[r.items.weapon.name].image, r.items.weapon.name)), h('td', {}, h('b', {}, r.items.weapon.name), h('div', { class: 'dim small' }, r.type)),
+        h('td', { class: 'num' }, h('b', {}, fmt(e[key]))), h('td', { style: 'width:14%' }, h('div', { class: 'bar' }, h('i', { style: `width:${100 * e[key] / rows[0].e[key]}%` }))), goal !== 'dps' && h('td', { class: 'num' }, fmt(e.total_dps)), goal !== 'tank' && h('td', { class: 'num' }, fmt(e.ehp)),
+        h('td', { class: 'small' }, r.o.race, h('div', { class: 'dim' }, armor(r))), h('td', { class: 'small dim' }, e.skills_used.join(', ') || '–'), h('td', {}, h('button', { style: 'white-space:nowrap', 'aria-expanded': String(open?.r === r), onclick: () => { ui.rankOpen = open?.r === r ? '' : r.type; render(); if (ui.rankOpen) $('#rankbuild').scrollIntoView({ block: 'start' }); } }, open?.r === r ? 'Hide' : 'Show build'))))))),
+    open && h('div', { id: 'rankbuild' }, buildCard({ r: open.r, want: { objective, goal: objective, traits: 'limit', min_ehp: 0 } })),
+    h('p', { class: 'dim small' }, 'Everything at +9 with the best rolls there are, four Eclipse accessories, mastery and skill upgrades at their highest: how far each weapon can go, not what is easy to get. You are counted as being hit every 2 seconds, which Bizzarite needs. Each is the best of many searches, but not provably the best, so close ones can swap places. Constellations and your skill delay count as set in the Calculator.')];
+}
+function buildCard({ r, want, before }) {
+  const e = Calc.evaluate(G, r.items, r.o), dmg = damageOf(e, r.items, r.o), set = Calc.fullSet(Calc.ARMOR.map(s => r.items[s]?.name));
   const goal = { balance: 'balance', dps: 'total_dps', nuke: 'nuke', gs: 'gear_score', ehp: 'ehp' }[want.objective];
   const figure = (k, name, title) => h('div', { class: 'figure' }, h('div', { class: 'dim small' }, name, title && [' ', help(name, title)]), h('div', { class: 'big num' + (k === goal ? ' gold' : '') }, k === 'total_dps' ? dmg.text : fmt(e[k])), k === 'total_dps' && dmg.note && h('div', { class: 'dim small' }, dmg.note), before && before[k] > 0 && h('div', { class: 'small num ' + (e[k] >= before[k] ? 'good' : 'bad') }, `${e[k] >= before[k] ? '+' : ''}${fmt(100 * (e[k] / before[k] - 1))}% against this setup`));
   const about = s => { const i = r.items[s], x = s === 'weapon' ? D.weapons[i.name] : D.armor.find(a => a.name === i.name), n = i.ores.reduce((t, m) => t + m[1], 0), type = s === 'weapon' ? G.game._weapon_index.get(i.name).type : `${x.category} ${SLOT_NAMES[s].toLowerCase()}`;
     return n < x.lock ? `${n} ores of 1 each: a gamble on the type (${x.lock} would lock it)` : `${n} ores lock the type (${type}), then ${x.molds ? x.molds + ' molds' : 'molds'} for this one`; };
-  const shogun = ['balance', 'dps'].includes(want.objective) && set !== 'Shogun' && !(r.o.blocks > 0);
+  const shogun = ['balance', 'dps'].includes(want.objective) && set !== 'Shogun' && !(r.o.blocks > 0) && !r.o.macro;
   return h('div', { class: 'card' }, h('div', { class: 'row between', style: 'margin-bottom:12px' }, h('h3', { style: 'margin:0' }, `Best build found: ${GOALS.find(g => g[0] === want.goal)[1].toLowerCase()}${want.have ? ', from your ores' : ''}`), h('button', { class: 'go', onclick: () => wearBuild(r, setup) }, 'Open as a new setup')),
     e.ehp < want.min_ehp * 0.995 && h('p', { class: 'bad' }, `It can't reach ${fmt(want.min_ehp)} EHP with these choices: this is the closest.`),
     r.left.length > 0 && h('p', { class: 'bad' }, `Not enough ores for: ${r.left.map(s => SLOT_NAMES[s].toLowerCase()).join(', ')}.`),
@@ -1175,7 +1196,7 @@ function go(p) {
 
 (async () => {
   try {
-    [D, CAPS, store, ui.setup] = await Promise.all([fetch('/data.json').then(r => r.json()), fetch('/caps.json').then(r => r.json()), api('store'), api('setup')]);
+    [D, CAPS, BUILDS, store, ui.setup] = await Promise.all([...['data', 'caps', 'builds'].map(n => fetch(`/${n}.json`).then(r => r.json())), api('store'), api('setup')]);
   } catch (e) { $('#page').textContent = 'The app could not start: ' + e.message; return; }
   G = Calc.load(D);
   if (!store.items) store = { items: [], setups: [{ name: 'My setup', slots: {}, o: { race: '', achievement: '', mastery: 100, hits_taken: 0.5 } }], current: 0, ores: {} };

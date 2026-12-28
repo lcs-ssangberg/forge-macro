@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-28 - App: the best build of every weapon type
+- **The Ranking page has a new first tab, "Best builds":** the best build found for each of the 12 weapon types, with its ores, armor, race, runes and accessories. "Open as a new setup" puts one in the Calculator.
+- **Two lists: macroing** (you stand still and hit) **and playing** (a dash before each skill, your race's moves and a parry every 3 seconds).
+- Damage also has lists without Invertite, and without Invertite, Aidaite and Ewalkerite. There are lists for the biggest hit, balanced, tank and gear score too.
+- They assume the best rolls there are, and that you are hit every 2 seconds.
+
 ## 2026-12-28 - App: a Ranking page
 - **New page "Ranking": every weapon by damage a second in the same build**, like AlohTea's lists in the Discord. Endgame (AlohTea's build), without Invertite, late game (also without Aidaite and Ewalkerite), the bare weapon, and your own gear. With or without skills.
 - The builds without those ores are our own: the missing ores are swapped for the ones that give the most damage instead, so those numbers are not AlohTea's.
