@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import time
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 import packages  # noqa: F401 - installs a missing package into this Python first
@@ -777,6 +778,8 @@ class Macro:
                     if q[0] - x1 > 16:                                # "10 . BOSS"
                         break
                     x1 = q[0] + q[2]
+                if x1 - x0 > 220:                                     # wider than any number: red things of the fight behind it
+                    return 0
                 sheet = np.full((174, 520), 255, np.uint8)
                 cv2.putText(sheet, "FLOOR", (40, 110), cv2.FONT_HERSHEY_SIMPLEX, 2, 0, 7)
                 num = red[:, x0 - 3:x1 + 3]
@@ -1187,14 +1190,17 @@ class Macro:
                     raise Lost("nothing known on the screen for 90 s")
                 else:
                     fm.wait(0.5)
-            except Lost as e:
+            except Paused:
+                raise
+            except Exception as e:                   # (any other mistake too: one of them ended a night's run on floor 80, 2026-12-28)
                 release_all()
                 lost += 1
-                log(f"LOST ({lost}): {e}")
+                log(f"LOST ({lost}): {e}" if isinstance(e, Lost) else f"ERROR ({lost}), going on: " + " | ".join(traceback.format_exc().split("\n")[-4:]))
                 save(self.scr.grab_color(), "lost")
                 if lost >= 6:
                     raise
-                self.recover(lost)
+                if isinstance(e, Lost) or lost > 2:
+                    self.recover(lost)
                 self.blank = time.time()
 
 

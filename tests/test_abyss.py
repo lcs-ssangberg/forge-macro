@@ -137,4 +137,8 @@ cam.exact = cam.measured = False
 cam.guesses, cam.look_px, yaw = [], 0, cam.yaw
 cam.measure(0)                                       # no time left: it fights with this PC's number and does not turn away
 assert not cam.measured and cam.yaw == yaw and abs(cam.look_px - 8 * 960 / 2880) < 0.01
+wide = np.zeros((900, 1440, 3), np.uint8)             # red things of a boss fight in line with the floor's number: no number, and no crash (floor 80, 2026-12-28)
+for x in [705, *range(725, 910, 12)]:
+    cv2.rectangle(wide, (x, 18), (x + 8, 34), (0, 0, 230), -1)
+assert A.Macro.floor_now(None, wide) == 0
 print("abyss: all right")

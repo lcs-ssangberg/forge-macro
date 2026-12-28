@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-28 - Abyss: one mistake no longer stops it
+- It stopped at the floor 80 boss after 88 floors: red things of the fight stood beside the floor's number and it could not read that. Fixed, and any other unexpected mistake is now written down and it goes on.
+
 ## 2026-12-28 - App: start the Abyss and the guild boss from Home
 - **Abyss** is on the Home page now. It is still being tested: above floor 90 it often dies. Put the graphics on Potato first (an aura hides the way), and have your weapon in slot 2.
 - **It uses a Vitality Totem on floor 90 only if you choose its hotbar slot** in Settings, Abyss.
