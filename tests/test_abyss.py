@@ -144,4 +144,39 @@ assert A.Macro.floor_now(None, wide) == 0
 m = A.Macro.__new__(A.Macro)
 m.seen = 0
 assert [m.twice(f) for f in (75, 76, 761, 75, 76, 76)] == [False] * 5 + [True]      # floor 75 read as 76, then as 761; the last two are really 76
+
+
+class Fake(A.Macro):
+    """Dies on the floors of a list; again() goes to the next one."""
+    def __init__(self, floors):
+        self.todo, self.retries, self.dead = list(floors), 0, False
+        self.floor = self.seen = self.floors = self.best = self.fails = 0
+        self.ready, self.measured = True, True
+
+    def grab(self): return np.zeros((900, 1440, 3), np.uint8)
+    def where(self, im): return "over" if self.dead else "floor"
+    def floor_now(self, im): return self.todo[0]
+    def left(self, im): return 9
+    def bosses(self, im): return None
+    def equip(self): pass
+    def meet(self): return True
+    def leave_cage(self): pass
+    def fight(self): self.dead = True; return False
+    def home(self): self.went = True
+
+    def again(self):
+        self.todo.pop(0)
+        self.retries, self.dead = self.retries + 1, False
+        if not self.todo:
+            raise A.Paused
+
+
+A.log = lambda msg: None
+for floors, tries in (([91, 91, 93, 94, 91, 96, 91, 92, 91, 95, 91, 91], 9), ([80, 76, 80, 80, 79, 80, 80], None)):      # floor 80 took four tries and then went on: never there
+    m = Fake(floors)
+    try:
+        gave_up = m.run()
+    except A.Paused:
+        gave_up = False
+    assert (m.retries if gave_up else None) == tries, (floors, gave_up, m.retries)
 print("abyss: all right")

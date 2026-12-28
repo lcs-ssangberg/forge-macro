@@ -343,6 +343,9 @@ def button_there(im, i):   # the purple edge of card i's Reroll button, its lowe
 
 
 # ----------------------------------------------------------------------------- doing
+GIVE_UP = 5        # deaths above floor 90 without a new best floor: enough, on to the raids (the user, 2026-12-29: 19 tries on 91-96 paid nothing)
+
+
 class Lost(Exception):
     pass
 
@@ -370,6 +373,7 @@ class Macro:
         self.ramped = False                          # came down the ramp of the pit map
         self.ready = False                           # zoomed in and armed during the countdown
         self.guild_at = self.greeds = 0
+        self.best = self.fails = 0  # the highest floor reached, and the deaths above 90 since
         self.fresh = False                           # this run started at the last checkpoint: nothing to win by leaving once more
 
     def grab(self):
@@ -1128,6 +1132,7 @@ class Macro:
                 trip.wait(30)
         log("guild boss: done (what happened is in raids.log), back to the Abyss")
         self.floor, self.ready, self.ramped = 0, False, False
+        self.best = self.fails = 0                   # (at 2:00 every floor pays again)
 
     # ---- everything
     def over(self, im):
@@ -1147,6 +1152,7 @@ class Macro:
         return "world" if self.hud(im) else None
 
     def run(self, floors=0):
+        """True: it gave up, the raids are next."""
         self.blank, lost = time.time(), 0
         while not floors or self.floors < floors:
             try:
@@ -1175,6 +1181,8 @@ class Macro:
                         fm.wait(0.05)
                         continue
                     self.floor = f
+                    if f > self.best:
+                        self.best, self.fails = f, 0
                     t = time.time()
                     log(f"floor {f}: " + (f"boss {self.bosses(im)}" if self.bosses(im) else f"{self.left(im)} enemies"))
                     if f == 90 and totem_slot():     # (a boss floor has no countdown; the gate is open, but the golem waits at the far end)
@@ -1185,7 +1193,13 @@ class Macro:
                         self.leave_cage()
                     if self.fight() is not False:
                         log(f"floor {f} done in {time.time() - t:.0f} s")
+                    elif f > 90:
+                        self.fails += 1
                 elif w == "over":
+                    if self.fails >= GIVE_UP:
+                        log(f"died {self.fails} times without getting past floor {self.best}: enough, on to the raids")
+                        self.home()
+                        return True
                     self.again()
                 elif w == "panel":
                     self.enter()
@@ -1312,6 +1326,22 @@ def light_angle(pano):
     return int(np.argmax(near)) * 3 - 43.5
 
 
+def raids():
+    """The raids macro, with the settings of the app. It goes to the guild boss by itself."""
+    ahk = setup_macro.find_ahk()
+    if not ahk:
+        return log("the raids need AutoHotkey, which is not installed")
+    try:
+        with open(os.path.join(DATA, "launcher.json"), encoding="utf-8") as f:
+            prefs = json.load(f)
+    except (OSError, ValueError):
+        prefs = {}
+    here = os.path.dirname(os.path.abspath(__file__))
+    log("starting the raids macro")
+    subprocess.Popen([ahk, os.path.join(here, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", str(prefs.get("raid_hours", 8))]
+                     + ["--old-aim"] * (prefs.get("raid_turn_aim") is False), cwd=here)
+
+
 def main():
     os.makedirs(PICS, exist_ok=True)
     fm.bind_key(fm.CFG["hotkeys"]["quit"], fm.quit_macro)
@@ -1320,12 +1350,12 @@ def main():
         fm.listen_to_launcher()
     m = Macro()
     floors = int(sys.argv[sys.argv.index("--floors") + 1]) if "--floors" in sys.argv else 0
-    Ctl.running = True
+    Ctl.running, next_up = True, False
     log("started (F6 = pause, F8 = stop)")
     try:
         while not Ctl.quit:
             try:
-                m.run(floors)
+                next_up = m.run(floors)
                 break
             except Paused:
                 release_all()
@@ -1335,6 +1365,8 @@ def main():
     finally:
         release_all()
         log(f"stopped after {m.floors} floors")
+    if next_up and not Ctl.quit:
+        raids()
 
 
 if __name__ == "__main__":

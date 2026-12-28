@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-29 - Abyss: it gives up and goes to the raids
+- After 5 deaths above floor 90 without a new best floor it goes back to the island and starts the raids macro (with your raid settings), instead of trying the same floors all night. It does not go back to the Abyss by itself.
+
 ## 2026-12-29 - Abyss: a misread floor number no longer counts
 - In the middle of floor 75 it once read "76" and then "761", and thought the next floor had begun (floor 43 too). A floor that doesn't fit now has to read the same twice in a row.
 
