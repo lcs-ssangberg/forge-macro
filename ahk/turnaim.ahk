@@ -126,7 +126,7 @@ Strikes(t, f, now) {   ; [did a strike just land on the first boss, on the secon
         need := t.health[i] && gStrikes.Length ? Max(0.002, TURN_STRIKE_PART * Median(gStrikes) / t.health[i]) : TURN_HIT[t.wave]
         if now - t.seenAt < 500 && t.away <= HUNT_SKILL && Abs(t.seenDeg) < 35
             need := Min(need, TURN_HIT_FACING)        ; (it is right in front of us: that was our sword)
-        if h.Length > 2 && now - t.upAt > 1000 && h[1].f - f[i] >= need
+        if h.Length > 1 && now - t.upAt > 1000 && h[1].f - f[i] >= need   ; (two looks are enough: with three wanted, a busy PC, over 200 ms a look, never saw a hit, 45 s in a wave 9, 2026-12-29)
             hit[i] := true, t.fall[i] := {t: now, f: h[1].f}
     }
     return hit
@@ -182,7 +182,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
+TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -204,17 +204,21 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     t.last := now, t.wave := Min(10, Max(8, wave))
     live := !f
     f := f ? f : wave >= BOSS_WAVE_FROM ? BarFills() : [-1, -1]   ; (given: the test)
+    Cost("bars", now)
     bbSeen := true, bbPresent := f[1] >= 0, bbSum := bbPresent ? f[1] + Max(f[2], 0) : -1
-    if !bbPresent
-        t.upAt := now, t.searchAt := now, t.hold := false, t.sideAt := -1, t.sideOk := false, t.logged := false, t.plate := gZoom = ZOOM_OUT ? 1 : PLATE_SMALL, t.sized := false, t.probeAt := 0
-    else
-        t.barAt := now
+    if bbPresent
+        t.looks++, t.barAt := now
+    else {
+        if live && t.looks > 20
+            Log("raid " n ", wave " t.wave ": " t.looks " looks, " Round((t.barAt - t.upAt) / t.looks) " ms each:" CostText(t.looks))
+        gCost.Clear(), t.looks := 0, t.upAt := now, t.searchAt := now, t.hold := false, t.sideAt := -1, t.sideOk := false, t.logged := false, t.plate := gZoom = ZOOM_OUT ? 1 : PLATE_SMALL, t.sized := false, t.probeAt := 0
+    }
     if live && gZoom != ZOOM_OUT && now - t.barAt > 1500
         ZoomTo(ZOOM_OUT)                              ; (the small boss is dead)
     two := bbPresent && f[2] >= 0, t.one := bbPresent && !two, gTwoBars := two || (wave = 10 && now - t.upAt < 4000)   ; (the second bar comes a moment later: it was taken for an enemy behind us)
     if bbPresent && now >= t.namesAt && (two || !t.health[1]) {
         s := Scan.Screen([0.25, 0.04, 0.75, 0.2], GameRect().w < 2300 ? 2 : 1), t.health := BarHealth(s, f, t.health)
-        t.asura := two ? AsuraBar(s) : 0, t.namesAt := A_TickCount + (t.health[1] && (!two || t.health[2]) ? 3000 : 700)
+        Cost("names", now), t.asura := two ? AsuraBar(s) : 0, t.namesAt := A_TickCount + (t.health[1] && (!two || t.health[2]) ? 3000 : 700)
         if t.one && t.health[1] && !t.sized && BOSS_HEALTH.Has(wave) {
             t.sized := true, t.plate := BossPlate(wave, t.health[1])
             if live && t.plate = PLATE_SMALL
@@ -243,6 +247,7 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     }
     if t.hold && now - t.hitAt > TurnLostMs()
         t.hold := false, t.sideOk := false, t.searchAt := now, t.logged := false
+    left := t.one ? bbSum : two ? Min(f[1], f[2]) : 0
     if !t.hold {
         if bbPresent && now - t.searchAt > TURN_GIVE_UP_MS {
             TurnOff(t, n, "no hit in " TURN_GIVE_UP_MS // 1000 " s of turning")
@@ -250,9 +255,9 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
         }
         if bbPresent && now - t.searchAt > 2 * TURN_ROUND_MS
             gStrikes := []                            ; (two whole turns without one: what it takes for a strike may be wrong)
-        TurnHunt(t, wave, live && HUNT ? Plates() : [])
+        TurnHunt(t, wave, live && HUNT ? Plates(BandOf(t, now), left) : [])
     } else if live && HUNT {
-        TurnHunt(t, wave, Plates())
+        TurnHunt(t, wave, Plates(BandOf(t, now), left))
     } else
         KeyUp("w")
     Sprint(gHeldKeys.Has("w") && t.away > HUNT_SPRINT)
@@ -263,9 +268,13 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     return true
 }
 
+BandOf(t, now) => t.one && now - t.plateAt < 400 && t.sawIt ? t.plateY : -1   ; one boss, in sight the look before: only round there
+
 CrowdWave(wave) => RegExMatch(CROWD_WAVES, "^(\d+)-(\d+)$", &m) && wave >= Integer(m[1]) && wave <= Integer(m[2])
 
 BossClose(t, now) => now - t.seenAt < 400 ? t.away <= HUNT_SKILL && Abs(t.seenDeg) < 30 && now - t.hitAt < 2500 : t.hold && now - t.hitAt < 1000   ; (a strike landed just now, and the boss is still in front of us)
+
+IsTall(y, depth) => (1104 / gAspect - y) * depth > 7000 * 1.6 / gAspect   ; the golem's plate hangs high over the camera, Asura's as high as the camera (row 690 of the plates' strip, whatever the distance; 20 raids, 2026-12-29)
 
 BossPlate(wave, health) => (r := health / BOSS_HEALTH[wave]) < 0.6 ? PLATE_SMALL : r > 1.25 ? PLATE_GIANT : 1
 
@@ -278,14 +287,14 @@ ZoomTo(steps) {   ; the camera this many presses of o away from first person
 PlateSize() => CAM_PLATE * 1.6 / gAspect   ; px at 2880 wide, times the distance
 
 TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached soonest and walk to it; none in sight: turn on, to the side where the last one was
-    best := "", least := 99, now := A_TickCount, t.near := 0, boss := wave >= BOSS_WAVE_FROM
+    best := "", least := 99, now := A_TickCount, t.sawIt := seen.Length > 0, t.near := 0, boss := wave >= BOSS_WAVE_FROM, first := wave = 10 && !t.one && t.hitAt < t.upAt   ; (wave 10 before the first strike: the golem walks to us, Asura dashes about; turning to whichever was nearer swung to and fro for 4 s, 2026-12-29)
     if now < t.blindTill                              ; (turning round: see below)
         return
     for q in seen {
         if boss && t.one
             q.w := Max(q.w, Round(q.run / Max(0.15, bbSum)))   ; (one boss: its bar says how much of the line is gone)
         p := PlaceOf(q.x, PlateSize() * t.plate / q.w, boss ? 3 : 5), p.w := q.w, p.y := q.HasOwnProp("y") ? q.y : 0, t.near += p.away < HUNT_SPRINT
-        if (cost := Abs(p.deg) / CAM_KEY_DEG_PER_S + p.away / 20 + (now < t.avoidTill && Abs(p.y - t.avoidY) < 120 ? 4 : 0)) < least   ; (seconds)
+        if (cost := Abs(p.deg) / CAM_KEY_DEG_PER_S + p.away / 20 + (now < t.avoidTill && Abs(p.y - t.avoidY) < 120 ? 4 : 0) + (first && !IsTall(p.y, PlateSize() * t.plate / q.w) ? 3 : 0)) < least   ; (seconds)
             least := cost, best := p
     }
     if !best {
@@ -318,7 +327,7 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
     }
     if !t.seenAt || t.seenAt < t.searchAt
         t.seenFirst := "seen after " Round((now - t.searchAt) / 1000, 1) " s, " Round(best.deg) " degrees, " Round(best.away) " studs"
-    t.seenAt := t.plateAt := now, t.plateW := best.w, t.away := best.away, t.seenDeg := best.deg, t.side := Abs(best.deg) > 120 && (gHeldKeys.Has("Left") || gHeldKeys.Has("Right")) ? (gHeldKeys.Has("Left") ? -1 : 1) : best.deg < 0 ? -1 : 1   ; (nearly behind us: go on the way it turns, or it swings to and fro)
+    t.seenAt := t.plateAt := now, t.plateW := best.w, t.plateY := best.y, t.away := best.away, t.seenDeg := best.deg, t.side := Abs(best.deg) > 120 && (gHeldKeys.Has("Left") || gHeldKeys.Has("Right")) ? (gHeldKeys.Has("Left") ? -1 : 1) : best.deg < 0 ? -1 : 1   ; (nearly behind us: go on the way it turns, or it swings to and fro)
     RunOn(t, now, boss ? HUNT_NEAR_BOSS : HUNT_NEAR)
     walk := best.away > (boss ? HUNT_NEAR_BOSS : HUNT_NEAR), quiet := 0
     if best.away > (boss ? HUNT_SPRINT : HUNT_NEAR) || Abs(best.deg) > 30   ; (a boss's distance jumps between 3 and 10 while we stand at it)

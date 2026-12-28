@@ -131,6 +131,8 @@ PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
 doRejoin := false
 doGuild := false
 doGuildOnly := false
+DllCall("winmm\timeBeginPeriod", "uint", 1)   ; (Sleep(5) took 16 ms)
+ProcessSetPriority "AboveNormal"   ; (a busy PC made each look at the boss bars take over 200 ms, 2026-12-29)
 ROOT := A_ScriptDir "\.."
 
 i := 1
@@ -1115,7 +1117,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
     Loop {
         t0 := A_TickCount
-        Nap(30)                              ; (pausing lets go of everything: it is all pressed again below)
+        Nap(turn && bbPresent ? 5 : 30)      ; (pausing lets go of everything: it is all pressed again below)
         now := A_TickCount
         if now - t0 > 30000 {                ; back from a long pause: that time doesn't count, and the raid may have ended without us
             start += now - t0
@@ -1129,7 +1131,9 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             Run(Format('"python" "{1}\capture_shot.py" "{1}\research\raids\burst_{2}_{3}" 10 500', ROOT, tag, A_Now), ROOT, "Hide")
             Log("  screenshot burst " tag)
         }
+        Cost("nap", t0), t1 := A_TickCount
         turn := IsObject(aimState) && TurnAim(aimState, n, wave)
+        Cost("aim", t1), t1 := A_TickCount
         if !turn
             BossBarsTick()
         faceNow := false
@@ -1277,6 +1281,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
                 CloseEvents()
             nextEvents := A_TickCount + 5000
         }
+        Cost("keys", t1), t1 := A_TickCount
         if now >= nextScan {
             s := Scan.Look([0.10, 0.0, 0.90, 0.30])   ; the top strip is enough (and faster): result panels, the boss bar
             nextScan := A_TickCount + SCAN_EVERY_MS
@@ -1327,6 +1332,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
             if A_TickCount - start > RAID_TIMEOUT_MS
                 throw Error("raid " n " took over " RAID_TIMEOUT_MS // 60000 " min with no win screen")
         }
+        Cost("scan", t1)
     }
     ReleaseAll()
     Log("raid " n ": " result " after " (A_TickCount - start) // 1000 " s")

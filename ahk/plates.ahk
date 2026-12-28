@@ -4,29 +4,39 @@
 
 PLATE_TOP := 0.025, PLATE_BOTTOM := 0.6    ; the part of the game it looks at (fractions of the height; zoomed out the character stands just below it)
 PLATE_NAME := 0.05                         ; the part of the name's row that is white text
+PLATE_BAND := 150                          ; an enemy in sight: the next look is only this far above and below it (px at 2880), a quarter of the time (a whole look took 90 ms, in which the camera turns 11 degrees)
+PLATE_LEVEL := 0.03                        ; and of the row above it that is orange ("[Lvl. 105]"): the golem's glowing rings had white enough (measured: real ones 0.045 and more, 2026-12-29)
 PLATE_MIN_W := 20                          ; px at 2880 wide: a hurt enemy's line is shorter than its plate
 PLATE_THIN := 53                           ; a plate is about this many times as wide as its line looks thick (measured at 7 distances, 2026-12-29)
 
 gPlateBits := "", gAspect := 1.6, gTwoBars := false   ; (gTwoBars: there is a second boss bar, to be left out)
 
-Plates() {   ; [{x: -0.5..0.5 of the width from the middle, w: the whole line's width as at 2880, run: what is left of it, y}], the nearest (widest) first
+Plates(y := -1, left := 0) {   ; y: where the one enemy was a moment ago (as in `y` below), -1 = look everywhere. left: how much of its health one boss has, 0 = not known.
+                               ; [{x: -0.5..0.5 of the width from the middle, w: the whole line's width as at 2880, run: what is left of it, y}], the nearest (widest) first
     global gAspect
-    g := GameRect(), gAspect := g.w / g.h, h := Round((PLATE_BOTTOM - PLATE_TOP) * g.h)
-    return PlatesIn(OCR.CreateHBitmap(g.x, g.y + Round(PLATE_TOP * g.h), g.w, h), g.w, h)
+    g := GameRect(), gAspect := g.w / g.h, s := g.w / 2880, top := Round(PLATE_TOP * g.h), end := Round(PLATE_BOTTOM * g.h)
+    if y >= 0
+        mid := top + Round(y * s), end := Min(end, mid + Round(PLATE_BAND * s)), top := Max(top, mid - Round(PLATE_BAND * s))
+    h := end - top
+    from := A_TickCount, bmp := OCR.CreateHBitmap(g.x, g.y + top, g.w, h)
+    Cost("picture", from), from := A_TickCount, out := PlatesIn(bmp, g.w, h, top, left, y >= 0), Cost("plates", from)
+    return out
 }
 
 PlateColour(c) => (r := c >> 16 & 255) > 86 && r < 176 && (gr := c >> 8 & 255) > 36 && gr < 82 && Abs(gr - (c & 255)) < 8 && r - gr > 36   ; (the boss bars have more green than blue)
 
-PlatesIn(bmp, w, h) {   ; the same from a picture of that strip
+PlatesIn(bmp, w, h, top := -1, left := 0, band := false) {   ; the same from a picture of that strip, whose first row is row `top` of the game
     global gPlateBits
-    static odd := 0
+    static odd := 0, nearBefore := false
     s := w / 2880, bits := Buffer(w * h * 4, 0), head := Buffer(40, 0)
     NumPut("uint", 40, "int", w, "int", -h, "ushort", 1, "ushort", 32, head)
     dc := DllCall("GetDC", "ptr", 0, "ptr")
     DllCall("GetDIBits", "ptr", dc, "ptr", bmp, "uint", 0, "uint", h, "ptr", bits, "ptr", head, "uint", 0)
     DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
-    gPlateBits := {bits: bits, w: w, h: h, s: s}
-    stepX := Max(1, Round(18 * s)), top := PLATE_TOP * w / gAspect, out := [], p := bits.Ptr, skip := s > 0.8 ? 2 : 1, y := odd := skip = 2 && !odd   ; (every other row, the others on the next look: a line is 2-3 rows, but 1 on a small screen)
+    if top < 0
+        top := PLATE_TOP * w / gAspect
+    gPlateBits := {bits: bits, w: w, h: h, s: s, top: top, band: band}
+    stepX := Max(1, Round(Max(18, 50 * left) * s)), out := [], p := bits.Ptr, skip := s > 0.8 ? 2 : 1, y := odd := skip = 2 && !odd   ; (every other row, the others on the next look: a line is 2-3 rows, but 1 on a small screen)
     while y < h {
         row := p + y * w * 4, x := stepX
         while x < w {
@@ -45,21 +55,27 @@ PlatesIn(bmp, w, h) {   ; the same from a picture of that strip
         }
         y += skip
     }
-    found := []
+    found := [], near := false
     for q in out {
+        if q.w > 180 {                               ; (so near the camera: only when the look before had one too. A glowing ring of the golem gave one for a moment, and it turned away from it)
+            near := true
+            if !nearBefore
+                continue
+        }
         i := 1
         while i <= found.Length && found[i].w >= q.w
             i++
         found.InsertAt(i, q)
     }
-    return found.Length ? found : PlateLevels()
+    nearBefore := near
+    return found.Length || left > 0.3 ? found : PlateLevels()   ; (no line to see at more than 30% health: it is not there)
 }
 
 LevelColour(c) => (r := c >> 16 & 255) > 95 && (gr := c >> 8 & 255) * 100 > 50 * r && gr * 100 < 80 * r && r - (b := c & 255) > 45 && gr - b > 10
 
 PlateLevels() {   ; the same from the orange "[Lvl. 105]" above the name: a nearly dead enemy has no line left to see (16 s of looking for a boss with 4% left, 2026-12-29)
     static odd := 0
-    v := gPlateBits, w := v.w, h := v.h, s := v.s, p := v.bits.Ptr, out := [], done := [], tries := 0, top := PLATE_TOP * w / gAspect, stepX := Max(1, Round(8 * s)), stepY := Max(1, Round(8 * s)), odd := !odd, y := odd ? stepY // 2 : 0   ; (the rows between on the next look)
+    v := gPlateBits, w := v.w, h := v.h, s := v.s, p := v.bits.Ptr, out := [], done := [], tries := 0, top := v.top, stepX := Max(1, Round(8 * s)), stepY := Max(1, Round(8 * s)), odd := !odd, y := odd ? stepY // 2 : 0   ; (the rows between on the next look)
     while y < h && tries < 8 {
         x := 0
         while x < w {
@@ -85,7 +101,7 @@ PlateLevels() {   ; the same from the orange "[Lvl. 105]" above the name: a near
                 }
                 long := x1 - x0 + 1, high := y1 - y0 + 1, done.Push({x0: Min(x0, x - 60 * s), x1: Round(Max(x1, x + 60 * s)), y1: y1 + 24 * s})
                 if n > 25 * s && long > 2.2 * high && long < 7 * high && high >= 6 * s && high < 28 * s && (!PlateOurs(x0, x1, y0 + top, s) || PlateName(x0, x0 + 1.7 * long, y1 + 0.2 * high, y1 + 1.2 * high) >= PLATE_NAME)
-                    wide := (3.25 * long + 11.4 * high) / 2, out.Push({x0: x0, x1: x1, y0: y0, y: Round(y0 / s), x: (x0 + wide / 2) / w - 0.5, w: Round(wide / s), run: 0})
+                    wide := (3.25 * long + 11.4 * high) / 2, out.Push({x0: x0, x1: x1, y0: y0, y: Round((y0 + top) / s - PLATE_TOP * 2880 / gAspect), x: (x0 + wide / 2) / w - 0.5, w: Round(wide / s), run: 0})
                 x += Round(110 * s)
                 if tries >= 8
                     break
@@ -105,12 +121,14 @@ PlateHidden(x0, x1, y, s) {   ; what is no plate, though it has the colours
 
 PlateOurs(x0, x1, y, s) => x1 > 1050 * s && x0 < 1750 * s && y > 820 * s   ; where we stand: red when hit, orange sparks round the head (it kept turning away from the wave 8 boss for 15 s), glowing circles on the ground. A plate there has to show its text
 
-PlateName(x0, x1, y0, y1) {   ; is there white text in this part of the picture? (the name, above the line and below the level)
+PlateWhite(c) => (r := c >> 16 & 255, gr := c >> 8 & 255, b := c & 255, Min(r, gr, b) > 120 && Max(r, gr, b) - Min(r, gr, b) < 70)
+
+PlateName(x0, x1, y0, y1, colour := PlateWhite) {   ; is there white text in this part of the picture? (the name, above the line and below the level)
     v := gPlateBits, x0 := Max(0, Round(x0)), x1 := Min(v.w - 1, Round(x1)), y0 := Max(0, Round(y0)), y1 := Min(v.h - 1, Round(y1)), n := all := 0
     while y0 <= y1 {
         x := x0
         while x <= x1
-            c := NumGet(v.bits, (y0 * v.w + x) * 4, "uint"), r := c >> 16 & 255, gr := c >> 8 & 255, b := c & 255, n += Min(r, gr, b) > 120 && Max(r, gr, b) - Min(r, gr, b) < 70, all++, x++
+            c := NumGet(v.bits, (y0 * v.w + x) * 4, "uint"), n += colour(c), all++, x++
         y0++
     }
     return all ? n / all : 0
@@ -152,17 +170,17 @@ PlateAdd(out, x0, x1, y, p, w, h, s) {
         if end
             whole := end - x0
     }
-    if (whole > 180 * s || PlateOurs(x0, x0 + whole, up + PLATE_TOP * w / gAspect, s)) && PlateName(x0, x0 + whole, up - 0.13 * whole, up - 0.04 * whole) < PLATE_NAME
+    if (whole > 180 * s || PlateOurs(x0, x0 + whole, up + gPlateBits.top, s)) && (PlateName(x0, x0 + whole, up - 0.13 * whole, up - 0.04 * whole) < PLATE_NAME || PlateName(x0, x0 + 0.6 * whole, up - 0.26 * whole, up - 0.12 * whole, LevelColour) < PLATE_LEVEL)
         return
     if whole > 450 * s                               ; (nobody is that near the camera: a sign on the ground)
         return
-    out.Push({x0: x0, x1: x1, y0: up, y: Round(up / s), x: (x0 + whole / 2) / w - 0.5, w: Round(whole / s), run: Round((x1 - x0) / s)})
+    out.Push({x0: x0, x1: x1, y0: up, y: Round((up + gPlateBits.top) / s - PLATE_TOP * 2880 / gAspect), x: (x0 + whole / 2) / w - 0.5, w: Round(whole / s), run: Round((x1 - x0) / s)})
 }
 
 ; Where something glows far away, in the picture Plates() took last: -0.5..0.5 of the width from the middle, "" for nothing. The arena is pure red and black, and
 ; the wave 8 golem stands beyond the reach of its plate (about 45 studs) and throws green and white shots for up to 15 s (2026-12-29).
 Glow() {
-    if !IsObject(gPlateBits)
+    if !IsObject(gPlateBits) || gPlateBits.band
         return ""
     v := gPlateBits, s := v.s, step := Max(2, Round(8 * s)), bins := [], p := v.bits.Ptr, long := Round(64 * s)
     Loop v.w // long + 1

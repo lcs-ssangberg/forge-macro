@@ -312,6 +312,15 @@ FindE(region := [0.25, 0.30, 0.75, 0.70]) {   ; the E prompt in a part of the ga
 
 gShiftLock := false            ; is Roblox's shift lock on (-1: not known). Only the raids (turnaim.ahk) ever turn it on
 
+gCost := Map()                 ; ms spent in each part of the fight loop since the boss bar came up (the log says it: a slow look turns past the boss)
+Cost(what, since) => gCost[what] := (gCost.Has(what) ? gCost[what] : 0) + A_TickCount - since
+CostText(looks) {
+    out := ""
+    for what, ms in gCost
+        out .= " " what " " Round(ms / looks)
+    return out
+}
+
 ShiftLock(on) {   ; Ctrl switches it. True when it is as asked. While it is on the game holds the mouse in the middle and clicks on menus do nothing
     global gShiftLock
     if on = gShiftLock

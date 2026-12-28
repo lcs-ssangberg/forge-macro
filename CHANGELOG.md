@@ -12,6 +12,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Waves 2 to 7: the skill with the shortest cast goes into the crowd once it is around you.
 - It tells small and giant bosses by their health: for a small one it zooms in, because its name plate only shows from close by. A boss that is nearly dead is found by its level text.
 - If it has not seen the boss in a whole turn, it runs a stretch and looks again. In wave 10, when the boss it hits does not lose health (Asura floats out of reach at first), it takes the other one.
+- It looks at the screen about ten times a second instead of six, and a busy PC no longer makes it miss its own hits. In wave 10 it goes to the golem first, not after Asura, who dashes around.
 - Only tried at 2880x1800 so far. `--no-hunt` = the way it was.
 - Watchdog: it also lets go of the arrow keys and Shift when it restarts the macro. Guild boss: it tries again when the inventory does not open while it changes the loadout.
 

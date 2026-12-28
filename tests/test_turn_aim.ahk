@@ -140,8 +140,8 @@ t := New(), t.seenAt := A_TickCount - 7500, StopTurn(), KeyUp("w"), TurnHunt(t, 
 Check(gHeldKeys.Has("w"), "nobody seen for 7.5 s in a small wave: run a stretch")
 t.seenAt := A_TickCount - 5000, StopTurn(), KeyUp("w"), TurnHunt(t, 5, [])
 Check(!gHeldKeys.Has("w"), "... for 5 s (the pause between two waves): turn")
-t := New(), two := [{x: 0, w: 100, run: 0, y: 720}, {x: 0.3, w: 110, run: 0, y: 400}], t.hitAt := 0, TurnHunt(t, 10, two)
-Check(Abs(t.seenDeg) < 10, "Asura right ahead, the golem at the side: Asura")
+t := New(), two := [{x: 0, w: 100, run: 0, y: 720}, {x: 0.3, w: 110, run: 0, y: 400}], t.upAt := -9999, t.hitAt := 0, TurnHunt(t, 10, two)
+Check(Abs(t.seenDeg) < 10, "after the first strike: Asura right ahead, the golem at the side: Asura")
 t.probeAt := A_TickCount - 1250, TurnHunt(t, 10, two), TurnHunt(t, 10, two)
 Check(t.seenDeg > 50, "... no strike lands for 1.2 s (it floats): the golem (" Round(t.seenDeg) " degrees)")
 gZoom := ZOOM_SMALL, t := New(), t.plate := PLATE_SMALL, StopTurn(), TurnHunt(t, 9, [{x: 0, w: CAM_PLATE * PLATE_SMALL / (ZOOM_SMALL * 5.14 + 5), run: 0}]), gZoom := ZOOM_OUT
@@ -172,6 +172,17 @@ Loop Read A_ScriptDir "\turn_aim_bars.txt" {               ; a real raid: only s
         v := StrSplit(r, ":"), n += Strikes(t, [v[2] / 10000, -1], Number(v[1]))[1]
     Check(n >= p[3] && n <= p[4], p[1] ": " n " strikes, the usual one " Round(Median(gStrikes)))
 }
+Check(IsTall(330 - 45, 36) && IsTall(450 - 45, 46) && IsTall(460 - 45, 57) && !IsTall(735 - 45, 46) && !IsTall(805 - 45, 22) && !IsTall(613 - 45, 45), "the golem's plate from Asura's by its height")
+t := New(), t.one := false, t.upAt := A_TickCount - 1000, t.hitAt := 0, t.searchAt := t.upAt
+TurnHunt(t, 10, [{x: 0.05, w: 100, run: 100, y: 690}, {x: -0.35, w: 95, run: 95, y: 370}])
+Check(t.seenDeg < 0, "wave 10, no strike yet: to the golem, though Asura is nearer (" Round(t.seenDeg) ")")
+t.hitAt := A_TickCount, TurnHunt(t, 10, [{x: 0.05, w: 100, run: 100, y: 690}, {x: -0.35, w: 95, run: 95, y: 370}])
+Check(t.seenDeg > 0, "... after a strike: to the nearer one (" Round(t.seenDeg) ")")
+StopTurn(), KeyUp("w")
+t := New(), t.upAt := -9999, t.wave := 9, gStrikes := [], slow := 0
+for k, v in [0.90, 0.90, 0.90, 0.86, 0.86, 0.86, 0.82, 0.82]
+    slow += Strikes(t, [v, -1], 450 * k)[1]
+Check(slow = 2, "a slow PC, 450 ms a look: both strikes seen (" slow ")")
 gStrikes := [4000], t := TurnState(), t.upAt := -9999, t.health[1] := 800000
 for ms in [0, 40, 80, 120, 160, 500, 540]
     Strikes(t, [ms < 80 ? 0.9 : 0.85, -1], ms)
