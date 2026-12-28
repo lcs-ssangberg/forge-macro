@@ -59,7 +59,7 @@ else (async () => {
     lists[list] = TYPES.map(type => {
       let r = best[`${list}.${type}`];
       if (other) { const x = best[`${other}.${type}`], o = Object.assign({}, x.o, optionsOf(list)); if (value(x, o, goal) > r.value) r = Object.assign({}, x, { o, value: value(x, o, goal) }); }
-      return { type, items: r.items, o: r.o, runes: r.runes, idle: r.idle, value: r.value };
+      return { type, items: r.items, o: r.o, runes: r.runes, idle: r.idle, state: r.state, value: r.value };   // (state: what a new search in the app starts from)
     }).sort((x, y) => y.value - x.value);
     lists[list].forEach(r => { delete r.value; });
     console.log(list + ': ' + lists[list].map(r => `${r.items.weapon.name} ${Math.round(value(r, r.o, goal))}`).join(', '));

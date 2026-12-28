@@ -43,7 +43,7 @@ const WORDS = {
   'Gear, pieces and setups': 'Gear is everything you own. A setup says which piece you wear in each slot, so one piece can be in two setups: change it, and it changes in both, unless you press "Make it separate".',
 };
 let D, G, CAPS, BUILDS, store, setup, live = { job: null, state: 'stopped', label: '' }, log = [], since = 0, page = 'home', slot = 'weapon', lootData = null;
-const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7, rank: 'best', rankGoal: 'dps', rankPlay: 'macro', rankOres: '', rankOpen: '', rankSkills: true, rankAll: false,
+const ui = { folds: {}, guide: 'Basics', loot: 'raids', session: 0, gear: 'setup', kind: '', search: '', objective: 'dps', owned: false, find: '', stat: 'raids', range: 7, rank: 'best', rankGoal: 'dps', rankPlay: 'macro', rankOres: '', rankOwn: false, rankOpen: '', rankSkills: true, rankAll: false,
   one: false, build: { goal: 'balance', mine: false, weapon: '', enhance: 9, hp: null, race: true, keep: false, traits: '', deep: false } };
 
 /* h('div', {class: 'x', onclick: f}, children...): text is always text, never HTML */
@@ -464,7 +464,7 @@ function openCode(text) {   // someone else's: only known names and plain number
     made.push(it); slots[s] = it.id;
   }
   if (!made.length) throw new Error('There is no gear in this code.');
-  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true, macro: c.o?.macro === true, stars: c.o?.stars !== false };
+  const o = { race: D.races.some(r => r.name === c.o?.race) ? c.o.race : '', achievement: G.achievements.includes(c.o?.achievement) ? c.o.achievement : '', night: c.o?.night !== false, with_skills: c.o?.with_skills === true, macro: c.o?.macro === true, dash: c.o?.dash !== false, stars: c.o?.stars !== false };
   for (const k of ['mastery', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks']) o[k] = num(c.o?.[k]);
   o.mastery = o.mastery || 100; o.skill_delay = Math.min(5, num(c.o?.skill_delay));
   o.cooldowns = Array.isArray(c.o?.cooldowns) ? [0, 1, 2].map(i => Math.min(5, num(c.o.cooldowns[i]))) : [5, 5, 5];
@@ -569,7 +569,7 @@ function youFields() {
   return [field('Race', h('button', { class: 'race', 'aria-label': `Race: ${o.race || 'none'}. Change it`, onclick: () => pick('Your race, and what this setup does with it', [...Calc.races(G, worn(), o, 'balance').map(r => { const x = D.races.find(q => q.name === r.name); return { name: r.name, image: x.image, rarity: x.rarity, title: x.traits.join('\n'), note: `${fmt(r.dps)} damage, ${fmt(r.ehp)} EHP` + (r.partial ? ' (partly counted)' : '') }; }), { name: 'None', value: '' }], v => { o.race = v; save(); render(); }) }, pic(race?.image, o.race || '–'), h('b', { class: 'grow' }, o.race || 'None'), h('span', { class: 'gold small' }, 'Change'))),
     field('Achievement', select(o.achievement, G.achievements.map(a => [a === 'None' ? '' : a, a]), v => put('achievement', v)), 'The one you wear (T, Mastery, Achievements).'),
     field('Weapon mastery', number(o.mastery, v => { o.mastery = v; }, { min: 0, max: 100 }), 'Your level with this weapon type: it opens skills and gives bonuses.'),
-    field('How you play', select(o.macro ? 'macro' : 'play', [['play', 'Playing: everything'], ['macro', 'Macroing: standing still']], v => put('macro', v === 'macro')), 'Macroing: no movement, dashes, blocks or parries. Playing: also what your race does with those, as often as it can.'),
+    field('How you play', select(o.macro ? 'macro' : o.dash === false ? 'still' : 'play', [['play', 'Playing: everything'], ['still', 'Playing without dashing'], ['macro', 'Macroing: standing still']], v => { o.dash = v !== 'still'; put('macro', v === 'macro'); }), 'Macroing: no movement, dashes, blocks or parries. Playing: also what your race does with those, as often as it can.'),
     tick('At night', o.night !== false, v => put('night', v), 'Moon Knight and other night bonuses count.'),
     tick('Count skills', !!o.with_skills, v => put('with_skills', v), 'Your two best skills, whenever they are ready.'),
     tick('Count constellations', o.stars !== false, v => put('stars', v), 'Aidaite in armor. On: your damage is a range, from the worst constellation to the best, each complete the whole fight. Everything that compares builds uses the average. How they really build up in a fight has not been measured.')];
@@ -778,7 +778,7 @@ function simulate() {   // the same fight hit by hit, in the worker; only the ne
 function compare(r) {   // this setup beside another one, in the same fight
   const box = $('#compare'), others = store.setups.filter(s => s !== setup), head = h('h3', { style: 'margin:0' }, 'Compare with another setup');
   if (!others.length) { box.replaceChildren(head, h('p', { class: 'dim', style: 'margin-bottom:0' }, 'You have one setup. Press "Copy setup" above, change a piece in the copy ("Make it separate" first), and see here what it does.')); return; }
-  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'stars', 'skill_delay', 'macro', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
+  const b = others.includes(ui.other) ? ui.other : others[0], same = Object.fromEntries(['with_skills', 'stars', 'skill_delay', 'macro', 'dash', 'night', 'hits_taken', 'damage_taken', 'hp_missing', 'allies', 'blocks'].map(k => [k, setup.o[k]]));
   const x = Calc.evaluate(G, worn(b), Object.assign({}, b.o, same)), pc = k => e => 100 * e[k], mine = worn(), theirs = worn(b);
   const rows = [['Damage a second', e => e.total_dps], ['Biggest hit', e => e.nuke], ['Gear score (about)', e => e.gear_score], ['Health', e => e.hp], ['EHP (effective HP)', e => e.ehp], ['Healing a second', e => e.heal_ps], ['Hits a second', e => e.attack_rate, 2], ['Lethality', pc('lethality'), 1, '%'], ['Critical Chance', pc('crit_chance'), 1, '%'],
     ['Critical Damage', pc('crit_dmg'), 1, '%'], ['Attack Speed', pc('atk_speed'), 1, '%'], ['Vitality', e => e.defence.vitality, 1, '%'], ['Damage reduction', e => e.defence.reduction, 1, '%'], ['Life Steal', e => e.life_steal, 1, '%'], ['Skill Damage', e => e.skill_dmg, 1, '%']];
@@ -863,7 +863,7 @@ const statName = k => Calc.STATS.find(s => s[0] === k)[1];
 function wearBuild(r, from) {   // as a new setup, so nothing you had changes
   const n = store.setups.length;
   store.setups.push(Object.assign(JSON.parse(JSON.stringify(from)), { name: `Build ${n + 1}: ${r.items.weapon.name}` }));
-  store.current = n; setup = store.setups[n]; setup.o = Object.assign({}, setup.o, { race: r.o.race, achievement: r.o.achievement, with_skills: r.o.with_skills, macro: r.o.macro, blocks: r.o.blocks });
+  store.current = n; setup = store.setups[n]; setup.o = Object.assign({}, setup.o, r.o);
   for (const s of Calc.SLOTS) {
     const i = r.items[s];
     if (!i) { delete setup.slots[s]; continue; }
@@ -879,22 +879,79 @@ function best() {
   return ui.best && ui.best.setup === setup ? buildCard(ui.best) : null;
 }
 /* The Ranking page's best builds: worked out by tools/make_builds.js, their numbers by the calculator as it is now */
+/* "My settings": the same lists, worked out in the app for how you play. store.rankSet: what is filled in, store.ranks: {goal: {set, list}}, the last answer for each goal */
+const RANK_SET = { dash: true, parry: 3, stars: true, with_skills: true, night: true, hit: 2, damage_taken: 0, hp_missing: 0, allies: 0, skill_delay: 0, mastery: 100, cooldown: 5, enhance: 9, min_ehp: 0, traits: 'limit', ores: '', race: '' };
+const RANK_ORES = { '': ['All ores', []], noinv: ['Without Invertite', ['Invertite']], late: ['Without Invertite, Aidaite, Ewalkerite', ['Invertite', 'Aidaite', 'Ewalkerite']] };
+function rankOptions(s) {
+  const least = v => Math.max(0, +v || 0), every = v => least(v) && 1 / v, level = Math.min(5, least(s.cooldown));
+  return { dash: s.dash, macro: false, blocks: every(s.parry), stars: s.stars, with_skills: s.with_skills, night: s.night, hits_taken: every(s.hit), damage_taken: least(s.damage_taken), hp_missing: Math.min(99, least(s.hp_missing)), allies: least(s.allies),
+    skill_delay: Math.min(5, least(s.skill_delay)), mastery: Math.min(100, least(s.mastery)), cooldowns: [level, level, level], race: s.race, achievement: '' };
+}
+const rankText = s => [s.dash ? 'dashing' : 'no dashing', +s.parry ? `a parry every ${s.parry} s` : 'no parries', s.stars ? 'constellations' : 'no constellations', s.with_skills ? 'skills' : 'no skills', !s.night && 'by day', +s.hit ? `hit every ${s.hit} s` : 'never hit', +s.damage_taken && `${fmt(+s.damage_taken)} damage a hit`,
+  +s.hp_missing && `${s.hp_missing}% health missing`, +s.allies && `${s.allies} allies near`, +s.skill_delay && `skills ${s.skill_delay} s late`, `mastery ${s.mastery}`, `Cooldown upgrades ${s.cooldown}`, `+${s.enhance}`, +s.min_ehp && `at least ${fmt(+s.min_ehp)} EHP`, `accessory rolls: ${REROLLS[s.traits][0].toLowerCase()}`, RANK_ORES[s.ores][0].replace(/^./, c => c.toLowerCase()), s.race].filter(Boolean).join(', ');
+let rankers = [];
+function stopRank() { rankers.forEach(w => w.terminate()); rankers = []; ui.rankJob = null; }
+async function rankSearch() {   // each type: a search of its own, then one that also starts from the ready-made builds
+  stopRank();
+  const goal = ui.rankGoal, set = Object.assign({}, store.rankSet), o = rankOptions(set), allowed = oreOptions('').map(x => x.name).filter(n => !RANK_ORES[set.ores][1].includes(n)), todo = BUILDS.gs.map(r => r.type), total = 2 * todo.length, list = [], lucky = Calc.LUCK[set.traits][0];
+  const want = { objective: RANK_GOALS.find(g => g[0] === goal)[2], min_ehp: Math.max(0, +set.min_ehp || 0), allowed, traits: set.traits, enhance: set.enhance }, job = ui.rankJob = { at: {} };
+  const ready = type => Object.values(BUILDS).flat().filter(r => r.type === type && Object.values(r.state.mix).flat().every(m => allowed.includes(m[0]))).map(({ state: x }) => ({ others: [], state: Object.assign({}, x, { race: set.race || x.race, runes: x.runes.slice(0, Math.floor(set.enhance / 3)), subs: Object.fromEntries(Object.entries(x.subs).map(([k, l]) => [k, l.slice(0, lucky)])) }) }));
+  const run = (type, seed, from) => new Promise((good, bad) => {   // (a new worker each time: one keeps over 100 MB of every search it has done)
+    const w = new Worker('/worker.js');
+    rankers.push(w);
+    w.onerror = () => bad(new Error('The search stopped with an error.'));
+    w.onmessage = e => {
+      job.at[type + seed] = Math.min(1, e.data.progress || 1);
+      job.done = Object.values(job.at).reduce((x, y) => x + y) / total;
+      if ($('#rankgo')) $('#rankgo').textContent = rankLabel();
+      if (e.data.progress) return;
+      w.terminate(); rankers = rankers.filter(x => x !== w);
+      if (e.data.error) bad(new Error(e.data.error)); else good(e.data.done);
+    };
+    w.postMessage({ data: D, items: {}, o, want: Object.assign({ weapon: type, seed, from }, want), build: true });
+  });
+  render();
+  try {
+    await Promise.all(Array.from({ length: Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1)) }, async () => {
+      for (let type; (type = todo.shift());) {
+        const first = await run(type, 1), second = await run(type, 2, [first, ...ready(type)]);
+        const r = [first, second].flatMap(x => [x, ...x.others]).filter(x => x.type === type).sort((x, y) => y.value - x.value)[0];   // ("Great Sword" is a type and also a Colossal Sword's name: that search gives both)
+        list.push({ type, items: r.items, o: r.o, runes: r.runes, idle: r.idle });
+      }
+    }));
+  } catch (e) { if (ui.rankJob === job) { stopRank(); render(); } throw e; }
+  ui.rankJob = null; ui.rankOpen = '';
+  store.ranks = Object.assign({}, store.ranks, { [goal]: { set, list } }); save();
+  if (page === 'rank') render(); else toast('Your best builds are ready: see Ranking.');
+}
+const rankLabel = () => ui.rankJob ? `Searching… ${fmt(100 * (ui.rankJob.done || 0))}%` : 'Work out the best builds';
+function rankForm() {
+  const s = store.rankSet = Object.assign({}, RANK_SET, store.rankSet), n = (k, name, hint, attrs) => field(name, number(s[k], v => { s[k] = v; }, Object.assign({ min: 0 }, attrs)), hint), t = (k, name, hint) => tick(name, s[k], v => { s[k] = v; save(); }, hint), pick = (k, name, options, hint, whole) => field(name, select(s[k], options, v => { s[k] = whole ? +v : v; save(); }), hint);
+  return h('div', { class: 'card' }, h('h3', {}, 'How you play'), h('div', { class: 'fields' },
+      t('dash', 'You dash', 'A dash before each skill for full Voidstrider, and your race\'s dash moves.'), n('parry', 'A block or parry every … seconds', 'For full Shogun and Wendigo. 0: never.'), t('stars', 'Count constellations', 'Aidaite in armor, on average.'), t('with_skills', 'Count skills', 'Your two best skills, whenever they are ready.'), n('skill_delay', 'Delay before you press a skill (s)', null, { max: 5, step: 0.1 }), t('night', 'At night', 'Moon Knight and other night bonuses count.')),
+    h('h3', { style: 'margin-top:18px' }, 'Combat'), h('div', { class: 'fields' }, n('hit', 'You are hit every … seconds', 'Bizzarite and others only work when you are hit. 0: never.'), n('damage_taken', 'Damage of one hit on you'), n('hp_missing', 'Health you are missing, %', null, { max: 99 }), n('allies', 'Allies near you')),
+    h('h3', { style: 'margin-top:18px' }, 'The build'), h('div', { class: 'fields' }, pick('ores', 'Ores', Object.entries(RANK_ORES).map(([k, x]) => [k, x[0]])), pick('race', 'Race', [['', 'The best one'], ...D.races.filter(x => ['Relic', 'Mythical'].includes(x.rarity)).map(x => x.name)]), pick('traits', 'Accessory rerolls', Object.keys(Calc.LUCK).map(k => [k, REROLLS[k][0]])),
+      pick('enhance', 'Enhanced', Array.from({ length: 10 }, (_, k) => [k, '+' + k]), null, true), n('min_ehp', 'EHP at least', null, { step: 1000 }), n('mastery', 'Weapon mastery', null, { max: 100 }), n('cooldown', 'Cooldown upgrades of your skills', '0 to 5.', { max: 5 })),
+    h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'go', id: 'rankgo', disabled: !!ui.rankJob, onclick: act(rankSearch) }, rankLabel()), ui.rankJob ? h('button', { onclick: () => { stopRank(); render(); } }, 'Stop') : h('button', { class: 'flat', onclick: () => { store.rankSet = null; save(); render(); } }, 'Back to the normal settings'),
+      h('span', { class: 'dim small' }, 'For all 12 weapon types. Takes one to three minutes; you can use the other pages meanwhile.')));
+}
 const RANK_GOALS = [['dps', 'Damage', 'dps', 'total_dps'], ['nuke', 'Biggest hit', 'nuke', 'nuke'], ['balance', 'Balanced', 'balance', 'balance'], ['tank', 'Tank', 'ehp', 'ehp'], ['gs', 'Gear score', 'gs', 'gear_score']];
 function bestBuilds() {
-  const [goal, name, objective, key] = RANK_GOALS.find(g => g[0] === ui.rankGoal), two = goal === 'dps' || goal === 'balance', play = two && ui.rankPlay === 'play', ores = goal === 'dps' && ui.rankOres;
-  const list = BUILDS[goal === 'dps' ? ui.rankPlay + (ores ? '_' + ores : '') : goal + (play ? '_play' : '')], pick = (k, v) => { ui[k] = v; ui.rankOpen = ''; };
-  const rows = list.map(r => { const o = Object.assign({}, r.o, { stars: setup.o.stars, skill_delay: setup.o.skill_delay }); return { r: Object.assign({ left: [], others: [] }, r, { o }), e: Calc.evaluate(G, r.items, o) }; }).sort((a, b) => b.e[key] - a.e[key]);
+  const [goal, name, objective, key] = RANK_GOALS.find(g => g[0] === ui.rankGoal), own = ui.rankOwn, saved = own && store.ranks?.[goal], two = !own && (goal === 'dps' || goal === 'balance'), play = two && ui.rankPlay === 'play', ores = !own && goal === 'dps' && ui.rankOres;
+  const list = own ? saved?.list || [] : BUILDS[goal === 'dps' ? ui.rankPlay + (ores ? '_' + ores : '') : goal + (play ? '_play' : '')], pick = (k, v) => { ui[k] = v; ui.rankOpen = ''; };
+  const rows = list.map(r => { const o = own ? r.o : Object.assign({ dash: true, damage_taken: 0, hp_missing: 0, allies: 0 }, r.o, { stars: setup.o.stars, skill_delay: setup.o.skill_delay }); return { r: Object.assign({ left: [], others: [] }, r, { o }), e: Calc.evaluate(G, r.items, o) }; }).sort((a, b) => b.e[key] - a.e[key]);
   const open = rows.find(x => x.r.type === ui.rankOpen), armor = r => { const n = Calc.ARMOR.map(s => r.items[s].name); return Calc.fullSet(n) || [...new Set(n.map(Calc.setName))].join(' + '); };
-  const about = { dps: play ? 'You play yourself: a dash before each skill, your race\'s moves, and a parry every 3 seconds.' : 'You stand still and hit, as with a macro: no dashes, parries or movement.', nuke: 'The strongest skill, charged up, as an average between crit and no crit. Full Shogun has its 3 parries, Wendigo its dash and an enemy under half health.',
-    balance: 'Damage and EHP count the same. ' + (play ? 'You dash before each skill and parry every 3 seconds.' : 'You stand still and hit, as with a macro.'), tank: 'The highest EHP. The weapon matters little here.', gs: 'The number on your profile.' }[goal];
-  return [h('div', { class: 'card' }, h('div', { class: 'row' }, seg('Best at what', RANK_GOALS.map(g => g.slice(0, 2)), ui.rankGoal, k => pick('rankGoal', k)), two && seg('How you play', [['macro', 'Macroing'], ['play', 'Playing']], ui.rankPlay, k => pick('rankPlay', k)),
-      goal === 'dps' && seg('Which ores', [['', 'All ores'], ['noinv', 'Without Invertite'], ['late', 'Without Invertite, Aidaite, Ewalkerite']], ui.rankOres, k => pick('rankOres', k))), h('p', { class: 'dim', style: 'margin-bottom:0' }, about)),
-    h('div', { class: 'card' }, h('div', { style: 'overflow-x:auto', tabindex: 0, role: 'group', 'aria-label': 'Best builds' }, h('table', {}, h('tr', {}, ['', '', 'Weapon', name, '', goal !== 'dps' && 'Damage a second', goal !== 'tank' && 'EHP', 'Race and armor', 'Skills', ''].filter(t => t !== false).map(t => h('th', {}, t))),
+  const about = { dps: own ? 'The most damage a second.' : play ? 'You play yourself: a dash before each skill, your race\'s moves, and a parry every 3 seconds.' : 'You stand still and hit, as with a macro: no dashes, parries or movement.', nuke: 'The strongest skill, charged up, as an average between crit and no crit. Full Shogun has its 3 parries, Wendigo its dash and an enemy under half health.',
+    balance: 'Damage and EHP count the same. ' + (own ? '' : play ? 'You dash before each skill and parry every 3 seconds.' : 'You stand still and hit, as with a macro.'), tank: 'The highest EHP. The weapon matters little here.', gs: 'The number on your profile.' }[goal];
+  return [h('div', { class: 'card' }, h('div', { class: 'row' }, seg('Best at what', RANK_GOALS.map(g => g.slice(0, 2)), ui.rankGoal, k => pick('rankGoal', k)), seg('Whose settings', [[false, 'Ready-made'], [true, 'My settings']], own, k => pick('rankOwn', k)), two && seg('How you play', [['macro', 'Macroing'], ['play', 'Playing']], ui.rankPlay, k => pick('rankPlay', k)),
+      !own && goal === 'dps' && seg('Which ores', Object.entries(RANK_ORES).map(([k, x]) => [k, x[0]]), ui.rankOres, k => pick('rankOres', k))), h('p', { class: 'dim', style: 'margin-bottom:0' }, about)),
+    own && rankForm(), saved && h('p', { class: 'dim small' }, 'These were worked out with: ' + rankText(saved.set) + '.'),
+    rows.length > 0 && h('div', { class: 'card' }, h('div', { style: 'overflow-x:auto', tabindex: 0, role: 'group', 'aria-label': 'Best builds' }, h('table', {}, h('tr', {}, ['', '', 'Weapon', name, '', goal !== 'dps' && 'Damage a second', goal !== 'tank' && 'EHP', 'Race and armor', 'Skills', ''].filter(t => t !== false).map(t => h('th', {}, t))),
       rows.map(({ r, e }, i) => h('tr', {}, h('td', { class: 'dim num' }, i + 1), h('td', { style: 'width:50px' }, pic(D.weapons[r.items.weapon.name].image, r.items.weapon.name)), h('td', {}, h('b', {}, r.items.weapon.name), h('div', { class: 'dim small' }, r.type)),
         h('td', { class: 'num' }, h('b', {}, fmt(e[key]))), h('td', { style: 'width:14%' }, h('div', { class: 'bar' }, h('i', { style: `width:${100 * e[key] / rows[0].e[key]}%` }))), goal !== 'dps' && h('td', { class: 'num' }, fmt(e.total_dps)), goal !== 'tank' && h('td', { class: 'num' }, fmt(e.ehp)),
         h('td', { class: 'small' }, r.o.race, h('div', { class: 'dim' }, armor(r))), h('td', { class: 'small dim' }, e.skills_used.join(', ') || '–'), h('td', {}, h('button', { style: 'white-space:nowrap', 'aria-expanded': String(open?.r === r), onclick: () => { ui.rankOpen = open?.r === r ? '' : r.type; render(); if (ui.rankOpen) $('#rankbuild').scrollIntoView({ block: 'start' }); } }, open?.r === r ? 'Hide' : 'Show build'))))))),
-    open && h('div', { id: 'rankbuild' }, buildCard({ r: open.r, want: { objective, goal: objective, traits: 'limit', min_ehp: 0 } })),
-    h('p', { class: 'dim small' }, 'Everything at +9 with the best rolls there are, four Eclipse accessories, mastery and skill upgrades at their highest: how far each weapon can go, not what is easy to get. You are counted as being hit every 2 seconds, which Bizzarite needs. Each is the best of many searches, but not provably the best, so close ones can swap places. Constellations and your skill delay count as set in the Calculator.')];
+    open && h('div', { id: 'rankbuild' }, buildCard({ r: open.r, want: { objective, goal: objective, traits: own ? saved.set.traits : 'limit', min_ehp: own ? +saved.set.min_ehp || 0 : 0 } })),
+    h('p', { class: 'dim small' }, (own ? 'The accessories are Eclipse ones, weapon and armor have quality 100% and the best rune rolls.' : 'Everything at +9 with the best rolls there are, four Eclipse accessories, mastery and skill upgrades at their highest: how far each weapon can go, not what is easy to get. You are counted as being hit every 2 seconds, which Bizzarite needs.') + ' Each is the best of many searches, but not provably the best, so close ones can swap places.' + (own ? '' : ' Constellations and your skill delay count as set in the Calculator.'))];
 }
 function buildCard({ r, want, before }) {
   const e = Calc.evaluate(G, r.items, r.o), dmg = damageOf(e, r.items, r.o), set = Calc.fullSet(Calc.ARMOR.map(s => r.items[s]?.name));

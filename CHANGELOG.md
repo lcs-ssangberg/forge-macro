@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-28 - App: the best builds with your own settings
+- **"My settings" on the Ranking page's "Best builds" tab:** fill in how you play and fight (dashing, how often you parry and get hit, constellations, skills, night and more), your ores, race, accessory rolls and least EHP, and the app works out the best build of all 12 weapon types again. The last answer for each goal is kept.
+- **Dashing has its own switch:** "Playing without dashing" is new in the Calculator, between playing and macroing.
+- A build opened as a new setup now takes all the settings it was worked out with, so the Calculator shows the same number.
+
 ## 2026-12-28 - App: the best build of every weapon type
 - **The Ranking page has a new first tab, "Best builds":** the best build found for each of the 12 weapon types, with its ores, armor, race, runes and accessories. "Open as a new setup" puts one in the Calculator.
 - **Two lists: macroing** (you stand still and hit) **and playing** (a dash before each skill, your race's moves and a parry every 3 seconds).
