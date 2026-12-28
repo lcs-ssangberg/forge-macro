@@ -148,12 +148,15 @@ PlateAdd(out, x0, x1, y, p, w, h, s) {
         return
     fine := 0                                        ; the thickness to a part of a pixel, from the green in it: the arena has none
     for x in [mid - 2, mid, mid + 2] {
-        sum := 0, most := 1
-        Loop down - up + 5
+        sum := 0, most := 1, rows := down - up + 5
+        back := s > 0.8 ? 0 : ((NumGet(p + (Max(0, up - 2) * w + x) * 4, "uint") >> 8 & 255) + (NumGet(p + (Min(h - 1, down + 2) * w + x) * 4, "uint") >> 8 & 255)) / 2   ; (behind it: on a small screen that made full lines look thick, so hurt and twice as near)
+        Loop rows
             if (at := up - 3 + A_Index) >= 0 && at < h
-                sum += (gr := NumGet(p + (at * w + x) * 4, "uint") >> 8 & 255), most := Max(most, gr)
-        fine += sum / most / 3
+                sum += (gr := Max(0, (NumGet(p + (at * w + x) * 4, "uint") >> 8 & 255) - back)), most := Max(most, gr)
+        fine += sum / most / 3, clear := s > 0.8 || most > 18
     }
+    if !clear
+        return
     whole := PLATE_THIN * fine                       ; (a hurt enemy: the line has shrunk from the right, its thickness has not)
     if x1 - x0 > 0.85 * whole
         whole := x1 - x0

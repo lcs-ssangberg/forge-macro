@@ -133,6 +133,15 @@ for n, shot in ["02_equipments.png", "03_loadout2.png", "04_loadout3.png"] {
     }
     DllCall("gdiplus\GdipDisposeImage", "ptr", pic)
 }
+; the victory panel still open because the click on Retry was not taken (2026-12-29)
+if SHOT_W = 2880 && FileExist(DIR "retry_missed.png") {
+    s := Scan.File(DIR "retry_missed.png"), missed := RetryMissed(s), checks += 1
+    s.text := RegExReplace(s.text, "i)(Retry\W{0,3})[0O]\s*/", "${1}1/")
+    if !missed || RetryMissed(s) {
+        fails += 1
+        report .= "FAIL RetryMissed`n"
+    }
+}
 ; the guild boss's clock: [times, minutes now, minutes until the next one]
 for c in [["2:00,8:00,14:00,20:00", 113, 7], ["2:00,8:00,14:00,20:00", 1435, 125], ["2:00, 8:00", 121, -1], ["2:00, 8:00", 123, 357], ["0:00", 1439, 1], ["0:00", 1, -1], ["25:00, x", 0, 9999], ["", 0, 9999]] {
     got := GuildIn(GuildTimes(c[1]), c[2]), checks += 1

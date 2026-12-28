@@ -12,6 +12,7 @@ TURN_AIM := true
 ; A hit is a sword strike, counted in health points: a strike takes 34,000-50,000 of any boss, the damage thrown back when a boss hits us and
 ; burning 400-5,300 (measured on 126 s of boss waves, 2026-12-25). In percent of the bar the two overlap. What a strike does is learned on the way.
 TURN_STRIKE_PART := 0.3        ; a fall this large next to a usual strike is a strike
+TURN_STRIKE_MAX := 14000       ; ... and one of this many points always is (what a skill leaves burning had been learned as a strike: none of the real ones on a giant boss counted, 17 and 26 s, 2026-12-29)
 TURN_STRIKE_MS := 300          ; the bar takes this long to slide down after one
 TURN_HIT_MS := 400             ; falls are measured over this long
 TURN_HIT := Map(8, 0.05, 9, 0.035, 10, 0.02)   ; until a strike is known, or when the health number is not read: a fall of this part of the bar, by wave (1% was thrown-back damage on a Small golem: both skills went into the air, 2026-12-29)
@@ -22,7 +23,7 @@ HUNT := true                   ; look for the name plates and go there
 ZOOM_OUT := 7                  ; at the start of a raid the camera goes in to first person (i) and this many presses back out (o): always the same distance, whatever it was before (it stays from raid to raid). Up close the name plate of a boss is above the screen. A key held down is one step, however long
 ; Where an enemy is, from its name plate: the width gives its distance from the camera, the camera stands CAM_BACK behind the character (measured 2026-12-29)
 CAM_PLATE := 4610              ; a plate is this / its distance in studs wide (px at 2880x1800)
-ZOOM_SMALL := 5                ; for a Small boss it zooms in: its plate shows only within 30 studs of the camera (10 s without a strike, and two of its hits took 85% of our health, 2026-12-29)
+ZOOM_SMALL := Map(8, 3, 9, 5)  ; for a Small boss it zooms in: its plate shows only within 30 studs of the camera (10 s without a strike, and two of its hits took 85% of our health, 2026-12-29). The golem further in than Hellbringer: from 26 studs behind us it could be seen only up to 4 studs ahead (31 s of looking), and Hellbringer's plate would be behind the boss bars
 BOSS_HEALTH := Map(8, 542000, 9, 815000), PLATE_SMALL := 0.68, PLATE_GIANT := 1.25   ; the usual health of the boss of wave 8 and 9 in a Mythic raid: Small ones have 0.4 of it, Giant ones 1.4 to 1.6, and that much smaller or larger plates (measured 2026-12-29: 128 px instead of 104 when we hit it). shortcut: in an easier raid every boss counts as Small until the first strikes say otherwise
 CAM_BACK := ZOOM_OUT * 5.14    ; studs, after that zoom (12.5 before it)
 CAM_SIDE := 1.3                ; ... and that far to the right of it (shift lock)
@@ -79,7 +80,7 @@ Median(list) {
     return l[l.Length // 2 + 1]
 }
 
-BarHealth(s, f, known) {   ; the bosses' whole health from the numbers on their bars ("363,609 / 823,483"), 0 = not read. The OCR drops and swaps digits: only a pair that fits the bar counts
+BarHealth(s, f, known, guess := "") {   ; the bosses' whole health from the numbers on their bars ("363,609 / 823,483"), 0 = not read. The OCR drops and swaps digits: only a pair that fits the bar counts, or `guess`: the left number alone, when two looks agree (of a giant boss's seven digits the right number was mostly missing, and its health unknown for 25 s, 2026-12-29)
     out := known.Clone()
     for ws in s.lines {
         txt := ""
@@ -92,6 +93,12 @@ BarHealth(s, f, known) {   ; the bosses' whole health from the numbers on their 
             left := Number(RegExReplace(m[1], "\D")), whole := Number(RegExReplace(m[2], "\D"))
             if Abs(left / whole - f[i]) < 0.05
                 out[i] := whole
+        }
+        if !out[i] && IsObject(guess) && f[i] > 0.1 && RegExMatch(txt, "^\D{0,3}(\d{1,3}(?:[,.'’]\d{3})+)[ /]", &m) {
+            whole := Number(RegExReplace(m[1], "\D")) / f[i]
+            if Abs(whole / Max(1, guess[i]) - 1) < 0.03
+                out[i] := Round(whole)
+            guess[i] := whole
         }
     }
     return out
@@ -123,7 +130,7 @@ Strikes(t, f, now) {   ; [did a strike just land on the first boss, on the secon
             t.fall[i] := "", h.Length := 0, h.Push({t: now, f: f[i]})
             continue
         }
-        need := t.health[i] && gStrikes.Length ? Max(0.002, TURN_STRIKE_PART * Median(gStrikes) / t.health[i]) : TURN_HIT[t.wave]
+        need := t.health[i] ? Max(0.002, Min(TURN_STRIKE_MAX, TURN_STRIKE_PART * (gStrikes.Length ? Median(gStrikes) : 40000)) / t.health[i]) : TURN_HIT[t.wave]
         if now - t.seenAt < 500 && t.away <= HUNT_SKILL && Abs(t.seenDeg) < 35
             need := Min(need, TURN_HIT_FACING)        ; (it is right in front of us: that was our sword)
         if h.Length > 1 && now - t.upAt > 1000 && h[1].f - f[i] >= need   ; (two looks are enough: with three wanted, a busy PC, over 200 ms a look, never saw a hit, 45 s in a wave 9, 2026-12-29)
@@ -182,7 +189,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
+TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -211,18 +218,18 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     else {
         if live && t.looks > 20
             Log("raid " n ", wave " t.wave ": " t.looks " looks, " Round((t.barAt - t.upAt) / t.looks) " ms each:" CostText(t.looks))
-        gCost.Clear(), t.looks := 0, t.upAt := now, t.searchAt := now, t.hold := false, t.sideAt := -1, t.sideOk := false, t.logged := false, t.plate := gZoom = ZOOM_OUT ? 1 : PLATE_SMALL, t.sized := false, t.probeAt := 0
+        gCost.Clear(), t.guess := [0, 0], t.looks := 0, t.upAt := now, t.searchAt := now, t.hold := false, t.sideAt := -1, t.sideOk := false, t.logged := false, t.plate := gZoom = ZOOM_OUT ? 1 : PLATE_SMALL, t.sized := false, t.probeAt := 0
     }
     if live && gZoom != ZOOM_OUT && now - t.barAt > 1500
         ZoomTo(ZOOM_OUT)                              ; (the small boss is dead)
     two := bbPresent && f[2] >= 0, t.one := bbPresent && !two, gTwoBars := two || (wave = 10 && now - t.upAt < 4000)   ; (the second bar comes a moment later: it was taken for an enemy behind us)
     if bbPresent && now >= t.namesAt && (two || !t.health[1]) {
-        s := Scan.Screen([0.25, 0.04, 0.75, 0.2], GameRect().w < 2300 ? 2 : 1), t.health := BarHealth(s, f, t.health)
+        s := Scan.Screen([0.25, 0.04, 0.75, 0.2], GameRect().w < 2300 ? 2 : 1), t.health := BarHealth(s, f, t.health, t.guess)
         Cost("names", now), t.asura := two ? AsuraBar(s) : 0, t.namesAt := A_TickCount + (t.health[1] && (!two || t.health[2]) ? 3000 : 700)
         if t.one && t.health[1] && !t.sized && BOSS_HEALTH.Has(wave) {
             t.sized := true, t.plate := BossPlate(wave, t.health[1])
             if live && t.plate = PLATE_SMALL
-                ZoomTo(ZOOM_SMALL)
+                ZoomTo(ZOOM_SMALL[wave])
             Log("raid " n ", wave " wave ": the boss has " t.health[1] " health" (t.plate = 1 ? "" : t.plate > 1 ? ": a giant one" : ": a small one, zoomed in"))
         }
     }

@@ -28,6 +28,7 @@ HitRevealAll(s) => s.Find("Reveal All", [0.35, 0.75, 0.65, 0.90])
 HitNoTicket(s) => s.Find("No Ticket", [0.12, 0.75, 0.42, 0.90])             ; the Retry button's place, once the last ticket is spent: "No Ticket"
 HitNext(s) => HitRetry(s) ? HitRetry(s) : HitNoTicket(s)                      ; what the revealed panel shows there: Retry, or No Ticket
 HitRetry(s) => s.Find("Retry", [0.12, 0.75, 0.42, 0.90])                 ; only there once everything is revealed
+RetryMissed(s) => HitRetry(s) && !RegExMatch(s.text, "i)Retry\W{0,3}[1-9Il]\s*/")   ; Retry still shows and does not say (1/1): our click did not count (a second click on a counted one would take it back)
 HitStashFull(s) => s.Find("filled all the available slots", [0, 0, 1, 1]) || s.Find("stash is full", [0, 0, 1, 1]) ; "You have filled all the available slots for Stash!"
 
 HitGoToIsland(s) => s.Find("Island", [0.60, 0.75, 0.85, 0.90])           ; "Go To Island": leaves the raid (the OCR sometimes drops "Go To")

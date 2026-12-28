@@ -148,7 +148,7 @@ t := New(), alone := [{x: 0, w: 100, run: 0, y: 690}], t.upAt := A_TickCount - 5
 Check((gHeldKeys.Has("Left") || gHeldKeys.Has("Right")) && !t.seenAt, "... and nobody else in sight: turn round for the golem")
 TurnHunt(t, 10, [alone[1], {x: 0.3, w: 110, run: 0, y: 400}])
 Check(t.seenDeg > 50, "... there it is")
-gZoom := ZOOM_SMALL, t := New(), t.plate := PLATE_SMALL, StopTurn(), TurnHunt(t, 9, [{x: 0, w: CAM_PLATE * PLATE_SMALL / (ZOOM_SMALL * 5.14 + 5), run: 0}]), gZoom := ZOOM_OUT
+gZoom := ZOOM_SMALL[9], t := New(), t.plate := PLATE_SMALL, StopTurn(), TurnHunt(t, 9, [{x: 0, w: CAM_PLATE * PLATE_SMALL / (ZOOM_SMALL[9] * 5.14 + 5), run: 0}]), gZoom := ZOOM_OUT
 Check(Abs(t.away - 5) < 1 && Abs(t.seenDeg) < 20, "a small boss 5 studs ahead, zoomed in: " Round(t.away) " studs, " Round(t.seenDeg) " degrees")
 Check(BossPlate(8, 194105) = PLATE_SMALL && BossPlate(8, 541941) = 1 && BossPlate(8, 761658) = PLATE_GIANT && BossPlate(9, 330701) = PLATE_SMALL && BossPlate(9, 804272) = 1 && BossPlate(9, 1346536) = PLATE_GIANT, "small, usual and giant bosses by their health")
 Check(!CrowdWave(1) && CrowdWave(2) && CrowdWave(7) && !CrowdWave(8), "the crowd skill: waves 2 to 7")
@@ -187,6 +187,16 @@ t := New(), t.upAt := -9999, t.wave := 9, gStrikes := [], slow := 0
 for k, v in [0.90, 0.90, 0.90, 0.86, 0.86, 0.86, 0.82, 0.82]
     slow += Strikes(t, [v, -1], 450 * k)[1]
 Check(slow = 2, "a slow PC, 450 ms a look: both strikes seen (" slow ")")
+Bar(txt) => {gw: 2880, lines: [[{r: txt, y: 170, h: 20}]]}
+g2 := [0, 0], h2 := BarHealth(Bar("964,175 / "), [0.738, -1], [0, 0], g2), first2 := h2[1], h2 := BarHealth(Bar("963,609 / "), [0.738, -1], h2, g2)
+Check(!first2 && Abs(h2[1] / 1294434 - 1) < 0.02, "a giant's health from the left number alone, read twice (" h2[1] ")")
+g2 := [0, 0], h2 := BarHealth(Bar("64,175 / "), [0.738, -1], [0, 0], g2), h2 := BarHealth(Bar("963,609 / "), [0.738, -1], h2, g2)
+Check(!h2[1], "... a dropped digit: not believed")
+Check(BarHealth(Bar("363,609 / 823,483"), [0.44, -1], [0, 0], [0, 0])[1] = 823483, "... both numbers: the right one")
+t := New(), t.upAt := -9999, t.wave := 9, t.health[1] := 1294434, gStrikes := [250000, 250000, 250000], big := 0
+for k, v in [0.90, 0.90, 0.90, 0.87, 0.87, 0.87]
+    big += Strikes(t, [v, -1], 150 * k)[1]
+Check(big = 1, "a strike of 3% on a giant boss counts, whatever was learned from the skills")
 gStrikes := [4000], t := TurnState(), t.upAt := -9999, t.health[1] := 800000
 for ms in [0, 40, 80, 120, 160, 500, 540]
     Strikes(t, [ms < 80 ? 0.9 : 0.85, -1], ms)
