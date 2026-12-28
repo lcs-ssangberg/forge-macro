@@ -6,6 +6,13 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-28 - App: start the Abyss and the guild boss from Home
+- **Abyss** is on the Home page now. It is still being tested: above floor 90 it often dies. Put the graphics on Potato first (an aura hides the way), and have your weapon in slot 2.
+- **It uses a Vitality Totem on floor 90 only if you choose its hotbar slot** in Settings, Abyss.
+- **Guild boss only** is new on Home: it waits for the times you set, goes to the boss, comes back and waits for the next one, until you stop it. In between you can use your PC. If you are busy when the boss is near, you get a message instead (with Discord or phone messages on). (Tested without the game so far.)
+- The mining macro never goes to the guild boss.
+- When Roblox has no free server or is down, the Abyss macro waits longer and keeps trying, instead of stopping after 3 tries.
+
 ## 2026-12-28 - Guild boss: set your own times
 - **In the app: Settings, Guild boss.** Fill in when your guild's boss comes (on your PC's clock), and the raids macro goes there by itself, hits the boss once, waits until it is dead and goes back to the raids. Without times it is off.
 - **Choose the loadout for the boss and the one for after it,** or "Don't change". Before, it always took loadouts 1 and 2. A times file you made by hand keeps doing that.
@@ -26,7 +33,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **Turn auras off, or put the graphics on Potato:** in first person an aura fills the whole screen, and it can't see the compass or the way out of the cage.
 - **Known problems:** on screens narrower than about 1700 pixels the game's "Active Boosts" bar covers the compass, so it can't find south in the lobby. Above floor 90 it sometimes misses the door after fighting in the cage.
 
-## 2026-12-28 - New: a macro for the Abyss (being tested, not in the app yet)
+## 2026-12-28 - New: a macro for the Abyss (being tested)
 - **`python abyss.py` farms Abyss Shards:** it goes to the lobby and into the lift by itself, climbs the floors, picks the cards and starts again from the last checkpoint when it dies.
 - **Cards:** Greed first (up to 2), then fusion, epic, rare, common. The only other curse it takes is Berserker, once it has two Greeds. Without a Greed after floor 9 (or a second one after floor 19) it leaves and takes Retry, which gives the rerolls back.
 - **Got to floor 97 on the first day,** with every boss up to floor 90 beaten. Shards are only paid the first time a floor is cleared in a cycle.

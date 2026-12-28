@@ -5374,23 +5374,6 @@ def survey_map(scr):
     rock_map.build(os.path.join(DATA_DIR, "rock_map"), log=log)
 
 
-def listen_to_launcher():
-    """Started from the launcher window: its Pause and Stop buttons send 'toggle' / 'quit' lines
-    here (the same as pressing F6 / F8, which keep working too)."""
-    import threading
-
-    def read():
-        for line in sys.stdin:
-            cmd = line.strip().lower()
-            if cmd == "toggle":
-                fm.toggle()
-            elif cmd == "quit":
-                fm.quit_macro()
-        fm.quit_macro()  # the launcher closed: stop too, never run on unwatched
-
-    threading.Thread(target=read, daemon=True).start()
-
-
 def near_stall_screen(door, P):
     """Standing right at the stall (its roof hides the field): no use for the survey."""
     return math.hypot(door[0] - P[0], door[1] - P[1]) < 150
@@ -5435,7 +5418,7 @@ def main():
         rock_map.build(os.path.join(DATA_DIR, "rock_map"), log=print)
         return
     if "--launcher" in sys.argv:
-        listen_to_launcher()
+        fm.listen_to_launcher()
     scr = fm.Screen()
     if "--survey-map" in sys.argv:
         survey_map(scr)

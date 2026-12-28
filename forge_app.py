@@ -103,7 +103,7 @@ class Macro:
                 if self.label == "Export logs" and val.strip().lower().endswith(".zip"):
                     self.zip = val.strip()
                 for word, state in (("[macro] RUNNING", "running"), ("[macro] PAUSED", "paused"), ("[macro] quitting", "stopping")):
-                    if self.job == "mining" and word in val:
+                    if self.job in ("mining", "abyss") and word in val:
                         self.state = state
             else:
                 self.say("[app] finished" + (f" (exit code {val})" if val else ""))
@@ -146,13 +146,16 @@ class Macro:
             if self.job or self.run.running() or raids_window():
                 raise ValueError("Something is already running. Stop it first.")
             if what == "raids":
-                self.dog = subprocess.Popen([loot.ahk_exe(), os.path.join(HERE, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", str(raid_hours())] + ["--old-aim"] * (not turn_aim()),
+                only = name == "Guild boss only"
+                if only and not guild_boss()["times"]:
+                    raise ValueError("Fill in when the guild boss comes first: Settings, Guild boss.")
+                self.dog = subprocess.Popen([loot.ahk_exe(), os.path.join(HERE, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", "0" if only else str(raid_hours())] + ["--guild-only"] * only + ["--old-aim"] * (not turn_aim()),
                                             cwd=HERE)
-                self.job, self.state, self.label = "raids", "running", "Boss + raids"
-                self.say("[app] starting: boss + raids")
+                self.job, self.state, self.label = "raids", "running", "Guild boss only" if only else "Boss + raids"
+                self.say("[app] starting: " + self.label)
                 threading.Timer(1.5, front).start()
                 return
-            table = {"mining": launcher.MODES, "tool": launcher.TOOLS}.get(what, [])
+            table = {"mining": launcher.MODES, "abyss": [("Abyss", ["abyss.py"])], "tool": launcher.TOOLS}.get(what, [])
             row = next((r for r in table if r[0] == name), None)
             if what == "tool" and name in OTHER:
                 if name.startswith("Update") and is_git():
@@ -168,12 +171,12 @@ class Macro:
             except Exception:
                 self.job, self.state = None, "stopped"
                 raise
-            if what == "tool" and name not in OTHER and "phone" not in name.lower():
+            if what == "abyss" or what == "tool" and name not in OTHER and "phone" not in name.lower():
                 threading.Timer(0.6, front).start()  # these wait for Roblox to be in front
 
     def toggle(self):
-        if self.job != "mining":
-            raise ValueError("Only the mining macro has Run / Pause here. For raids press F6 in the game.")
+        if self.job not in ("mining", "abyss"):
+            raise ValueError("Only the mining and Abyss macros have Run / Pause here. For raids press F6 in the game.")
         was = self.state
         if self.run.send("toggle") and was == "paused":
             front()
@@ -247,6 +250,10 @@ def is_git():
 
 def raid_hours():
     return launcher.load_prefs().get("raid_hours", 8)
+
+
+def totem():
+    return launcher.load_prefs().get("abyss_totem", "")   # the hotbar slot of the Vitality Totem, "" = none (read by abyss.py)
 
 
 def turn_aim():
@@ -383,6 +390,10 @@ def save_setting(name, value):
         return launcher.save_prefs(dict(launcher.load_prefs(), raid_hours=value))
     if name == "raid_turn_aim":
         return launcher.save_prefs(dict(launcher.load_prefs(), raid_turn_aim=value is True))
+    if name == "abyss_totem":
+        if value not in ("", *"1234567890"):
+            raise ValueError("a hotbar slot from 1 to 0")
+        return launcher.save_prefs(dict(launcher.load_prefs(), abyss_totem=value))
     if name == "guild_boss":
         return guild_boss(value if isinstance(value, dict) else {})
     row = next((r for r in launcher.App.SETTINGS if f"{r[0]}.{r[1]}" == name), None)
@@ -587,7 +598,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {}
         if name == "setup":
             return {"modes": [[m[0], m[2]] for m in launcher.MODES], "tools": [[t[0], t[2]] for t in launcher.TOOLS], "settings": settings(),
-                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "guild_boss": guild_boss(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr(), "shortcut": has_shortcut(), "exe": getattr(sys, "frozen", False)}
+                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "guild_boss": guild_boss(), "abyss_totem": totem(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr(), "shortcut": has_shortcut(), "exe": getattr(sys, "frozen", False)}
         if name == "loot":
             s = read_loot()
             return {"raids": s["raids"], "eclipse": s["eclipse"], "stash": s.get("stash"), "problem": s.get("problem"), "goal": raid_report.read("goal.json") or None}

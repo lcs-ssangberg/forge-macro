@@ -129,6 +129,7 @@ gRejoining := false            ; Reconnect / rejoin is busy: the disconnect chec
 PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
 doRejoin := false
 doGuild := false
+doGuildOnly := false
 ROOT := A_ScriptDir "\.."
 
 i := 1
@@ -146,6 +147,8 @@ while i <= A_Args.Length {
         doRejoin := true
     else if a = "--guild-now"
         doGuild := true
+    else if a = "--guild-only"
+        doGuildOnly := true
     else if a = "--topdown"
         TOPDOWN := true
     else if a = "--no-topdown"
@@ -251,6 +254,8 @@ Main() {
         Sleep(1500)
     }
     Gate()                                   ; (--live) waits for F6 and for Roblox to be in front
+    if doGuildOnly
+        return GuildOnly()
     cycle := 0
     Loop {
         cycle += 1

@@ -7,6 +7,7 @@ Can be started anywhere: it looks at the screen to see where it is (main world, 
 Log: %LOCALAPPDATA%/ForgeMacro/abyss.log, pictures of problems beside it in abyss/. All positions are in a 1440x900 picture (measured 2026-12-28 at 2880x1800); place() turns them into those of another screen.
 """
 import ctypes
+import json
 import difflib
 import math
 import os
@@ -99,6 +100,15 @@ def greed_count(held, bonuses):
     listed = len(re.findall(r"(?i)greed", held)) + len(re.findall(r"(?i)greed\W*x\W*2", held))
     times = re.search(r"(?i)\bx\s*(\d)", bonuses)
     return max(listed, {2: 1, 4: 2}.get(int(times[1]), 0) if times else 0)
+
+
+def totem_slot():
+    """The hotbar slot of the Vitality Totem, "1" to "0", or "" = use none: set in the app (Settings, Abyss). Off by default: somebody else has another thing in that slot."""
+    try:
+        with open(os.path.join(DATA, "launcher.json"), encoding="utf-8") as f:
+            return str(json.load(f).get("abyss_totem") or "")
+    except (OSError, ValueError):
+        return ""
 
 
 def guild_in(text, now):
@@ -366,6 +376,7 @@ class Macro:
             log("Roblox isn't in front: waiting")
             while not fm.roblox_in_front():
                 fm.wait(0.5)
+            self.blank = time.time()                 # (a screensaver for 90 s counted as lost, 2026-12-28)
         global DPI
         DPI = ctypes.windll.user32.GetDpiForWindow(ctypes.windll.user32.GetForegroundWindow()) or DPI
         return self.scr.grab_color()
@@ -415,10 +426,10 @@ class Macro:
         self.tap("2")
         fm.wait(0.4)
 
-    def totem(self):           # one Vitality Totem (slot 3) for the golem of floor 90 (the user said yes, 2026-12-28)
+    def totem(self):           # one Vitality Totem for the golem of floor 90 (the user said yes, 2026-12-28)
         left = lambda: read(self.grab(), 505, 872, 558, 892)     # shortcut: right on a 16:10 screen with 13 things in the hotbar only, it is just for the log
         was = left()
-        self.tap("3")
+        self.tap(totem_slot())
         fm.wait(0.5)
         self.click(720, 450)
         fm.wait(0.8)
@@ -728,7 +739,10 @@ class Macro:
 
     def rejoin(self):
         """Leave the game (Esc, L, Enter) and join it again by Roblox's link, as RejoinTry in ahk/raids.ahk."""
-        for n in range(3):
+        for n in range(30):
+            if n > 2:                                # no internet, or Roblox is down: that must not end the night
+                log("the game does not come back: trying again in 5 minutes")
+                fm.wait(300)
             while not fm.roblox_in_front() and idle_s() < 120:       # somebody uses the PC: joining would pull Roblox over their window
                 fm.wait(1)
             log("leaving the game and joining again")
@@ -740,7 +754,7 @@ class Macro:
                 fm.wait(4)
             os.startfile("roblox://placeId=" + PLACE_ID)
             t = time.time()
-            while time.time() - t < 90:
+            while time.time() - t < 150:             # ("Waiting for an available server" took longer than 90 s, and leaving starts the queue again)
                 fm.wait(2)
                 if not fm.roblox_in_front() or time.time() - t < 6:
                     continue
@@ -1124,12 +1138,12 @@ class Macro:
         return "world" if self.hud(im) else None
 
     def run(self, floors=0):
-        blank, lost = time.time(), 0
+        self.blank, lost = time.time(), 0
         while not floors or self.floors < floors:
             try:
                 w = self.where(self.grab())
                 if w:
-                    blank = time.time()
+                    self.blank = time.time()
                 if w == "cards":
                     self.choose()
                     self.floors += 1
@@ -1152,7 +1166,7 @@ class Macro:
                     self.floor = f
                     t = time.time()
                     log(f"floor {f}: " + (f"boss {self.bosses(im)}" if self.bosses(im) else f"{self.left(im)} enemies"))
-                    if f == 90:                      # (a boss floor has no countdown; the gate is open, but the golem waits at the far end)
+                    if f == 90 and totem_slot():     # (a boss floor has no countdown; the gate is open, but the golem waits at the far end)
                         self.totem()
                     if not self.ready or f == 90 or "ttack" not in read(im, 1095, 868, 1175, 897, at=RIGHT_LOW):     # the hint for the weapon in hand
                         self.equip()
@@ -1169,7 +1183,7 @@ class Macro:
                         self.guild()
                         continue
                     self.go_in()
-                elif time.time() - blank > 90:
+                elif time.time() - self.blank > 90:
                     raise Lost("nothing known on the screen for 90 s")
                 else:
                     fm.wait(0.5)
@@ -1181,7 +1195,7 @@ class Macro:
                 if lost >= 6:
                     raise
                 self.recover(lost)
-                blank = time.time()
+                self.blank = time.time()
 
 
 def unroll(im, lens=0):
@@ -1286,8 +1300,10 @@ def light_angle(pano):
 
 def main():
     os.makedirs(PICS, exist_ok=True)
-    fm.bind_key("f8", fm.quit_macro)
-    fm.bind_key("f6", fm.toggle)
+    fm.bind_key(fm.CFG["hotkeys"]["quit"], fm.quit_macro)
+    fm.bind_key(fm.CFG["hotkeys"]["toggle"], fm.toggle)
+    if "--launcher" in sys.argv:
+        fm.listen_to_launcher()
     m = Macro()
     floors = int(sys.argv[sys.argv.index("--floors") + 1]) if "--floors" in sys.argv else 0
     Ctl.running = True

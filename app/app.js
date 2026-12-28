@@ -89,6 +89,7 @@ function tick(name, checked, set, hint) { const box = h('input', { type: 'checkb
 /* Something to open, that stays open when the page is drawn again */
 const fold = (key, open, summary, ...kids) => h('details', { class: 'fold', open: ui.folds[key] ?? open, ontoggle: e => { ui.folds[key] = e.target.open; } }, h('summary', {}, summary), kids);
 const traitList = l => l.map(t => { const at = t.indexOf(':'); return h('div', { class: 'trait' }, at > 0 ? [h('b', {}, t.slice(0, at)), t.slice(at)] : t); });
+const python = () => ['mining', 'abyss'].includes(live.job);   // the macros with a Run / Pause button and keys of your choice; the raids macro has F6 and F8
 const gameKey = (id, or) => String(ui.setup.settings.find(s => s.id === 'hotkeys.' + id)?.value || or).toUpperCase();
 
 let saveTimer;
@@ -209,7 +210,7 @@ function guildCard(set) {
   const note = h('p', { class: 'dim small', style: 'margin-bottom:0' }), say = () => { note.textContent = !list.children.length ? 'Off: there are no times.' : !g.boss !== !g.after ? 'Choose both loadouts, or it changes neither.' : ''; };
   const pick = k => select(g[k], loadouts, v => { g[k] = +v; save(); });
   g.times.forEach(add); say();
-  return h('div', { class: 'card' }, h('h3', {}, 'Guild boss'), h('p', { class: 'dim', style: 'margin-top:0' }, 'The raids macro goes to your guild\'s island before each of these times, hits the boss once somebody has summoned it, waits until it is dead and goes back to the raids. Times are on your PC\'s clock.'),
+  return h('div', { class: 'card' }, h('h3', {}, 'Guild boss'), h('p', { class: 'dim', style: 'margin-top:0' }, 'Raids, the Abyss and "Guild boss only" go to your guild\'s island before each of these times, hit the boss once somebody has summoned it, wait until it is dead and go back. Mining never does. Times are on your PC\'s clock.'),
     h('div', { class: 'row', style: 'margin-bottom:14px' }, list, h('button', { onclick: () => { add('20:00'); save(); list.lastChild.querySelector('input').focus(); } }, 'Add a time')),
     h('div', { class: 'fields' }, field('Loadout for the boss', pick('boss'), 'It is put on before the trip. Only pick loadouts you have unlocked and saved in the game.'), field('Loadout after it', pick('after'), 'The one you do raids with.')), note);
 }
@@ -227,9 +228,9 @@ const view = {
       (ui.setup.exe || ui.setup.git || store.no_exe) && !ui.setup.shortcut && !store.no_icon && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'Open Forge without looking for its folder: '), 'put an icon on your desktop and in the Start menu.'),
         h('button', { class: 'go', onclick: makeIcon }, 'Add the icons'), h('button', { onclick: () => { store.no_icon = true; save(); render(); } }, 'No thanks')),
       h('div', { class: 'card hero' }, h('div', { class: 'row between' }, h('div', { class: 'row', style: 'gap:14px' }, h('span', { class: 'dot', id: 'dot' }), h('div', {}, h('h2', { class: 'big', id: 'status' }), h('div', { class: 'dim', id: 'statusnote' }))),
-        h('div', { class: 'row' }, h('button', { id: 'toggle', hidden: !busy, onclick: act(() => api('toggle', {})) }, `Run / Pause (${gameKey('toggle', 'F6')})`), h('button', { id: 'restart', class: 'go', hidden: true, onclick: act(async () => { await saveNow(); await api('restart', {}); }) }, 'Restart to use the new version'), h('button', { id: 'stop', class: 'stop', hidden: !busy, onclick: act(() => api('stop', {})) }, `Stop (${live.job === 'mining' ? gameKey('quit', 'F8') : 'F8'})`))),
-        !busy && h('div', { class: 'modes starts', style: 'margin-top:18px' }, row('raids', 'Boss + raids', 'Boss, four raids, sell, again. Starts right away: have Roblox fullscreen on the island.', 'main'), ui.setup.modes.map(m => row('mining', m[0], m[1]))),
-        !busy && h('p', { class: 'dim small', style: 'margin:14px 0 0' }, `Raids start by themselves; mining waits until you press ${gameKey('toggle', 'F6')} in the game. ${gameKey('quit', 'F8')} in the game stops it at any time. Don't use the mouse or keyboard for something else while it runs.`)),
+        h('div', { class: 'row' }, h('button', { id: 'toggle', hidden: !busy, onclick: act(() => api('toggle', {})) }, `Run / Pause (${gameKey('toggle', 'F6')})`), h('button', { id: 'restart', class: 'go', hidden: true, onclick: act(async () => { await saveNow(); await api('restart', {}); }) }, 'Restart to use the new version'), h('button', { id: 'stop', class: 'stop', hidden: !busy, onclick: act(() => api('stop', {})) }, `Stop (${python() ? gameKey('quit', 'F8') : 'F8'})`))),
+        !busy && h('div', { class: 'modes starts', style: 'margin-top:18px' }, row('raids', 'Boss + raids', 'Boss, four raids, sell, again. Starts right away: have Roblox fullscreen on the island.', 'main'), row('abyss', 'Abyss', 'New, still being tested. Climbs the floors for Abyss Shards, picks the cards and starts again when it dies. Starts right away: Roblox fullscreen on the island, graphics on Potato (an aura hides the way).'), row('raids', 'Guild boss only', 'Waits for the times in Settings, goes to the boss, comes back and waits for the next one, until you stop it. You can use your PC in between.'), ui.setup.modes.map(m => row('mining', m[0], m[1]))),
+        !busy && h('p', { class: 'dim small', style: 'margin:14px 0 0' }, `Raids and the Abyss start by themselves; mining waits until you press ${gameKey('toggle', 'F6')} in the game. ${gameKey('quit', 'F8')} in the game stops it at any time. Don't use the mouse or keyboard for something else while it runs.`)),
       lootData?.goal && h('div', { class: 'card row between' }, h('span', { class: 'grow' }, h('b', {}, 'Raids stop by themselves '), `once you have ${Object.entries(lootData.goal.need).map(([n, k]) => `${k} ${n}`).join(', ')}.`), h('button', { onclick: act(async () => { await setGoal({}); toast('The raids go on until you stop them.'); }) }, 'Keep raiding instead')),
       h('div', { id: 'today' }),
       h('div', { class: 'cols c2 homecols' },
@@ -390,6 +391,7 @@ const view = {
       h('div', { class: 'card' }, h('h3', {}, 'Raids'), h('div', { class: 'fields' }, field('Stop by itself after (hours)', h('input', { type: 'number', min: 1, max: 24, value: ui.setup.raid_hours, onchange: e => set('raid_hours', +e.target.value) }), 'From 1 to 24.'),
         tick('New aiming in raids', ui.setup.raid_turn_aim, v => set('raid_turn_aim', v), 'Shift lock, turn until it hits the boss, then both skills, the stronger one first. Turn on Shift Lock Switch in Roblox\'s own settings. Off: the old way, facing one side after the other.'))),
       guildCard(v => set('guild_boss', v)),
+      h('div', { class: 'card' }, h('h3', {}, 'Abyss'), h('div', { class: 'fields' }, field('Vitality Totem for floor 90', select(ui.setup.abyss_totem, [['', 'Don\'t use one'], ...'1234567890'.split('').map(n => [n, 'Hotbar slot ' + n])], v => set('abyss_totem', v)), 'It uses up one totem each time it gets to the golem of floor 90. Your weapon has to be in slot 2.'))),
       h('div', { class: 'card' }, h('h3', {}, 'Discord messages'), h('p', { class: 'dim', style: 'margin-top:0' }, `Problems, the totals of your raids every 3 rounds (gold and the best drops), and rare drops right away, in a Discord channel of yours. Now ${ui.setup.discord ? 'on' : 'off'}. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.`),
         h('div', { class: 'row' }, h('input', { id: 'hook', type: 'password', class: 'grow', placeholder: 'Paste the webhook link here', 'aria-label': 'Discord webhook link' }),
           h('button', { onclick: act(async () => { const url = $('#hook').value.trim(); if (!url) throw new Error('Paste the link first.'); await api('discord', { url }); ui.setup = await api('setup'); await start('tool', 'Discord test message'); go('home'); }) }, 'Save and send a test'),
@@ -1209,8 +1211,8 @@ function status() {   // beside every page what runs, and on Home the big one
   if (page !== 'home') return;
   $('#dot').className = 'dot ' + (live.job ? live.state : '');
   $('#status').textContent = live.job ? live.label : 'Nothing running';
-  $('#statusnote').textContent = { stopped: 'Pick what to start.', running: live.job === 'raids' ? 'Running. F6 in the game pauses it.' : 'Running', paused: live.job === 'mining' ? `Paused: press Run / Pause, or ${gameKey('toggle', 'F6')} in the game` : 'Paused: press F6 in the game', stopping: 'Stopping…' }[live.state] || '';
-  $('#toggle').hidden = live.job !== 'mining'; $('#toggle').disabled = live.state === 'stopping';
+  $('#statusnote').textContent = { stopped: 'Pick what to start.', running: live.job === 'raids' ? 'Running. F6 in the game pauses it.' : 'Running', paused: python() ? `Paused: press Run / Pause, or ${gameKey('toggle', 'F6')} in the game` : 'Paused: press F6 in the game', stopping: 'Stopping…' }[live.state] || '';
+  $('#toggle').hidden = !python(); $('#toggle').disabled = live.state === 'stopping';
   $('#restart').hidden = !live.updated || !!live.job;
   $('#stop').disabled = !live.job || live.state === 'stopping';
 }

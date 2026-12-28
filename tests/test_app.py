@@ -205,6 +205,7 @@ assert [guild(times=["25:00"]), guild(times=["8:00\nx"]), guild(times="8"), guil
 assert guild(times=[]) == 200 and forge_app.guild_boss()["times"] == []
 open(times, "w").write("2:00,8:00,14:00,20:00")  # (made by hand, before the app had this)
 assert forge_app.guild_boss() == {"times": ["02:00", "08:00", "14:00", "20:00"], "boss": 1, "after": 2}
+assert forge_app.totem() == "" and ask("/api/setting", {"id": "abyss_totem", "value": "11"})[0] == 400 and ask("/api/setting", {"id": "abyss_totem", "value": "3"})[0] == 200 and forge_app.totem() == "3"
 hook = "https://discord.com/api/webhooks/1/test-only"
 assert ask("/api/discord", {"url": "https://evil.example/api/webhooks/1/x"})[0] == 400 and ask("/api/discord", {"url": hook})[0] == 200
 code, body = ask("/api/setup")
@@ -221,6 +222,26 @@ try:
     raise SystemExit("an update over a git folder must be refused")
 except ValueError as ex:
     assert "git" in str(ex)
+# --- what the Home page starts: the Abyss like the mining macros, and the guild boss only with times
+ran, forge_app.front = [], lambda: None
+macro.say, macro.run.start = lambda t: None, lambda args, control: ran.append((args, control))
+macro.start("abyss", "Abyss")
+assert ran == [(["abyss.py"], True)] and (macro.job, macro.label) == ("abyss", "Abyss"), ran
+real_popen, forge_app.subprocess.Popen = forge_app.subprocess.Popen, lambda cmd, **k: ran.append(cmd)
+macro.job = None
+forge_app.guild_boss({"times": [], "boss": 0, "after": 0})
+try:
+    macro.start("raids", "Guild boss only")
+    raise SystemExit("the guild boss without times must be refused")
+except ValueError as ex:
+    assert "Settings" in str(ex) and macro.job is None
+forge_app.guild_boss({"times": ["20:00"], "boss": 0, "after": 0})
+macro.start("raids", "Guild boss only")
+assert "--guild-only" in ran[-1] and ran[-1][ran[-1].index("--max-hours") + 1] == "0" and macro.label == "Guild boss only", ran[-1]
+macro.job = None
+macro.start("raids", "Boss + raids")
+assert "--guild-only" not in ran[-1] and ran[-1][ran[-1].index("--max-hours") + 1] == "5", ran[-1]
+forge_app.subprocess.Popen, macro.job = real_popen, None
 # --- Forge.exe updates itself: only when GitHub has another version, on the branch it came from, and it opens as always without internet
 import io  # noqa: E402
 real_open, note = forge_app.urllib.request.urlopen, os.path.join(forge_app.HERE, "installed.txt")

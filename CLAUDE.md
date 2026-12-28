@@ -46,7 +46,7 @@ Read the matching one yourself if you work on those files through the shell. Wha
 
 ## Commands
 - Run: `python forge_topdown.py` (modes: `--moon-only`, `--ore-hunt`, `--record-ores`, `--test`, `--test-sell`, `--read-stash` = scroll through the inventory for the app, read by `inventory.py`)
-- Abyss: `python abyss.py` (`--floors N` to stop after N; F6 / F8), tests `python tests/test_abyss.py`; not in the app yet
+- Abyss: `python abyss.py` (`--floors N` to stop after N; F6 / F8), tests `python tests/test_abyss.py`; also on the app's Home page
 - Run the AHK launcher: `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\main.ahk` (F6 / F8 are the Python macro's own keys; the launcher binds none)
 - Tests (no game needed): `python tests/test_detect.py`, `python tests/test_walk.py`, `python tests/test_helper.py`, `python tests/test_inventory.py` and `python tests/test_launcher_cli.py`
 - Launcher window: `pythonw launcher.pyw`
@@ -55,6 +55,7 @@ Read the matching one yourself if you work on those files through the shell. Wha
 - What to add next: `docs/next_ideas.md`
 - After editing `Start raids.bat` or `find_ahk()`: `python tests/test_ahk_path.py` (runs the whole bat with the launch swapped for an echo)
 - Raids (stop the Python macro first; it also binds F6/F8): `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\raids.ahk --check | --move | --live [--boss-only|--raids-only] [--cycles N]`
+- Guild boss only: `ahk\watchdog.ahk --live --cycles 0 --guild-only`; its loop with a fake game: `AutoHotkey64.exe /ErrorStdOut tests\test_guild_only.ahk | Out-String`
 - AHK variable / function name clashes (files only): `python tests/test_ahk_names.py`
 - Raid detector test (files only): `AutoHotkey64.exe tests\test_raid_detect.ahk | Out-String` (pipe it, or PowerShell shows nothing)
 

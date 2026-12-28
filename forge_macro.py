@@ -7,6 +7,7 @@ import ctypes
 import glob
 import json
 import os
+import sys
 import threading
 import time
 import wave
@@ -55,6 +56,21 @@ def quit_macro():
     Ctl.quit = True
     Ctl.running = False
     print("[macro] quitting")
+
+
+def listen_to_launcher():
+    """Started from the launcher window: its Pause and Stop buttons send 'toggle' / 'quit' lines
+    here (the same as pressing F6 / F8, which keep working too)."""
+    def read():
+        for line in sys.stdin:
+            cmd = line.strip().lower()
+            if cmd == "toggle":
+                toggle()
+            elif cmd == "quit":
+                quit_macro()
+        quit_macro()  # the launcher closed: stop too, never run on unwatched
+
+    threading.Thread(target=read, daemon=True).start()
 
 
 def bind_key(key, fn):

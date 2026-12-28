@@ -5,6 +5,7 @@
 ; Before a raid or the raid boss that would not end in time: loadout 1 (low damage) -> F4 -> Go to Guild Island -> wait. A guild member summons
 ; the boss and the game teleports everybody to it -> right, attacking after 2 s, until the buff popup shows we hit it (the user, 2026-12-27) -> back 4 s -> stand
 ; still until the boss bar is gone -> rejoin the game (that is the way back) -> loadout 2 -> the raids go on.
+; raids.ahk --live --guild-only does nothing else, until it is stopped (GuildOnly).
 ; raids.ahk --live --guild-now does it once by itself; with no boss within GUILD_NOW_MIN minutes it only goes there and comes back.
 
 GUILD_LOADOUT := 1             ; the user, 2026-12-27: 1 = mining, low damage (no big weapons at the guild boss), 2 = raids. guild_times.txt can say otherwise
@@ -29,6 +30,40 @@ try {
 guildWent := 0
 
 GuildDue(within) => gMode = "live" && GuildIn(gGuildTimes, A_Hour * 60 + A_Min) <= within && (!guildWent || A_TickCount - guildWent > 3600000)
+
+GuildOnly() {   ; wait for the boss, go there, come back, again and again. Between two bosses the PC is free: Roblox needs not be in front, and nothing is pulled forward
+    global failStreak
+    if !gGuildTimes.Length {
+        Alert("Guild boss: no times", "Set them in the app: Settings, Guild boss")
+        return
+    }
+    if RAID_LOADOUT && FileExist(GUILD_MARK) && !GuildDue(GUILD_RAID_MIN)
+        SetLoadout(RAID_LOADOUT)                ; (a guild boss that was cut short left the wrong gear on)
+    note := 0, touched := A_TickCount
+    Loop {
+        if GuildDue(GUILD_RAID_MIN) {
+            if UserBusy() && !WinActive(ROBLOX)
+                Alert("Guild boss soon", "You are using the PC: click on Roblox, or leave the mouse and keyboard alone for " PULL_IDLE_MS // 60000 " min, and it goes there")
+            else {
+                if !WinExist(ROBLOX)
+                    RejoinGame()
+                WinActivate(ROBLOX)
+                Nap(1500)                       ; (this also finds a Disconnected message, after hours without a key: it joins again, and RunForever comes back here)
+                GuildBoss()
+                failStreak := 0, touched := A_TickCount
+            }
+        }
+        if A_TickCount >= note {                ; (a quiet log would make the watchdog restart us)
+            Log("guild: waiting here, the next boss is in " Max(0, GuildIn(gGuildTimes, A_Hour * 60 + A_Min)) " min")
+            note := A_TickCount + 240000
+        }
+        if A_TickCount - touched > 600000 && WinActive(ROBLOX) && !UserBusy() {   ; (Roblox disconnects after 20 min without a key)
+            TapKey("Space")
+            touched := A_TickCount
+        }
+        RejoinNap(1000, false)
+    }
+}
 
 GuildBoss() {   ; from the island or the hub, with no menu open
     global guildWent
@@ -61,7 +96,7 @@ GuildBoss() {   ; from the island or the hub, with no menu open
     }
     if RAID_LOADOUT
         SetLoadout(RAID_LOADOUT)
-    Log("guild: done, back to the raids")
+    Log("guild: done")
 }
 
 SetLoadout(n) {   ; T -> Equipments -> the loadout's number -> Equip. Never Save, beside it: that overwrites the loadout
