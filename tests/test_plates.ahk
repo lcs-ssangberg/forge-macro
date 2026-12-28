@@ -1,0 +1,42 @@
+#Requires AutoHotkey v2.0
+#SingleInstance Off
+#Include ..\ahk\raidlib.ahk
+#Include ..\ahk\plates.ahk
+; The name plate finder (ahk/plates.ahk) on pictures it draws itself, at five screen sizes. AutoHotkey64.exe /ErrorStdOut tests\test_plates.ahk | Out-String
+bad := 0
+Check(ok, what) {
+    global bad += !ok
+    FileAppend((ok ? "ok    " : "WRONG ") what "`n", "*")
+}
+Look(w, h, lines*) {   ; what it finds in a black game of that size with these lines ([left, top, how much is left of it, the plate's width], in px of a 2880 wide game)
+    global gAspect := w / h
+    s := w / 2880, high := Round((PLATE_BOTTOM - PLATE_TOP) * h), bits := Buffer(w * high * 4, 0), head := Buffer(40, 0)
+    for l in lines
+        Loop Ceil(thin := l[4] / PLATE_THIN * s) {
+            y := Round((l[2] - PLATE_TOP * 2880 / gAspect) * s) + A_Index - 1, part := thin < 1 ? 1 : Min(1, thin - A_Index + 1)   ; (the last row is only partly covered: darker)
+            Loop Round(l[3] * l[4] * s)
+                NumPut("uint", Round(0x78 * part) << 16 | Round(0x32 * part) << 8 | Round(0x30 * part), bits, (y * w + Round(l[1] * s) + A_Index - 1) * 4)
+        }
+    NumPut("uint", 40, "int", w, "int", -high, "ushort", 1, "ushort", 32, head)
+    dc := DllCall("GetDC", "ptr", 0, "ptr")
+    bmp := DllCall("CreateDIBitmap", "ptr", dc, "ptr", head, "uint", 4, "ptr", bits, "ptr", head, "uint", 0, "ptr")
+    DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
+    found := PlatesIn(bmp, w, high)
+    if (second := PlatesIn(bmp, w, high)).Length > found.Length   ; (it looks at every other row: a line of one pixel shows on one of two looks)
+        found := second
+    DllCall("DeleteObject", "ptr", bmp)
+    return found
+}
+for size in [[2880, 1800], [2560, 1440], [1920, 1080], [1600, 900], [1366, 768]] {
+    n := size[1] "x" size[2] ": ", f := Look(size[1], size[2], [2000, 500, 1, 170])
+    Check(f.Length = 1 && Abs(f[1].w - 170) < 8 && Abs(f[1].x - (2085 / 2880 - 0.5)) < 0.003, n "a plate of 170 px: " (f.Length ? f[1].w " px at " Round(f[1].x, 3) : "not found"))
+    f := Look(size[1], size[2], [900, 450, 1, 120], [1800, 600, 1, 90])
+    Check(f.Length = 2 && f[1].w > f[2].w, n "two plates, the nearer one first: " f.Length)
+    f := Look(size[1], size[2], [2500, 200, 1, 200], [1300, 150, 1, 200], [200, 535, 1, 200], [1300, 880, 1, 170], [2100, 700, 1, 300])
+    Check(!f.Length, n "the player list, the boss bars, the edge of QUESTS our own character and a near line without a name are no plates: " f.Length)
+}
+f := Look(2880, 1800, [1000, 260, 1, 150])
+gTwoBars := true
+Check(f.Length = 1 && !Look(2880, 1800, [1000, 260, 1, 150]).Length, "a second boss bar: nothing there is a plate then")
+FileAppend(bad ? bad " WRONG`n" : "all good`n", "*")
+ExitApp(bad ? 1 : 0)

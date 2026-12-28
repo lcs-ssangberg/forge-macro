@@ -10,6 +10,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 - The macro finds the enemies by the name plates above their heads, turns to the nearest one, sprints to it and keeps hitting it. It does that in every wave, so a boss that stays far away or jumps behind you no longer costs 10 to 20 seconds.
 - The camera is zoomed out at the start of a raid (keys I and O), so it sees what is behind you.
 - Waves 2 to 7: the skill with the shortest cast goes into the crowd once it is around you.
+- It tells small and giant bosses by their health: for a small one it zooms in, because its name plate only shows from close by. A boss that is nearly dead is found by its level text.
+- If it has not seen the boss in a whole turn, it runs a stretch and looks again. In wave 10, when the boss it hits does not lose health (Asura floats out of reach at first), it takes the other one.
 - Only tried at 2880x1800 so far. `--no-hunt` = the way it was.
 - Watchdog: it also lets go of the arrow keys and Shift when it restarts the macro. Guild boss: it tries again when the inventory does not open while it changes the loadout.
 
