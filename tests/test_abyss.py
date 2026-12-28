@@ -141,4 +141,7 @@ wide = np.zeros((900, 1440, 3), np.uint8)             # red things of a boss fig
 for x in [705, *range(725, 910, 12)]:
     cv2.rectangle(wide, (x, 18), (x + 8, 34), (0, 0, 230), -1)
 assert A.Macro.floor_now(None, wide) == 0
+m = A.Macro.__new__(A.Macro)
+m.seen = 0
+assert [m.twice(f) for f in (75, 76, 761, 75, 76, 76)] == [False] * 5 + [True]      # floor 75 read as 76, then as 761; the last two are really 76
 print("abyss: all right")

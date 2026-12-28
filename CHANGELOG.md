@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-29 - Abyss: a misread floor number no longer counts
+- In the middle of floor 75 it once read "76" and then "761", and thought the next floor had begun (floor 43 too). A floor that doesn't fit now has to read the same twice in a row.
+
 ## 2026-12-28 - Abyss: one mistake no longer stops it
 - It stopped at the floor 80 boss after 88 floors: red things of the fight stood beside the floor's number and it could not read that. Fixed, and any other unexpected mistake is now written down and it goes on.
 

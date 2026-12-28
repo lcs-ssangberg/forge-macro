@@ -364,6 +364,7 @@ class Macro:
         self.look_px = 0                             # mouse pixels a degree in first person: another sensitivity, another number, so zoom() measures it
         self.full = {}                               # how wide our health bar is when full
         self.floor = 0
+        self.seen = 0               # the floor number twice() was given last
         self.rolls = [0, 0, 0]                       # rerolls used on each card in this run (purple scenery can look like the button)
         self.floors = 0
         self.ramped = False                          # came down the ramp of the pit map
@@ -787,6 +788,11 @@ class Macro:
                 return floor_number(inventory.ocr([cv2.cvtColor(sheet, cv2.COLOR_GRAY2BGR)], "plain", 1, 1).get(0, ""))
         return 0
 
+    def twice(self, f):
+        """The same number as the last time? One look in about 100 misreads it: 75 as 76 and then as 761 (2026-12-28)."""
+        same, self.seen = f == self.seen, f
+        return same
+
     def left(self, im):
         m = re.search(r"(\d+)\s*$", read(im, 640, 48, 800, 76, at=TOP))
         return int(m[1]) if m else None
@@ -896,7 +902,7 @@ class Macro:
                 looked, was, n = now, n, self.bosses(im) or self.left(im) or n
                 if n != was:
                     moved, steps, tries = now, 0, 0
-                if self.floor_now(im) == self.floor + 1:             # its card screen went by unseen (the green cards of floor 50, 2026-12-28)
+                if self.twice(self.floor_now(im)) and self.seen == self.floor + 1:             # its card screen went by unseen (the green cards of floor 50, 2026-12-28)
                     self.stop()
                     self.fresh = self.fresh and self.floor % 10 != 0
                     log(f"floor {self.floor}: the next floor has begun without a card screen")
@@ -1156,6 +1162,8 @@ class Macro:
                 elif w == "floor":
                     im = self.grab()
                     f = self.floor_now(im) or ((self.floor + 1 if self.floor else 10) if self.bosses(im) else 0)
+                    if f and f not in (self.floor, self.floor + 1) and not self.twice(f):
+                        continue                     # (after Retry it is another floor: that one reads the same again)
                     if not f or (self.left(im) is None and not self.bosses(im)):      # still counting down
                         if f and not self.ready:
                             self.equip()
