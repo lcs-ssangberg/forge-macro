@@ -121,6 +121,8 @@ PYTHON := "python"
 REJOIN_LOAD_MS := 150000        ; a rejoin that has not loaded after this long: leave and join again (60 s was too short for a slow PC: it loaded in 62 s, 2026-12-21, and the macro left each time just before)
 REJOIN_AGAIN_MS := 300000      ; the game did not come back (no internet, Roblox down): try again this often ...
 REJOIN_GIVE_UP_MS := 10800000  ; ... for this long, then the run ends
+PULL_IDLE_MS := 120000         ; Roblox is only pulled to the front (and left / joined again) once nobody has touched the mouse or keyboard for this long (the user, 2026-12-28)
+InstallKeybdHook(), InstallMouseHook()   ; for A_TimeIdlePhysical: your own input only, not the macro's
 CLOSED_MS := 180000            ; no Roblox window at all for this long (it crashed or was closed): join the game again
 NO_RAID_MS := 90000            ; a fight that shows nothing of a raid for this long: the raid is over (15 s after a long pause)
 gRejoining := false            ; Reconnect / rejoin is busy: the disconnect check leaves it alone
@@ -244,6 +246,7 @@ Main() {
         WinActivate(ROBLOX)
         Sleep(1500)
     } else if !paused {                      ; (--live --autostart, e.g. from the watchdog: nobody presses F6 or clicks the game)
+        WaitUserIdle(true)
         try WinActivate(ROBLOX)
         Sleep(1500)
     }
@@ -269,7 +272,7 @@ Main() {
                 Log("the sale at the start of the cycle failed (going on): " e.Message)
             }
         }
-        if stage = "menu" && gMode = "live" && FileExist(GUILD_MARK)
+        if stage = "menu" && gMode = "live" && RAID_LOADOUT && FileExist(GUILD_MARK)
             SetLoadout(RAID_LOADOUT)             ; (a guild boss that was cut short left the wrong gear on)
         if stage = "menu" && DO_BOSS && GuildDue(GUILD_CYCLE_MIN)
             GuildBoss()
@@ -456,13 +459,14 @@ RejoinTry() {   ; leave the game (Esc, L, Enter) and join it again by Roblox's l
         ReleaseAll()
         if WaitSignedIn()
             return true
+        WaitUserIdle()
         if A_Index > 1
             Log("rejoin: not loaded after " Round(REJOIN_LOAD_MS / 1000) " s: leaving and joining again (try " A_Index ")")
         if WinExist(ROBLOX) {
             RejoinNap(500)                            ; (RejoinNap, not Nap: leaving the game closes Roblox, and Nap would wait for it to be in front forever)
-            TapKey("Escape"), RejoinNap(700)
-            TapKey("l"), RejoinNap(700)
-            TapKey("Enter")
+            for k in ["Escape", "l", "Enter"]
+                if WinActive(ROBLOX)                  ; (never into another window)
+                    TapKey(k), RejoinNap(700)
             t := A_TickCount
             while A_TickCount - t < 15000 && WinExist(ROBLOX) && HudUp()   ; (the game's HUD goes: we have left)
                 RejoinNap(500)
@@ -471,6 +475,10 @@ RejoinTry() {   ; leave the game (Esc, L, Enter) and join it again by Roblox's l
         t := A_TickCount
         while A_TickCount - t < REJOIN_LOAD_MS {   ; the game's HUD again = loaded in
             RejoinNap(1500)
+            if WinExist(ROBLOX) && !WinActive(ROBLOX) && UserBusy() {   ; it loads behind your window: look at it later, don't join again
+                WaitUserIdle(true), t := A_TickCount
+                continue
+            }
             if WinExist(ROBLOX) && A_TickCount - t > 5000 {
                 if HudUp() {
                     RejoinNap(2500)                   ; (the character gets control)
@@ -1520,7 +1528,20 @@ Nap(ms) {
     }
 }
 
-RejoinNap(ms, pull := true) {   ; Nap for a rejoin: a closed Roblox or one behind another window does not stop it (Gate would wait forever: the rejoin itself closes and reopens Roblox); it pulls the window forward once a second. F6 / F8 still work
+UserBusy() => A_TimeIdlePhysical < PULL_IDLE_MS
+
+WaitUserIdle(orFront := false) {   ; hands off while somebody uses the PC; orFront: Roblox in front is enough too
+    note := 0
+    while UserBusy() && !(orFront && WinActive(ROBLOX)) {
+        if A_TickCount >= note {                      ; (a quiet log would make the watchdog restart us)
+            Log("somebody is using the PC: Roblox stays where it is until " PULL_IDLE_MS // 60000 " min without mouse or keyboard")
+            note := A_TickCount + 60000
+        }
+        RejoinNap(1000, false)
+    }
+}
+
+RejoinNap(ms, pull := true) {   ; Nap for a rejoin: a closed Roblox or one behind another window does not stop it (Gate would wait forever: the rejoin itself closes and reopens Roblox); it pulls the window forward, unless you are using the PC. F6 / F8 still work
     static lastTry := 0
     end := A_TickCount + ms
     while A_TickCount < end {
@@ -1534,7 +1555,7 @@ RejoinNap(ms, pull := true) {   ; Nap for a rejoin: a closed Roblox or one behin
             Log("running")
             continue
         }
-        if pull && A_TickCount - lastTry > 1000 && WinExist(ROBLOX) && !WinActive(ROBLOX) {
+        if pull && !UserBusy() && A_TickCount - lastTry > 1000 && WinExist(ROBLOX) && !WinActive(ROBLOX) {
             lastTry := A_TickCount
             try WinActivate(ROBLOX)
         }

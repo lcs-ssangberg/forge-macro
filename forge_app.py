@@ -220,6 +220,27 @@ def front():
     user32.keybd_event(0x12, 0, 2, 0)
 
 
+def guild_boss(new=None):
+    """The guild boss's times on this PC's clock, and the loadouts for it and for after it (0 = don't change): guild_times.txt, read by ahk/guild.ahk and abyss.py."""
+    path = os.path.join(DATA, "guild_times.txt")
+    if new is not None:
+        times, boss, after = new.get("times"), new.get("boss"), new.get("after")
+        if not isinstance(times, list) or len(times) > 24 or not all(isinstance(t, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t) for t in times):
+            raise ValueError("times like 20:00")
+        if type(boss) is not int or type(after) is not int or not (0 <= boss <= 6 and 0 <= after <= 6):
+            raise ValueError("a loadout from 1 to 6")
+        os.makedirs(DATA, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(",".join(sorted(set(times)) + [f"boss {boss}", f"after {after}"]))
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return {"times": [], "boss": 0, "after": 0}
+    loadout = [int(m[1]) if (m := re.search(rf"(?i)\b{w} (\d)", text)) else old for w, old in (("boss", 1), ("after", 2))]  # (a file from before this setting: 1 and 2, as guild.ahk)
+    return {"times": [f"{int(h):02}:{m}" for h, m in re.findall(r"\b(\d{1,2}):(\d\d)", text)], "boss": loadout[0], "after": loadout[1]}
+
+
 def is_git():
     return os.path.exists(os.path.join(HERE, ".git"))
 
@@ -362,6 +383,8 @@ def save_setting(name, value):
         return launcher.save_prefs(dict(launcher.load_prefs(), raid_hours=value))
     if name == "raid_turn_aim":
         return launcher.save_prefs(dict(launcher.load_prefs(), raid_turn_aim=value is True))
+    if name == "guild_boss":
+        return guild_boss(value if isinstance(value, dict) else {})
     row = next((r for r in launcher.App.SETTINGS if f"{r[0]}.{r[1]}" == name), None)
     if row is None:
         raise ValueError("unknown setting")
@@ -564,7 +587,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {}
         if name == "setup":
             return {"modes": [[m[0], m[2]] for m in launcher.MODES], "tools": [[t[0], t[2]] for t in launcher.TOOLS], "settings": settings(),
-                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr(), "shortcut": has_shortcut(), "exe": getattr(sys, "frozen", False)}
+                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "guild_boss": guild_boss(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr(), "shortcut": has_shortcut(), "exe": getattr(sys, "frozen", False)}
         if name == "loot":
             s = read_loot()
             return {"raids": s["raids"], "eclipse": s["eclipse"], "stash": s.get("stash"), "problem": s.get("problem"), "goal": raid_report.read("goal.json") or None}

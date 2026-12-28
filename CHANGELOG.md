@@ -6,6 +6,38 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-28 - Guild boss: set your own times
+- **In the app: Settings, Guild boss.** Fill in when your guild's boss comes (on your PC's clock), and the raids macro goes there by itself, hits the boss once, waits until it is dead and goes back to the raids. Without times it is off.
+- **Choose the loadout for the boss and the one for after it,** or "Don't change". Before, it always took loadouts 1 and 2. A times file you made by hand keeps doing that.
+- Your guild still has to summon the boss.
+
+## 2026-12-28 - Raids: Roblox stays in the background while you use the PC
+- **Rejoining no longer pulls Roblox to the front while you are doing something else.** It waits until nobody has touched the mouse or keyboard for 2 minutes. Before, it pulled the window forward every second. The same when the macro starts itself again. (Not tried in the game yet.)
+- The keys that leave the game are only pressed when Roblox is in front, never in another window.
+
+## 2026-12-28 - Abyss: works on 1920x1080 too
+- **Every position now follows the screen.** Played live at 1920x1080 (floors 101 and 102) and 2880x1800 (101 to 103). On pictures only: 1366x768, 1600x900, 1920x1200 and 2560x1600.
+- **It measures your camera itself** in the Abyss lobby, before it walks to the lift: the mouse sensitivity and the Field of View (70 to 90). Both were fixed numbers before. If you start it on a floor instead, it tries for 3 seconds at the start of each floor.
+- Big turns go by the arrow keys, which turn as far on every PC.
+- **It no longer joins the game again when it gets lost:** on a floor it resets the character and takes Retry, in the lobby it resets and teleports in again. Joining again is only the last resort. To the guild boss it goes by Go To Island.
+- It makes sure it really is in the Abyss lobby before it walks: with a high ping it walked off in the main world.
+- Roblox's title bar could stay over the compass, so it did not find south: it is hidden first.
+- Our own health bar is looked for, because it is shorter with fewer things in the hotbar.
+- **Turn auras off, or put the graphics on Potato:** in first person an aura fills the whole screen, and it can't see the compass or the way out of the cage.
+- **Known problems:** on screens narrower than about 1700 pixels the game's "Active Boosts" bar covers the compass, so it can't find south in the lobby. Above floor 90 it sometimes misses the door after fighting in the cage.
+
+## 2026-12-28 - New: a macro for the Abyss (being tested, not in the app yet)
+- **`python abyss.py` farms Abyss Shards:** it goes to the lobby and into the lift by itself, climbs the floors, picks the cards and starts again from the last checkpoint when it dies.
+- **Cards:** Greed first (up to 2), then fusion, epic, rare, common. The only other curse it takes is Berserker, once it has two Greeds. Without a Greed after floor 9 (or a second one after floor 19) it leaves and takes Retry, which gives the rerolls back.
+- **Got to floor 97 on the first day,** with every boss up to floor 90 beaten. Shards are only paid the first time a floor is cleared in a cycle.
+- It uses one Vitality Totem (slot 3) on floor 90.
+- It goes to the guild boss by itself (the same times file and steps as the raids), then back to the last checkpoint.
+- **Known problems:** above floor 90 it often dies, and on the ramp map it can lose the last enemy.
+- F6 = pause, F8 = stop.
+
+## 2026-12-28 - Raids: a shorter hit at the guild boss
+- It stops hitting the guild boss after 8 seconds at most (was 12), and clicks Return when the game asks if you want to travel back. (The 20:00 boss went well with it.)
+
 ## 2026-12-28 - App: the best builds with your own settings
 - **"My settings" on the Ranking page's "Best builds" tab:** fill in how you play and fight (dashing, how often you parry and get hit, constellations, skills, night and more), your ores, race, accessory rolls and least EHP, and the app works out the best build of all 12 weapon types again. The last answer for each goal is kept.
 - **Dashing has its own switch:** "Playing without dashing" is new in the Calculator, between playing and macroing.

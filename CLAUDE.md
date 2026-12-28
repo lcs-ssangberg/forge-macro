@@ -46,6 +46,7 @@ Read the matching one yourself if you work on those files through the shell. Wha
 
 ## Commands
 - Run: `python forge_topdown.py` (modes: `--moon-only`, `--ore-hunt`, `--record-ores`, `--test`, `--test-sell`, `--read-stash` = scroll through the inventory for the app, read by `inventory.py`)
+- Abyss: `python abyss.py` (`--floors N` to stop after N; F6 / F8), tests `python tests/test_abyss.py`; not in the app yet
 - Run the AHK launcher: `"C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" ahk\main.ahk` (F6 / F8 are the Python macro's own keys; the launcher binds none)
 - Tests (no game needed): `python tests/test_detect.py`, `python tests/test_walk.py`, `python tests/test_helper.py`, `python tests/test_inventory.py` and `python tests/test_launcher_cli.py`
 - Launcher window: `pythonw launcher.pyw`

@@ -141,6 +141,15 @@ for c in [["2:00,8:00,14:00,20:00", 113, 7], ["2:00,8:00,14:00,20:00", 1435, 125
         report .= "FAIL GuildIn " c[1] " at " c[2] ": " got ", not " c[3] "`n"
     }
 }
+for c in [["2:00,8:00", 1, 2], ["2:00,20:00,boss 3,after 4", 3, 4], ["2:00,boss 0,after 0", 0, 0], ["2:00,boss 3,after 0", 0, 0]] {
+    got := GuildLoadouts(c[1]), checks += 1
+    if got[1] != c[2] || got[2] != c[3] {
+        fails += 1
+        report .= "FAIL GuildLoadouts " c[1] ": " got[1] " " got[2] "`n"
+    }
+}
+if GuildTimes("2:00,20:00,boss 3,after 4").Length != 2
+    fails += 1, report .= "FAIL GuildTimes with loadouts`n"
 FakeAsk(y) => {Find: (p*) => y ? {cx: 1100, cy: y} : ""}
 FileAppend(report . Format("{1} checks, {2} failed`n", checks, fails), "*")
 ExitApp(fails ? 1 : 0)

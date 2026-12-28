@@ -1,26 +1,31 @@
 #Requires AutoHotkey v2.0
 ; The guild boss (Fallen Guardian), between raids. Included by raids.ahk, which has the helpers (Act, Nap, WaitFor, Log, RejoinGame...).
-; Off unless %LOCALAPPDATA%\ForgeMacro\guild_times.txt has the times of the boss on this PC's clock, e.g. 2:00,8:00,14:00,20:00
+; Off unless %LOCALAPPDATA%\ForgeMacro\guild_times.txt has the times of the boss on this PC's clock, e.g. 2:00,8:00,14:00,20:00,boss 1,after 2
+; (the app writes it: Settings, Guild boss. The last two are the loadouts for the boss and for after it, 0 = don't change)
 ; Before a raid or the raid boss that would not end in time: loadout 1 (low damage) -> F4 -> Go to Guild Island -> wait. A guild member summons
 ; the boss and the game teleports everybody to it -> right, attacking after 2 s, until the buff popup shows we hit it (the user, 2026-12-27) -> back 4 s -> stand
 ; still until the boss bar is gone -> rejoin the game (that is the way back) -> loadout 2 -> the raids go on.
 ; raids.ahk --live --guild-now does it once by itself; with no boss within GUILD_NOW_MIN minutes it only goes there and comes back.
 
-GUILD_LOADOUT := 1             ; the user, 2026-12-27: 1 = mining, low damage (no big weapons at the guild boss), 2 = raids
+GUILD_LOADOUT := 1             ; the user, 2026-12-27: 1 = mining, low damage (no big weapons at the guild boss), 2 = raids. guild_times.txt can say otherwise
 RAID_LOADOUT := 2
 GUILD_RAID_MIN := 11           ; no new raid when the boss is this near: a raid takes ~4 min, the loadout and the trip ~1.5, and be there 5 min early (the user, 2026-12-27)
 GUILD_CYCLE_MIN := 20          ; ... and no new raid boss: its lobby opens every 10 min. shortcut: this can wait up to 19 min on the island, stop the lobby wait instead if that costs too much
 GUILD_WAIT_MIN := 10           ; no boss bar this long after the time: go back
 GUILD_NOW_MIN := 20
 GUILD_SWING_MS := 2000         ; right without attacking first
-GUILD_HIT_MS := 12000          ; no popup this long after the start: walk back anyway
+GUILD_HIT_MS := 8000           ; no popup this long after the start: stop hitting and walk back anyway (the user, 2026-12-28: as little damage as possible, well before 12 s; the first hits came after ~6 s)
 GUILD_BACK_MS := 4000
 GUILD_KILL_MS := 600000
 GUILD_GONE := 60                 ; no bar in this many looks (about a second each) = over, when the "defeated" message was missed. 8 was too few: the bar went unread for 9 s with the boss in front of the camera (2026-12-28)
 GUILD_DIR := EnvGet("LOCALAPPDATA") "\ForgeMacro"   ; (raids.ahk sets LOGDIR only after its includes have run)
 GUILD_MARK := GUILD_DIR "\guild_loadout.txt"   ; there while the guild boss's loadout may be on: a restart puts the raid loadout back first
 gGuildTimes := []
-try gGuildTimes := GuildTimes(FileRead(GUILD_DIR "\guild_times.txt"))
+try {
+    gGuildFile := FileRead(GUILD_DIR "\guild_times.txt")
+    gGuildTimes := GuildTimes(gGuildFile)
+    GUILD_LOADOUT := GuildLoadouts(gGuildFile)[1], RAID_LOADOUT := GuildLoadouts(gGuildFile)[2]
+}
 guildWent := 0
 
 GuildDue(within) => gMode = "live" && GuildIn(gGuildTimes, A_Hour * 60 + A_Min) <= within && (!guildWent || A_TickCount - guildWent > 3600000)
@@ -32,7 +37,8 @@ GuildBoss() {   ; from the island or the hub, with no menu open
     Log("guild: going to the guild island" (mins < 1440 ? ", the boss is due in " mins " min" : ""))
     try {
         CloseEvents()
-        SetLoadout(GUILD_LOADOUT)
+        if GUILD_LOADOUT
+            SetLoadout(GUILD_LOADOUT)
         GuildTravel(true)
         if mins <= GUILD_NOW_MIN
             GuildFight(A_TickCount + (mins + GUILD_WAIT_MIN) * 60000)
@@ -53,7 +59,8 @@ GuildBoss() {   ; from the island or the hub, with no menu open
         RejoinGame()
         CloseEvents()
     }
-    SetLoadout(RAID_LOADOUT)
+    if RAID_LOADOUT
+        SetLoadout(RAID_LOADOUT)
     Log("guild: done, back to the raids")
 }
 
@@ -103,7 +110,11 @@ GuildTravel(there) {   ; the guild tab's button: to the guild island (true), or 
     Loop 2 {
         Act("click", r.hit, "the button to " what, r.s)
         try {
-            WaitFor((s) => !HitHudLevel(s), 15000, "the trip to " what)   ; (the loading screen hides the HUD)
+            w := WaitFor((s) => HitTravelBack(s) || !HitHudLevel(s), 15000, "the trip to " what)   ; (the loading screen hides the HUD)
+            if HitTravelBack(w.s) {             ; "Travel back from Guild Island?" (2026-12-28 14:01)
+                Act("click", w.hit, "Return", w.s)
+                WaitFor((s) => !HitHudLevel(s), 15000, "the trip to " what)
+            }
             break
         } catch as e {
             if e.Message = "quit" || A_Index = 2

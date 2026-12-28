@@ -201,6 +201,19 @@ const oreOptions = kind => forging().map(o => {
 const number = (value, set, attrs) => h('input', Object.assign({ type: 'number', step: 'any', value: value ?? '', oninput: e => { set(e.target.value === '' ? 0 : +e.target.value); save(); soon(); } }, attrs));
 const select = (value, options, set, attrs) => h('select', Object.assign({ onchange: e => set(e.target.value) }, attrs), options.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; return h('option', { value: v, selected: String(v) === String(value) }, t); }));
 
+/* Settings: when the guild boss comes. What is on the page is what is saved, so nothing has to be drawn again */
+function guildCard(set) {
+  const g = ui.setup.guild_boss, list = h('div', { class: 'row' }), loadouts = [[0, 'Don\'t change'], ...[1, 2, 3, 4, 5, 6].map(n => [n, 'Loadout ' + n])];
+  const save = () => { set({ times: [...list.querySelectorAll('input')].map(i => i.value).filter(Boolean), boss: g.boss, after: g.after }); say(); };
+  const add = t => { const box = h('span', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, h('input', { type: 'time', value: t, 'aria-label': 'Time of the guild boss', onchange: save }), h('button', { class: 'flat', 'aria-label': 'Take this time away', onclick: () => { box.remove(); save(); } }, '\u00d7')); list.append(box); };
+  const note = h('p', { class: 'dim small', style: 'margin-bottom:0' }), say = () => { note.textContent = !list.children.length ? 'Off: there are no times.' : !g.boss !== !g.after ? 'Choose both loadouts, or it changes neither.' : ''; };
+  const pick = k => select(g[k], loadouts, v => { g[k] = +v; save(); });
+  g.times.forEach(add); say();
+  return h('div', { class: 'card' }, h('h3', {}, 'Guild boss'), h('p', { class: 'dim', style: 'margin-top:0' }, 'The raids macro goes to your guild\'s island before each of these times, hits the boss once somebody has summoned it, waits until it is dead and goes back to the raids. Times are on your PC\'s clock.'),
+    h('div', { class: 'row', style: 'margin-bottom:14px' }, list, h('button', { onclick: () => { add('20:00'); save(); list.lastChild.querySelector('input').focus(); } }, 'Add a time')),
+    h('div', { class: 'fields' }, field('Loadout for the boss', pick('boss'), 'It is put on before the trip. Only pick loadouts you have unlocked and saved in the game.'), field('Loadout after it', pick('after'), 'The one you do raids with.')), note);
+}
+
 /* ---- pages */
 const view = {
   home() {
@@ -376,6 +389,7 @@ const view = {
       h('div', { class: 'card' }, h('h3', {}, 'Tests and tools'), h('p', { class: 'dim', style: 'margin-top:0' }, 'For when something doesn\'t work. These need Roblox open.'), h('div', { class: 'modes' }, ui.setup.tools.map(t => h('button', { disabled: !!live.job, onclick: act(async () => { await start('tool', t[0]); go('home'); }) }, h('b', {}, t[0]), h('span', { class: 'dim small' }, t[1]))))),
       h('div', { class: 'card' }, h('h3', {}, 'Raids'), h('div', { class: 'fields' }, field('Stop by itself after (hours)', h('input', { type: 'number', min: 1, max: 24, value: ui.setup.raid_hours, onchange: e => set('raid_hours', +e.target.value) }), 'From 1 to 24.'),
         tick('New aiming in raids', ui.setup.raid_turn_aim, v => set('raid_turn_aim', v), 'Shift lock, turn until it hits the boss, then both skills, the stronger one first. Turn on Shift Lock Switch in Roblox\'s own settings. Off: the old way, facing one side after the other.'))),
+      guildCard(v => set('guild_boss', v)),
       h('div', { class: 'card' }, h('h3', {}, 'Discord messages'), h('p', { class: 'dim', style: 'margin-top:0' }, `Problems, the totals of your raids every 3 rounds (gold and the best drops), and rare drops right away, in a Discord channel of yours. Now ${ui.setup.discord ? 'on' : 'off'}. In Discord: channel settings, Integrations, Webhooks, New Webhook, Copy Webhook URL.`),
         h('div', { class: 'row' }, h('input', { id: 'hook', type: 'password', class: 'grow', placeholder: 'Paste the webhook link here', 'aria-label': 'Discord webhook link' }),
           h('button', { onclick: act(async () => { const url = $('#hook').value.trim(); if (!url) throw new Error('Paste the link first.'); await api('discord', { url }); ui.setup = await api('setup'); await start('tool', 'Discord test message'); go('home'); }) }, 'Save and send a test'),

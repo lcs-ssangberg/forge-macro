@@ -103,6 +103,7 @@ WaveNumber(s) {   ; the banner at the top centre ("CURRENT WAVE: 9"): the number
 ; the guild boss (guild.ahk)
 HitGuildIsland(s) => s.Find("Guild Island", [0.25, 0.64, 0.50, 0.78])          ; "Go to Guild Island" on the guild tab (F4)
 HitMainWorld(s) => s.Find("Main World", [0.25, 0.64, 0.50, 0.78])              ; "Return to Main World" in its place: we are on the guild island
+HitTravelBack(s) => s.Find("Return", [0.37, 0.53, 0.51, 0.62])                 ; "Travel back from Guild Island?" Return / Cancel, after "Return to Main World"
 HitEquipments(s) => s.Find("Equipments", [0.28, 0.69, 0.42, 0.77])             ; the inventory's bottom tab bar
 HitLoadouts(s) => s.Find("LOADOUTS", [0.76, 0.60, 0.90, 0.72])                 ; the title over the loadout buttons
 HitLoadoutOn(s) => s.Find("EQUIPPED", [0.80, 0.69, 0.88, 0.78])                ; beside the race of the selected loadout, when it is on
@@ -120,6 +121,12 @@ GuildTimes(text) {   ; "2:00, 14:30" -> [120, 870], minutes of the day
         if RegExMatch(part, "^(\d{1,2}):(\d\d)$", &m) && m[1] < 24 && m[2] < 60
             times.Push(m[1] * 60 + m[2])
     return times
+}
+
+GuildLoadouts(text) {   ; "2:00,boss 1,after 2" -> [1, 2]; 0 = leave the gear alone. A file from before this setting has only times: 1 and 2, as it was
+    boss := RegExMatch(text, "i)\bboss (\d)", &m) ? Integer(m[1]) : 1
+    after := RegExMatch(text, "i)\bafter (\d)", &m) ? Integer(m[1]) : 2
+    return boss && after ? [boss, after] : [0, 0]
 }
 
 GuildIn(times, now) {   ; minutes until the next boss (below 0: it was due just now), 9999 without times
