@@ -4,7 +4,7 @@ A damage calculator and build optimizer for the Roblox game "The Forge". It neve
 
 - **Calculator**: damage a second, EHP and gear score of your setup, with where every stat comes from and a simulated fight.
 - **Optimizer**: finds the best build for a goal, or the best ores, race, weapon or armor for what you wear.
-- **Ranking**: every weapon by damage a second in the same build: endgame, without the rarest ores, the bare weapon, or with your own gear.
+- **Ranking**: the best build of every weapon type (damage, one big hit, tank, balanced, gear score), ready-made or worked out with your own settings, and every weapon by damage a second in the same build: endgame, without the rarest ores, the bare weapon, or with your own gear.
 - **Gear**: your pieces, setups and ores, what to upgrade next and what is still to be farmed.
 - **Guide**: every ore, weapon, armor, race, rune and skill with its numbers.
 
@@ -21,7 +21,7 @@ Your gear is kept in `%LOCALAPPDATA%\ForgeCalculator`.
 
 This branch has only the calculator. The macro is on `main` and `dev`, and so are the numbers: they are changed there first. To take the newest ones over:
 
-    git checkout dev -- app/calc.js app/engine.js app/sim.js app/worker.js app/data.json app/caps.json tests/test_engine.js
+    git checkout dev -- app/calc.js app/engine.js app/sim.js app/worker.js app/data.json app/caps.json app/builds.json tests/test_engine.js
 
 **A push to this branch reaches everybody who has the exe** the next time they open it. A new download is only needed when `forge_exe.py` or a package changes.
 

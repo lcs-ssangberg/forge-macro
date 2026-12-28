@@ -85,7 +85,7 @@ var Calc = (function (E) {
   }
 
   /* items: {slot: {name, ores: [[ore, amount]], quality, enhance, rows: [[stat, value]], main, level}};
-     o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, cooldowns: [level of the Cooldown upgrade, 0 to 5, of the first, second and third skill, with every weapon type, as mastery], skill_delay: [seconds from a skill being ready to you pressing it], with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), night (true unless it's false)} */
+     o: {race, achievement, mastery, skills: {weapon type: [[damage % of a hit, activation time in s], one for each skill: typed in, used instead of SKILLS]}, cooldowns: [level of the Cooldown upgrade, 0 to 5, of the first, second and third skill, with every weapon type, as mastery], skill_delay: [seconds from a skill being ready to you pressing it], with_skills (count the skills in SKILLS), hits_taken, damage_taken, hp_missing, allies, blocks (blocks and parries a second), dash (false: you never dash), macro (true: no dashes, blocks or parries), night (true unless it's false)} */
   /* The damage with each constellation in turn, complete the whole fight: [the lowest, the highest]; null when there is none or they are off */
   function starRange(G, items, o) {
     if (o && o.stars === false) { return null; }
@@ -99,7 +99,7 @@ var Calc = (function (E) {
       E.CONSTELLATIONS.forEach(function (c, i) { if (o.stars === false) { c[1] = 0; } else { c[0] = i === o.stars ? 1 : 0; } });
       try { return evaluate(G, items, Object.assign({}, o, { stars: true })); } finally { E.CONSTELLATIONS.forEach(function (c, i) { c[0] = was[i][0]; c[1] = was[i][1]; }); }
     }
-    if (o.macro) { o = Object.assign({}, o, { blocks: 0 }); }   // (standing still: no movement, dashes, blocks or parries)
+    if (o.macro) { o = Object.assign({}, o, { blocks: 0, dash: false }); }   // (standing still: no movement, dashes, blocks or parries)
     var add = {}, free = { lethality: 0, crit_dmg: 0, atk_speed: 0 }, FREE = Object.keys(free), golems = [], calmGolems = [], weapon = items.weapon || {}, wslots = slots(weapon);
     function put(k, v) {
       var how = (STATS.filter(function (s) { return s[0] === k; })[0] || [])[2];
@@ -195,7 +195,7 @@ var Calc = (function (E) {
     var usable = mastery.skills.map(function (m, i) { return use(m, i); }).concat(mastery.skills.filter(function (m, i) { return m[0] === 'Roll Dice' && o.with_skills && +o.mastery >= 100 && !(((o.skills || {})[type] || [])[i] || [])[0]; }).map(function (m) { return use(m, mastery.skills.indexOf(m), true); })).filter(function (s) { return s.swings > 0; }).sort(function (x, y) { return y.swings - x.swings; });
     usable.forEach(function (a, i) { sets.push([a]); usable.slice(i + 1).forEach(function (c) { if (c.of !== a.of) { sets.push([a, c], [a, c, true]); } }); });
     // Full Voidstrider: the first hit within 2 s of a dash deals 30% more (the wiki; E-Walker in the game's Discord, 2026-12-27). With skills: a dash in the pause before each one, for its first hit; more dashes would cost swings
-    var full = fullSet(ARMOR.map(function (s) { return (items[s] || {}).name; })), focus = full === 'Shogun' ? 1.5 : full === 'Voidstrider' && !o.macro ? 0.3 : 0, charges = focus && (full === 'Shogun' ? (+o.blocks || 0) / 3 : 1 / DASH_EVERY);
+    var full = fullSet(ARMOR.map(function (s) { return (items[s] || {}).name; })), focus = full === 'Shogun' ? 1.5 : full === 'Voidstrider' && o.dash !== false ? 0.3 : 0, charges = focus && (full === 'Shogun' ? (+o.blocks || 0) / 3 : 1 / DASH_EVERY);
     var pick = null, echo = plain.weapon_dps ? plain.reverberation_dps / plain.weapon_dps : 0;   // (Reverberation: every hit of a skill is a hit of its own and can echo, as a swing does: the user, 2026-12-27)
     sets.forEach(function (list) {
       var together = list[2] === true, when = rhythm(list = list.slice(0, 2), together, plain.attack_rate ? Math.round(500 / plain.attack_rate) / 1000 : 0);   // (rounded: rhythm() keeps what it has worked out)
@@ -245,12 +245,12 @@ var Calc = (function (E) {
     }
     // (a Wendigo howls on a parry, and its dash marks the enemy: +15% for 4 of 12 s)
     var wendigo = o.race === 'Wendigo';
-    b.race_moves_dps = b.unforged_damage * (b.skills_dps ? pick.timeMark : 1) * ((HEAVY[o.race] || 0) + (o.macro ? 0 : DASH[o.race] || 0) + (wendigo ? +o.blocks || 0 : 0)) + (wendigo && !o.macro ? b.total_dps * 0.15 * 4 / 12 : 0);
+    b.race_moves_dps = b.unforged_damage * (b.skills_dps ? pick.timeMark : 1) * ((HEAVY[o.race] || 0) + (o.dash === false ? 0 : DASH[o.race] || 0) + (wendigo ? +o.blocks || 0 : 0)) + (wendigo && o.dash !== false ? b.total_dps * 0.15 * 4 / 12 : 0);
     b.total_dps += b.race_moves_dps;
     b.hp = hp.hp; b.ehp = hp.ehp; b.defence = hp;
     // Full Shogun: after 3 blocks or parries the next hit deals 150% more, a swing or the first hit of a skill, whichever comes first, and only that one hit (the user, 2026-12-27)
     var big = mastery.skills.reduce(function (t, m) { var s = SKILLS[m[0]]; return s && s[0] <= (+o.mastery || 0) ? Math.max(t, s[1] * (1 + focus / s[3])) : t; }, 1 + focus);
-    b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100) * (wendigo ? 1.14 / prey * (o.macro ? 1 : 1.15) : 1);   // (Ewalkerite charged up; a Wendigo's enemy is under half health, and its dash multiplies: E-Walker)
+    b.nuke = hit * big * (1 + hp.skill_dmg / 100) * (1 + Math.min(CAP.patience, hp.patience ? CAP.patience : 0) / 100) * (wendigo ? 1.14 / prey * (o.dash === false ? 1 : 1.15) : 1);   // (Ewalkerite charged up; a Wendigo's enemy is under half health, and its dash multiplies: E-Walker)
     if (charges) {   // (on average it falls on an average hit: the swings between the skills and every hit of those)
       var rate = b.attack_rate * (1 - b.skills_busy) + (b.skills_dps ? pick.hits : 0);
       b.focus_dps = full === 'Voidstrider' && b.skills_dps ? focus * pick.first : rate ? focus * Math.min(1, charges / rate) * (b.weapon_dps + b.skills_dps) : 0;
