@@ -23,6 +23,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Watchdog: it also lets go of the arrow keys and Shift when it restarts the macro. Guild boss: it tries again when the inventory does not open while it changes the loadout.
 
 ## 2026-12-30 - Raids: less waiting between raids (only on dev)
+- Wave 10: it keeps seeing the last boss when that one is nearly dead. A purple "Spatial" Asura with little health left was invisible to it most of the time. Tested on recordings, not live yet.
 - Raids, waves 1 to 7: it turns round when an enemy hangs behind it for 5 seconds. That once cost 16 seconds.
 - Guild boss: a macro started right after a boss no longer goes there a second time.
 - Wave 8: it sees the grey boss itself from far away (the arena is all red), looks again every quarter second on the way to it, and turns further when its beam leaves the screen. It used to run the wrong way for up to 20 seconds.

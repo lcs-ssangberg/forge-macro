@@ -3,7 +3,7 @@
 #Include ..\ahk\raidlib.ahk
 #Include ..\ahk\plates.ahk
 ; The name plate finder (ahk/plates.ahk) on pictures it draws itself, at five screen sizes. AutoHotkey64.exe /ErrorStdOut tests\test_plates.ahk | Out-String
-bad := 0, gBand := 0   ; (gBand: the look is only 300 px high, from this row on)
+bad := 0, gBand := 0, gLeft := 0   ; (gBand: the look is only 300 px high, from this row on)
 Check(ok, what) {
     global bad += !ok
     FileAppend((ok ? "ok    " : "WRONG ") what "`n", "*")
@@ -12,11 +12,11 @@ Look(w, h, lines*) {   ; what it finds in a black game of that size with these l
     global gAspect := w / h
     s := w / 2880, first := gBand ? Round(gBand * s) : PLATE_TOP * h, high := gBand ? Round(300 * s) : Round((PLATE_BOTTOM - PLATE_TOP) * h), bits := Buffer(w * high * 4, 0), head := Buffer(40, 0)
     for l in lines {
-        for row in l.Length > 4 ? [[0.085, 0xE0E0E0], [0.19, 0xB4783C]] : []      ; ([.., .., .., .., 1]: with a bit of white and orange text above the line)
+        for row in l.Length > 5 ? [[0.085, 0xC89687, 0.65]] : l.Length > 4 ? [[0.085, 0xE0E0E0, 0.1], [0.19, 0xB4783C, 0.1]] : []      ; ([.., .., .., .., 1]: with a bit of white and orange text above the line; 1, 1: only its health number)
             Loop Round(0.03 * l[4] * s) {
                 y := Round((l[2] - row[1] * l[4]) * s - first) + A_Index
                 Loop Round(0.3 * l[4] * s)
-                    NumPut("uint", row[2], bits, (y * w + Round((l[1] + 0.1 * l[4]) * s) + A_Index) * 4)
+                    NumPut("uint", row[2], bits, (y * w + Round((l[1] + row[3] * l[4]) * s) + A_Index) * 4)
             }
         Loop Ceil(thin := l[4] / PLATE_THIN * s) {
             y := Round(l[2] * s - first) + A_Index - 1, part := thin < 1 ? 1 : Min(1, thin - A_Index + 1)   ; (the last row is only partly covered: darker)
@@ -28,8 +28,8 @@ Look(w, h, lines*) {   ; what it finds in a black game of that size with these l
     dc := DllCall("GetDC", "ptr", 0, "ptr")
     bmp := DllCall("CreateDIBitmap", "ptr", dc, "ptr", head, "uint", 4, "ptr", bits, "ptr", head, "uint", 0, "ptr")
     DllCall("ReleaseDC", "ptr", 0, "ptr", dc)
-    found := PlatesIn(bmp, w, high, gBand ? first : -1, gBand ? 1 : 0, gBand > 0)
-    if (second := PlatesIn(bmp, w, high, gBand ? first : -1, gBand ? 1 : 0, gBand > 0)).Length > found.Length   ; (it looks at every other row: a line of one pixel shows on one of two looks)
+    found := PlatesIn(bmp, w, high, gBand ? first : -1, gBand ? 1 : gLeft, gBand > 0)
+    if (second := PlatesIn(bmp, w, high, gBand ? first : -1, gBand ? 1 : gLeft, gBand > 0)).Length > found.Length   ; (it looks at every other row: a line of one pixel shows on one of two looks)
         found := second
     DllCall("DeleteObject", "ptr", bmp)
     return found
@@ -43,6 +43,8 @@ for size in [[2880, 1800], [2560, 1440], [1920, 1080], [1600, 900], [1366, 768]]
     Check(f.Length = 1 && b.Length = 1 && Abs(f[1].y - b[1].y) < 4 && Abs(f[1].x - b[1].x) < 0.002, n "a look at the strip round a known enemy: the same place")
     f := Look(size[1], size[2], [2100, 700, 1, 300, 1])
     Check(f.Length = 1 && Abs(f[1].w - 300) < 12, n "somebody near the camera, with a name and a level: " f.Length)
+    f := Look(size[1], size[2], [2100, 700, 0.13, 135, 1, 1]), gLeft := 0.13, b := Look(size[1], size[2], [2100, 700, 0.13, 135, 1, 1]), c := Look(size[1], size[2], [2100, 700, 0.13, 135]), gLeft := 0
+    Check(!f.Length && b.Length = 1 && Abs(b[1].w - 130) < 16 && !c.Length, n "the last boss with 13% left and no orange level: seen when its bar says 13% (" (b.Length ? b[1].w " px" : "not found") "), a short line without a number is nothing")
     f := Look(size[1], size[2], [2500, 200, 1, 200], [1300, 150, 1, 200], [200, 535, 1, 200], [1300, 880, 1, 170], [2100, 700, 1, 300])
     Check(!f.Length, n "the player list, the boss bars, the edge of QUESTS our own character and a near line without a name are no plates: " f.Length)
 }

@@ -36,7 +36,7 @@ PlatesIn(bmp, w, h, top := -1, left := 0, band := false) {   ; the same from a p
     if top < 0
         top := PLATE_TOP * w / gAspect
     gPlateBits := {bits: bits, w: w, h: h, s: s, top: top, band: band}
-    stepX := Max(1, Round(Max(18, 50 * left) * s)), out := [], p := bits.Ptr, skip := s > 0.8 ? 2 : 1, y := odd := skip = 2 && !odd   ; (every other row, the others on the next look: a line is 2-3 rows, but 1 on a small screen)
+    low := left > 0 && left < 0.3, stepX := Max(1, Round((low ? Max(6, 70 * left) : Max(18, 50 * left)) * s)), out := [], p := bits.Ptr, skip := s > 0.8 ? 2 : 1, y := odd := skip = 2 && !odd   ; (every other row, the others on the next look: a line is 2-3 rows, but 1 on a small screen)
     while y < h {
         row := p + y * w * 4, x := stepX
         while x < w {
@@ -47,8 +47,8 @@ PlatesIn(bmp, w, h, top := -1, left := 0, band := false) {   ; the same from a p
                     x0--
                 while x1 < w - 1 && PlateColour(NumGet(row + (x1 + 1) * 4, "uint"))
                     x1++
-                if x1 - x0 >= PLATE_MIN_W * s && !PlateHidden(x0, x1, y + top, s)
-                    PlateAdd(out, x0, x1, y, p, w, h, s)
+                if x1 - x0 >= (low ? Min(PLATE_MIN_W, 70 * left) : PLATE_MIN_W) * s && !PlateHidden(x0, x1, y + top, s)
+                    PlateAdd(out, x0, x1, y, p, w, h, s, low ? left : 0)
                 x := x1
             }
             x += stepX
@@ -121,6 +121,7 @@ PlateHidden(x0, x1, y, s) {   ; what is no plate, though it has the colours
 
 PlateOurs(x0, x1, y, s) => x1 > 1050 * s && x0 < 1750 * s && y > 820 * s   ; where we stand: red when hit, orange sparks round the head (it kept turning away from the wave 8 boss for 15 s), glowing circles on the ground. A plate there has to show its text
 
+PlateText(c) => (c >> 8 & 255) > 80 && (c & 255) > 70
 PlateWhite(c) => (r := c >> 16 & 255, gr := c >> 8 & 255, b := c & 255, Min(r, gr, b) > 120 && Max(r, gr, b) - Min(r, gr, b) < 70)
 
 PlateName(x0, x1, y0, y1, colour := PlateWhite) {   ; is there white text in this part of the picture? (the name, above the line and below the level)
@@ -134,7 +135,7 @@ PlateName(x0, x1, y0, y1, colour := PlateWhite) {   ; is there white text in thi
     return all ? n / all : 0
 }
 
-PlateAdd(out, x0, x1, y, p, w, h, s) {
+PlateAdd(out, x0, x1, y, p, w, h, s, left := 0) {   ; left: that much of the line must be left of it (the only boss, under 30%: a short line, and not every one has the orange level: 13 s lost at a purple "Spatial" Asura, 2026-12-30)
     for q in out                                     ; (a line already found, a row further down)
         if x0 < q.x0 + q.w * s && x1 > q.x0 && y - q.y0 < 18 * s
             return
@@ -144,7 +145,8 @@ PlateAdd(out, x0, x1, y, p, w, h, s) {
     while down < h - 1 && down - y < 20 * s && PlateColour(NumGet(p + ((down + 1) * w + mid) * 4, "uint"))
         down++
     thick := down - up + 1
-    if thick > 16 * s || x1 - x0 < 6 * thick     ; (a body or a trail, not a line)
+    short := x1 - x0 < Max(PLATE_MIN_W * s, 6 * thick)
+    if thick > 16 * s || short && (!left || x1 - x0 < 1.5 * thick)     ; (a body or a trail, not a line)
         return
     fine := 0                                        ; the thickness to a part of a pixel, from the green in it: the arena has none
     for x in [mid - 2, mid, mid + 2] {
@@ -158,6 +160,11 @@ PlateAdd(out, x0, x1, y, p, w, h, s) {
     if !clear
         return
     whole := PLATE_THIN * fine                       ; (a hurt enemy: the line has shrunk from the right, its thickness has not)
+    long := left ? (x1 - x0 + 1) / left : 0
+    if long > 60 * s && long > 0.55 * whole && long < 1.8 * whole && PlateName(x0 + 0.55 * long, x0 + long, up - 0.09 * long, up - 0.045 * long, PlateText) >= 0.08   ; (the health number above it)
+        whole := long
+    else if short
+        return
     if x1 - x0 > 0.85 * whole
         whole := x1 - x0
     else {                                           ; the health number above it ends where the plate ends
