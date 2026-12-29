@@ -189,7 +189,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
+TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -297,20 +297,24 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
     best := "", least := 99, now := A_TickCount, t.sawIt := seen.Length > 0, t.near := 0, boss := wave >= BOSS_WAVE_FROM, first := wave = 10 && !t.one && t.hitAt < t.upAt   ; (wave 10 before the first strike: the golem walks to us, Asura dashes about; turning to whichever was nearer swung to and fro for 4 s, 2026-12-29)
     if now < t.blindTill                              ; (turning round: see below)
         return
+    look := wave < 8 ? now - t.seenAt > 400 || t.seenAt < t.upAt : wave = 8 && now - t.glowAt > 250 && (now - t.sureAt > 1500 || t.sureAt < t.upAt), far := !t.hold && look && (boss || !seen.Length) ? Glow(boss) : ""
+    if boss && far != "" && seen.Length && !seen[1].run          ; (only an orange level and no line: mushrooms in the light of its beam, 2026-12-30)
+        seen := []
     for q in seen {
         if first && now < t.avoidTill && Abs(q.y - t.avoidY) < 120
             continue
         if boss && t.one
             q.w := Max(q.w, Round(q.run / Max(0.15, bbSum)))   ; (one boss: its bar says how much of the line is gone)
-        p := PlaceOf(q.x, PlateSize() * t.plate / q.w, boss ? 3 : 5), p.w := q.w, p.y := q.HasOwnProp("y") ? q.y : 0, t.near += p.away < HUNT_SPRINT
+        p := PlaceOf(q.x, PlateSize() * t.plate / q.w, boss ? 3 : 5), p.w := q.w, p.run := q.HasOwnProp("run") ? q.run : 0, p.y := q.HasOwnProp("y") ? q.y : 0, t.near += p.away < HUNT_SPRINT
         if (cost := Abs(p.deg) / CAM_KEY_DEG_PER_S + p.away / 20 + (now < t.avoidTill && Abs(p.y - t.avoidY) < 120 ? 4 : 0) + (first && !IsTall(p.y, PlateSize() * t.plate / q.w) ? 3 : 0)) < least   ; (seconds)
             least := cost, best := p
     }
     if !best {
-        if wave <= 8 && !t.hold && (now - t.seenAt > (boss ? 1500 : 400) || t.seenAt < t.upAt) && (far := Glow()) != "" {   ; the golem shoots from beyond the reach of its plate
-            p := PlaceOf(far, 85, 0), t.seenAt := now, t.away := p.away, t.seenDeg := p.deg, t.side := p.deg < 0 ? -1 : 1
-            t.seenFirst := "its shots seen after " Round((now - t.searchAt) / 1000, 1) " s, " Round(p.deg) " degrees"
-            TurnTo(t.side, Max(3, Abs(p.deg))), RunOn(t, now, HUNT_NEAR_BOSS)
+        if far != "" {                                ; the golem shoots from beyond the reach of its plate
+            p := PlaceOf(far, 85, 0), t.away := p.away, t.seenDeg := p.deg, t.side := p.deg < 0 ? -1 : 1
+            if t.seenAt < t.searchAt
+                t.seenFirst := "its shots seen after " Round((now - t.searchAt) / 1000, 1) " s, " Round(p.deg) " degrees"
+            t.seenAt := t.glowAt := now, TurnTo(t.side, Max(3, Abs(p.deg))), RunOn(t, now, HUNT_NEAR_BOSS)
         }
         if now < t.goTill {                           ; on the way to where it was
             if now >= t.facedAt - 150 {
@@ -336,7 +340,7 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
     }
     if !t.seenAt || t.seenAt < t.searchAt
         t.seenFirst := "seen after " Round((now - t.searchAt) / 1000, 1) " s, " Round(best.deg) " degrees, " Round(best.away) " studs"
-    t.seenAt := t.plateAt := now, t.plateW := best.w, t.plateY := best.y, t.away := best.away, t.seenDeg := best.deg, t.side := Abs(best.deg) > 120 && (gHeldKeys.Has("Left") || gHeldKeys.Has("Right")) ? (gHeldKeys.Has("Left") ? -1 : 1) : best.deg < 0 ? -1 : 1   ; (nearly behind us: go on the way it turns, or it swings to and fro)
+    t.seenAt := t.plateAt := now, t.sureAt := best.run ? now : t.sureAt, t.plateW := best.w, t.plateY := best.y, t.away := best.away, t.seenDeg := best.deg, t.side := Abs(best.deg) > 120 && (gHeldKeys.Has("Left") || gHeldKeys.Has("Right")) ? (gHeldKeys.Has("Left") ? -1 : 1) : best.deg < 0 ? -1 : 1   ; (nearly behind us: go on the way it turns, or it swings to and fro)
     RunOn(t, now, boss ? HUNT_NEAR_BOSS : HUNT_NEAR)
     walk := best.away > (boss ? HUNT_NEAR_BOSS : HUNT_NEAR), quiet := 0
     if best.away > (boss ? HUNT_SPRINT : HUNT_NEAR) || Abs(best.deg) > 30   ; (a boss's distance jumps between 3 and 10 while we stand at it)
