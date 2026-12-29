@@ -24,6 +24,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## 2026-12-30 - Raids: less waiting between raids (only on dev)
 - Wave 10: it keeps seeing the last boss when that one is nearly dead. A purple "Spatial" Asura with little health left was invisible to it most of the time. Tested on recordings, not live yet.
+- A raid is noticed as soon as "CURRENT WAVE: 1" shows, 2 seconds before the enemies come, and also when "ENEMIES LEFT" is misread. One start in ten was noticed 7 to 17 seconds late.
 - Fixed: with a small wave 8 boss it zooms in, and then followed its own grey wings instead of the boss. That cost 13 to 20 seconds a time, and once a whole raid (10 minutes).
 - Raids, waves 1 to 7: it turns round when an enemy hangs behind it for 5 seconds. That once cost 16 seconds.
 - Guild boss: a macro started right after a boss no longer goes there a second time.

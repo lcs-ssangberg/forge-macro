@@ -709,7 +709,7 @@ WaitRaidStart(what) {   ; a raid has begun once "ENEMIES LEFT" shows; a full sta
     Loop {
         Gate()
         s := Scan.Screen()
-        if HitEnemiesLeft(s)
+        if HitEnemiesLeft(s) || (WaveNumber(s) = 1 && !HitVictory(s))   ; (the wave is there 2 s before the enemies: time for the weapon and the camera)
             return "started"
         if A_TickCount > retryAt && RetryMissed(s) {   ; the click on Retry was not taken: it waited 90 s before the open panel until the game went back to the island (2026-12-29 05:14)
             Act("click", HitRetry(s), "Retry (again: the panel is still there)", s)

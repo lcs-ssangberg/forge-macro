@@ -34,7 +34,7 @@ EXPECT := Map(
     ; waves 8-10: the boss's name is drawn over "ENEMIES LEFT" and the OCR reads only fragments (no scale fixes it), so
     ; EnemiesLeft only confirms that a raid STARTED (wave 1 reads clean); the fight ends on Victory alone.
     "20_wave_counter.png", ["EnemiesLeft"], "22_wave_8_boss.png", ["BossHp"],
-    "23_wave_9_boss.png", ["BossHp"], "24_wave_10_boss.png", ["BossHp", "GuildBuff"],
+    "23_wave_9_boss.png", ["BossHp"], "24_wave_10_boss.png", ["EnemiesLeft", "BossHp", "GuildBuff"],
     "25_won_screen_before_reveal.png", ["Victory", "RevealAll"],
     "25_won_screen_before_reveal_2.png", ["Victory", "RevealAll"],
     "28_raid_failed.png", ["Failed", "Retry", "GoToIsland"],
