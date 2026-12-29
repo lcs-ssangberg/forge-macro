@@ -1048,7 +1048,9 @@ class Macro:
         """Up the ramp of the pit map: sideways until it stands upright in the picture, then straight on. From beside it, it ran underneath (floor 15, 2026-12-30)."""
         self.stop()
         for k in range(10):
-            line = ramp_line(self.grab())
+            im = self.grab()
+            line = ramp_line(im)
+            save(im, f"climb_f{self.floor}")
             if not line:
                 break
             deg = math.degrees(math.atan((line[0] - 720) / FOCAL))
@@ -1061,6 +1063,7 @@ class Macro:
             self.tap("d" if line[1] > 0 else "a", min(0.6, 0.15 + 0.6 * abs(line[1])))
         log(f"  the ramp leans {line[1]:.2f} after {k} steps" if line else f"  lost the ramp after {k} steps")
         self.forward(3.5)
+        save(self.grab(), f"climbed_f{self.floor}")
         self.ramped = False
 
     def run_at(self, im):
