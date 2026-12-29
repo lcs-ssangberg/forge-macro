@@ -21,6 +21,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Only tried at 2880x1800 so far. `--no-hunt` = the way it was.
 - Watchdog: it also lets go of the arrow keys and Shift when it restarts the macro. Guild boss: it tries again when the inventory does not open while it changes the loadout.
 
+## 2026-12-30 - Abyss: finds the last enemy up on the walkway (only on dev)
+- On the pit map the last enemy sometimes stays up by the cage, right behind the "FLOOR 15" text, and the macro did not look there: up to 100 seconds lost, or the whole floor again. Now it sees it there and runs up the ramp.
+
 ## 2026-12-29 - Abyss: it gives up and goes to the raids
 - After 5 deaths above floor 90 without a new best floor it goes back to the island and starts the raids macro (with your raid settings), instead of trying the same floors all night. It does not go back to the Abyss by itself.
 

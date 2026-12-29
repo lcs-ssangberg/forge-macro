@@ -98,7 +98,7 @@ for w, h, lens in ((2880, 1800, 643), (1920, 1080, 643), (1920, 1080, 450), (344
     A.LENS, z = lens, h / 900 * lens / A.FOCAL
     im = np.zeros((h, w, 3), np.uint8)
     im[int(h / 2 - 60 * z):int(h / 2 + 60 * z), int(w / 2 + 180 * z):int(w / 2 + 220 * z)] = (100, 100, 240)
-    (x, _, high, _), = A.outlines(im)
+    (x, _, high, _, _), = A.outlines(im)
     assert abs(x - 920) < 5 and abs(high - 128) < 8, (w, h, lens, x, high)
 
 

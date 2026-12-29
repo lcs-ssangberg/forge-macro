@@ -227,14 +227,22 @@ def lobby_panel(im):   # the green ENTER ABYSS button and the red corner of the 
 
 
 def outlines(im):
-    """Stuck enemies, outlined in red also through walls: [(x, width, height, pixels)], biggest first."""
+    """Stuck enemies, outlined in red also through walls: [(x, width, height, pixels, lower edge)], biggest first."""
     c = view(im).astype(int)
     b, g, r = c[:, :, 0], c[:, :, 1], c[:, :, 2]
     k = ((r > 200) & (g > 60) & (g < 150) & (b > 50) & (b < 140) & (abs(g - b) < 45) & (r - g > 90)).astype(np.uint8)
     hide(k, im, (0, 0, 720, 45, WIDE), (560, 0, 880, 80, WIDE), CORNER, QUEST_TAB, (-9999, 770, 1440, 900, RIGHT_LOW))   # the HUD only: a far enemy stands right under the floor's name (2026-12-28)
+    # behind that name: the last enemy up on the pit's walkway stood there for 100 s on floors 15, 45 and 75. The name's red has less green (89 at most, an outline about 126)
+    name = ((r > 195) & (g > 104) & (g < 150) & (b > 104) & (b < 165) & (abs(g - b) < 30) & (r - g > 70)).astype(np.uint8)
+    rest = name.copy()
+    hide(rest, im, (540, 0, 900, 90, WIDE))
+    ys, xs = np.nonzero(name & ~rest & 1)
     st = cv2.connectedComponentsWithStats(cv2.dilate(k, np.ones((9, 9), np.uint8)))[2]
-    found = [(int(x + w / 2), int(w), int(h), int(k[y:y + h, x:x + w].sum())) for x, y, w, h, _ in st[1:] if w < 2.5 * h]    # (wide and flat: a health bar)
-    return sorted((f for f in found if f[3] >= 15), key=lambda f: -f[3])
+    found = [(int(x + w / 2), int(w), int(h), int(k[y:y + h, x:x + w].sum()), int(y + h)) for x, y, w, h, _ in st[1:] if w < 2.5 * h]    # (wide and flat: a health bar)
+    found = [f for f in found if f[3] >= 15]
+    if not found and len(xs) >= 8 and np.ptp(ys) >= 6:                       # (the letters cut it into pieces: taken together)
+        found = [(int(np.median(xs)), int(np.ptp(xs)), int(np.ptp(ys)), len(xs), int(ys.max()))]
+    return sorted(found, key=lambda f: -f[3])
 
 
 def spikes(im):
@@ -269,18 +277,22 @@ def golem(im, least=400, bottom=235):
     return best
 
 
-def planks(im):
-    """The ramp of the pit map right in front, seen from its lower end: x of its top, or None. Planks lie flat (wide brown rows), posts stand."""
+def planks(im, dark=False):
+    """The ramp of the pit map right in front, seen from its lower end: x of its top, or None. Planks lie flat (wide brown rows), posts stand.
+    dark: also in the dark and from further off (floors 15, 45 and 75). Takes posts and the ramp's side for it too: only for an enemy seen up there."""
     c = view(im).astype(int)
     b, g, r = c[:, :, 0], c[:, :, 1], c[:, :, 2]
-    k = ((r > 38) & (r < 150) & (r > 1.25 * b) & (r > 1.3 * g)).astype(np.uint8)
+    k = (r > 38) & (r < 150) & (r > 1.25 * b) & (r > 1.3 * g)
+    if dark:
+        k |= (r > 19) & (r < 70) & (r > 1.2 * g) & (r >= 0.95 * b) & (r - g > 4)
+    k = k.astype(np.uint8)
     k[:45] = k[250:, :310] = k[270:] = 0
     hide(k, im, (430, 0, 1010, 100, WIDE), CORNER)
     k = cv2.morphologyEx(k, cv2.MORPH_OPEN, np.ones((5, 31), np.uint8))
     parts = cv2.connectedComponentsWithStats(cv2.dilate(k, np.ones((17, 5), np.uint8)))[2][1:]
     for x, y, w, h, _ in parts:
         ys, xs = np.nonzero(k[y:y + h, x:x + w])
-        if len(xs) > 18000:                          # 22,000 to 33,000; from beside it at most 2,000
+        if len(xs) > (7000 if dark else 18000):                          # 22,000 to 33,000; from beside it at most 2,000
             return int(x + np.median(xs[ys < ys.min() + 25]))
     return None
 
@@ -959,7 +971,15 @@ class Macro:
             o = outlines(im)
             if o:
                 mouse_up()
-                x, w, h, px = o[0]
+                x, w, h, px, low = o[0]
+                top = planks(im, True) if low < 150 else None
+                if top is not None and abs(top - x) < 400:                  # up on the walkway, and here is the ramp: straight at it there is only the wall below (floor 15, 2026-12-29)
+                    log("  the last ones stand up on the walkway: up the ramp")
+                    self.stop()
+                    self.turn(math.degrees(math.atan((top - 720) / FOCAL)))
+                    self.forward(3.5)
+                    self.ramped = False
+                    continue
                 deg = math.degrees(math.atan((x - 720) / FOCAL))
                 if abs(deg) > 4:
                     self.turn(deg)
