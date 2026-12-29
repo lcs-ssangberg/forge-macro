@@ -256,9 +256,9 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
         t.hold := false, t.sideOk := false, t.searchAt := now, t.logged := false
     left := t.one ? bbSum : two ? Min(f[1], f[2]) : 0
     if !t.hold {
-        if live && bbPresent && now - t.searchAt > 7000 && t.shotAt != t.searchAt && DirExist(shots := A_ScriptDir "\..\research\raids") {   ; a slow search: pictures of it, to find out why (only on the maker's PC: nobody else has that folder)
+        if live && bbPresent && now - t.searchAt > 4000 && t.shotAt != t.searchAt && DirExist(shots := A_ScriptDir "\..\research\raids") {   ; a slow search: pictures of it, to find out why (only on the maker's PC: nobody else has that folder)
             t.shotAt := t.searchAt
-            Log("raid " n ", wave " wave ": no hit in 7 s, taking pictures: last seen " Round((now - t.seenAt) / 1000, 1) " s ago, " Round(t.seenDeg) " degrees, " Round(t.away) " studs, zoom " gZoom)
+            Log("raid " n ", wave " wave ": no hit in 4 s, taking pictures: last seen " Round((now - t.seenAt) / 1000, 1) " s ago, " Round(t.seenDeg) " degrees, " Round(t.away) " studs, zoom " gZoom)
             Run(Format('python "{1}\..\capture_shot.py" "{2}\slow_{3}_w{4}" 12 500', A_ScriptDir, shots, A_Now, wave), , "Hide")
         }
         if bbPresent && now - t.searchAt > TURN_GIVE_UP_MS {
