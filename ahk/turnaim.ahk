@@ -189,7 +189,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
+TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -305,7 +305,7 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
             continue
         if boss && t.one
             q.w := Max(q.w, Round(q.run / Max(0.15, bbSum)))   ; (one boss: its bar says how much of the line is gone)
-        p := PlaceOf(q.x, PlateSize() * t.plate / q.w, boss ? 3 : 5), p.w := q.w, p.run := q.HasOwnProp("run") ? q.run : 0, p.y := q.HasOwnProp("y") ? q.y : 0, t.near += p.away < HUNT_SPRINT
+        p := PlaceOf(q.x, PlateSize() * t.plate / q.w, boss ? 3 : 5), p.w := q.w, p.x := q.x, p.run := q.HasOwnProp("run") ? q.run : 0, p.y := q.HasOwnProp("y") ? q.y : 0, t.near += p.away < HUNT_SPRINT
         if (cost := Abs(p.deg) / CAM_KEY_DEG_PER_S + p.away / 20 + (now < t.avoidTill && Abs(p.y - t.avoidY) < 120 ? 4 : 0) + (first && !IsTall(p.y, PlateSize() * t.plate / q.w) ? 3 : 0)) < least   ; (seconds)
             least := cost, best := p
     }
@@ -336,6 +336,16 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
         KeyUp("w")
         if !t.hold
             TurnTo(t.side)
+        return
+    }
+    if boss || !t.sameAt || now - t.seenAt > 600 || Abs(best.x - t.sameX) > 0.03 || Abs(best.y - t.sameY) > 60
+        t.sameAt := now, t.sameX := best.x, t.sameY := best.y
+    else if now - t.sameAt > 5000 {                   ; an enemy that hangs in the same place of the picture is behind us, between us and the camera: 18 s of swinging at nothing (2026-12-30)
+        keys := ""
+        for k in ["w", "Left", "Right", "LShift"]
+            keys .= gHeldKeys.Has(k) ? " " k : ""
+        Log("raid: wave " wave ": the same enemy in the same place for 5 s (" Round(best.deg) " degrees, " Round(best.away, 1) " studs, " seen.Length " in sight, keys" (keys = "" ? " none" : keys) ", tried for " (t.probeAt ? now - t.probeAt : 0) " ms): turning round")
+        TurnTo(t.side, 180), t.blindTill := now + 1500, t.probeAt := t.sameAt := 0, KeyUp("w")
         return
     }
     if !t.seenAt || t.seenAt < t.searchAt
