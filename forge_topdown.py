@@ -4141,6 +4141,8 @@ STASH_PIC = os.path.join(DATA_DIR, "loot", "stash.png")
 
 def stash_for_app(scr, every_min=15):
     """After a sale through the inventory: read what is left in it too, for the app. Whatever goes wrong here, the sale went well."""
+    if "--stash-only" in sys.argv:
+        every_min = 60  # (the raids sell every 14 min, and this takes 17 s)
     if not TS.get("read_stash", True) or os.path.exists(STASH_PIC) and time.time() - os.path.getmtime(STASH_PIC) < 60 * every_min:
         return
     try:

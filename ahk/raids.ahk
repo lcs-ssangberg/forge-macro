@@ -1421,13 +1421,15 @@ ReadDrops(firstText) {   ; a long list of drops is cut off at the bottom of the 
             break                                        ; nothing new came into view: that was the end
         out .= "  ||  page " (A_Index + 1) ": " flat(t)
         prev := t
+        if A_Index = 1 && Integer(cnt[2]) <= REWARDS_VISIBLE + 9   ; one row more than fits: this was the end (a second look took 1 s)
+            break
     }
     Loop scrolls {                                       ; back to the top (the panel stays as it was)
         Send("{WheelUp 3}")
         Sleep(150)
     }
-    if scrolls > 1
-        Log("  the rewards list scrolled: " (scrolls - 1) " more page(s) read")
+    if InStr(out, "||  page ")
+        Log("  the rewards list scrolled: " StrSplit(out, "||  page ").Length - 1 " more page(s) read")
     return out
 }
 
