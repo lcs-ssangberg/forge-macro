@@ -197,14 +197,17 @@ assert order == ["first", "second"], order
 # --- what the old launcher could do: raid hours, Discord messages (the link is never given back), and no update over a git folder
 assert ask("/api/setting", {"id": "raid_hours", "value": 5})[0] == 200 and ask("/api/setting", {"id": "raid_hours", "value": 99})[0] == 400
 assert forge_app.turn_aim() is True and ask("/api/setting", {"id": "raid_turn_aim", "value": False})[0] == 200 and forge_app.turn_aim() is False
+UTC = time.localtime().tm_gmtoff // 60
 guild = lambda **k: ask("/api/setting", {"id": "guild_boss", "value": dict({"times": ["20:00", "08:00", "20:00"], "boss": 1, "after": 3}, **k)})[0]
 times = os.path.join(tmp, "guild_times.txt")
 assert forge_app.guild_boss() == {"times": [], "boss": 0, "after": 0}
-assert guild() == 200 and open(times).read() == "08:00,20:00,boss 1,after 3" and forge_app.guild_boss() == {"times": ["08:00", "20:00"], "boss": 1, "after": 3}
-assert [guild(times=["25:00"]), guild(times=["8:00\nx"]), guild(times="8"), guild(boss=7), guild(after="2")] == [400] * 5 and open(times).read() == "08:00,20:00,boss 1,after 3"
+assert guild() == 200 and open(times).read() == f"08:00,20:00,boss 1,after 3,utc {UTC}" and forge_app.guild_boss() == {"times": ["08:00", "20:00"], "boss": 1, "after": 3}
+assert [guild(times=["25:00"]), guild(times=["8:00\nx"]), guild(times="8"), guild(boss=7), guild(after="2")] == [400] * 5 and open(times).read() == f"08:00,20:00,boss 1,after 3,utc {UTC}"
 assert guild(times=[]) == 200 and forge_app.guild_boss()["times"] == []
 open(times, "w").write("2:00,8:00,14:00,20:00")  # (made by hand, before the app had this)
 assert forge_app.guild_boss() == {"times": ["02:00", "08:00", "14:00", "20:00"], "boss": 1, "after": 2}
+open(times, "w").write(f"2:00,8:00,14:00,23:30,boss 1,after 2,utc {UTC - 60}")  # (saved one time zone further west)
+assert forge_app.guild_boss() == {"times": ["00:30", "03:00", "09:00", "15:00"], "boss": 1, "after": 2}
 assert forge_app.totem() == "" and ask("/api/setting", {"id": "abyss_totem", "value": "11"})[0] == 400 and ask("/api/setting", {"id": "abyss_totem", "value": "3"})[0] == 200 and forge_app.totem() == "3"
 hook = "https://discord.com/api/webhooks/1/test-only"
 assert ask("/api/discord", {"url": "https://evil.example/api/webhooks/1/x"})[0] == 400 and ask("/api/discord", {"url": hook})[0] == 200

@@ -130,6 +130,12 @@ GuildLoadouts(text) {   ; "2:00,boss 1,after 2" -> [1, 2]; 0 = leave the gear al
     return boss && after ? [boss, after] : [0, 0]
 }
 
+GuildNow(text, utc := A_NowUTC) {   ; the minute of the day on the clock the times were written in: "utc 540" = 540 minutes ahead of UTC (the user travels, 2026-12-29). A file without it: this PC's clock
+    if RegExMatch(text, "i)\butc (-?\d+)", &m)
+        return Mod(SubStr(utc, 9, 2) * 60 + SubStr(utc, 11, 2) + m[1] + 1440, 1440)
+    return A_Hour * 60 + A_Min
+}
+
 GuildIn(times, now) {   ; minutes until the next boss (below 0: it was due just now), 9999 without times
     best := 9999
     for t in times

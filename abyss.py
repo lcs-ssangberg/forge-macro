@@ -112,6 +112,12 @@ def totem_slot():
         return ""
 
 
+def guild_clock(text, now):
+    """The minute of the day on the clock the times were written in: "utc 540" = 540 minutes ahead of UTC; without it this PC's clock."""
+    m = re.search(r"(?i)\butc (-?\d+)", text)
+    return int(now // 60 + int(m[1])) % 1440 if m else time.localtime(now).tm_hour * 60 + time.localtime(now).tm_min
+
+
 def guild_in(text, now):
     """Minutes until the next guild boss, from "2:00, 14:00" and the minute of the day; 9999 without times."""
     return min(((int(h) * 60 + int(m) - now) % 1440 for h, m in re.findall(r"(\d{1,2}):(\d\d)", text)), default=9999)
@@ -1109,8 +1115,7 @@ class Macro:
             text = open(os.path.join(DATA, "guild_times.txt"), encoding="utf-8").read()
         except OSError:
             return False
-        now = time.localtime()
-        return time.time() - self.guild_at > 3600 and guild_due(guild_in(text, now.tm_hour * 60 + now.tm_min), self.floor)
+        return time.time() - self.guild_at > 3600 and guild_due(guild_in(text, guild_clock(text, time.time())), self.floor)
 
     def guild(self):
         """The guild trip of the raids macro, once: loadout 1, the guild island, the boss, back, loadout 2. The Abyss goes on from the last checkpoint."""

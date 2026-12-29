@@ -5,7 +5,7 @@
 #Include ..\ahk\raiddetect.ahk
 #Include ..\ahk\guild.ahk
 ROBLOX := "fake", gMode := "live", PULL_IDLE_MS := 120000, STEP_TIMEOUT_MS := 1000, LOGDIR := A_Temp, failStreak := 1
-GUILD_MARK := A_Temp "\no such guild mark", GUILD_LOADOUT := 0, RAID_LOADOUT := 0
+GUILD_MARK := A_Temp "\no such guild mark", GUILD_LOADOUT := 0, RAID_LOADOUT := 0, gGuildFile := ""
 busy := false, front := false, open := true, naps := 0, did := ""
 WinActive(*) => front
 WinExist(*) => open

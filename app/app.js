@@ -210,7 +210,7 @@ function guildCard(set) {
   const note = h('p', { class: 'dim small', style: 'margin-bottom:0' }), say = () => { note.textContent = !list.children.length ? 'Off: there are no times.' : !g.boss !== !g.after ? 'Choose both loadouts, or it changes neither.' : ''; };
   const pick = k => select(g[k], loadouts, v => { g[k] = +v; save(); });
   g.times.forEach(add); say();
-  return h('div', { class: 'card' }, h('h3', {}, 'Guild boss'), h('p', { class: 'dim', style: 'margin-top:0' }, 'Raids, the Abyss and "Guild boss only" go to your guild\'s island before each of these times, hit the boss once somebody has summoned it, wait until it is dead and go back. Mining never does. Times are on your PC\'s clock.'),
+  return h('div', { class: 'card' }, h('h3', {}, 'Guild boss'), h('p', { class: 'dim', style: 'margin-top:0' }, 'Raids, the Abyss and "Guild boss only" go to your guild\'s island before each of these times, hit the boss once somebody has summoned it, wait until it is dead and go back. Mining never does. Times are on your PC\'s clock, and change with it when you travel to another time zone.'),
     h('div', { class: 'row', style: 'margin-bottom:14px' }, list, h('button', { onclick: () => { add('20:00'); save(); list.lastChild.querySelector('input').focus(); } }, 'Add a time')),
     h('div', { class: 'fields' }, field('Loadout for the boss', pick('boss'), 'It is put on before the trip. Only pick loadouts you have unlocked and saved in the game.'), field('Loadout after it', pick('after'), 'The one you do raids with.')), note);
 }

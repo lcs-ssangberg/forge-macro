@@ -1,7 +1,7 @@
 #Requires AutoHotkey v2.0
 ; The guild boss (Fallen Guardian), between raids. Included by raids.ahk, which has the helpers (Act, Nap, WaitFor, Log, RejoinGame...).
-; Off unless %LOCALAPPDATA%\ForgeMacro\guild_times.txt has the times of the boss on this PC's clock, e.g. 2:00,8:00,14:00,20:00,boss 1,after 2
-; (the app writes it: Settings, Guild boss. The last two are the loadouts for the boss and for after it, 0 = don't change)
+; Off unless %LOCALAPPDATA%\ForgeMacro\guild_times.txt has the times of the boss, e.g. 2:00,8:00,14:00,20:00,boss 1,after 2,utc 540
+; (the app writes it: Settings, Guild boss. boss and after = the loadouts for the boss and for after it, 0 = don't change; utc = GuildNow)
 ; Before a raid or the raid boss that would not end in time: loadout 1 (low damage) -> F4 -> Go to Guild Island -> wait. A guild member summons
 ; the boss and the game teleports everybody to it -> right, attacking after 2 s, until the buff popup shows we hit it (the user, 2026-12-27) -> back 4 s -> stand
 ; still until the boss bar is gone -> rejoin the game (that is the way back) -> loadout 2 -> the raids go on.
@@ -21,7 +21,7 @@ GUILD_KILL_MS := 600000
 GUILD_GONE := 60                 ; no bar in this many looks (about a second each) = over, when the "defeated" message was missed. 8 was too few: the bar went unread for 9 s with the boss in front of the camera (2026-12-28)
 GUILD_DIR := EnvGet("LOCALAPPDATA") "\ForgeMacro"   ; (raids.ahk sets LOGDIR only after its includes have run)
 GUILD_MARK := GUILD_DIR "\guild_loadout.txt"   ; there while the guild boss's loadout may be on: a restart puts the raid loadout back first
-gGuildTimes := []
+gGuildTimes := [], gGuildFile := ""
 try {
     gGuildFile := FileRead(GUILD_DIR "\guild_times.txt")
     gGuildTimes := GuildTimes(gGuildFile)
@@ -29,7 +29,7 @@ try {
 }
 guildWent := 0
 
-GuildDue(within) => gMode = "live" && GuildIn(gGuildTimes, A_Hour * 60 + A_Min) <= within && (!guildWent || A_TickCount - guildWent > 3600000)
+GuildDue(within) => gMode = "live" && GuildIn(gGuildTimes, GuildNow(gGuildFile)) <= within && (!guildWent || A_TickCount - guildWent > 3600000)
 
 GuildOnly() {   ; wait for the boss, go there, come back, again and again. Between two bosses the PC is free: Roblox needs not be in front, and nothing is pulled forward
     global failStreak
@@ -54,7 +54,7 @@ GuildOnly() {   ; wait for the boss, go there, come back, again and again. Betwe
             }
         }
         if A_TickCount >= note {                ; (a quiet log would make the watchdog restart us)
-            Log("guild: waiting here, the next boss is in " Max(0, GuildIn(gGuildTimes, A_Hour * 60 + A_Min)) " min")
+            Log("guild: waiting here, the next boss is in " Max(0, GuildIn(gGuildTimes, GuildNow(gGuildFile))) " min")
             note := A_TickCount + 240000
         }
         if A_TickCount - touched > 600000 && WinActive(ROBLOX) && !UserBusy() {   ; (Roblox disconnects after 20 min without a key)
@@ -68,7 +68,7 @@ GuildOnly() {   ; wait for the boss, go there, come back, again and again. Betwe
 GuildBoss() {   ; from the island or the hub, with no menu open
     global guildWent
     guildWent := A_TickCount                    ; (first: an error here must not send us back again and again)
-    mins := GuildIn(gGuildTimes, A_Hour * 60 + A_Min)
+    mins := GuildIn(gGuildTimes, GuildNow(gGuildFile))
     Log("guild: going to the guild island" (mins < 1440 ? ", the boss is due in " mins " min" : ""))
     try {
         CloseEvents()

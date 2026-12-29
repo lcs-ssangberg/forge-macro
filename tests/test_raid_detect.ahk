@@ -157,6 +157,14 @@ for c in [["2:00,8:00", 1, 2], ["2:00,20:00,boss 3,after 4", 3, 4], ["2:00,boss 
         report .= "FAIL GuildLoadouts " c[1] ": " got[1] " " got[2] "`n"
     }
 }
+; [the file, UTC, the minute on the file's clock]: Hong Kong 20:00 = 12:00 UTC, also with the PC in Tokyo; west of UTC; over midnight
+for c in [["20:00,utc 480", "20261229115500", 1195], ["7:00,boss 1,after 2,utc -300", "20261229020000", 1260], ["9:00,utc 540", "20261229233000", 510], ["2:00", A_NowUTC, A_Hour * 60 + A_Min]] {
+    got := GuildNow(c[1], c[2]), checks += 1
+    if got != c[3] || GuildTimes(c[1]).Length != 1 {
+        fails += 1
+        report .= "FAIL GuildNow " c[1] " at " c[2] ": " got ", not " c[3] "`n"
+    }
+}
 if GuildTimes("2:00,20:00,boss 3,after 4").Length != 2
     fails += 1, report .= "FAIL GuildTimes with loadouts`n"
 FakeAsk(y) => {Find: (p*) => y ? {cx: 1100, cy: y} : ""}

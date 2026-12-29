@@ -224,8 +224,10 @@ def front():
 
 
 def guild_boss(new=None):
-    """The guild boss's times on this PC's clock, and the loadouts for it and for after it (0 = don't change): guild_times.txt, read by ahk/guild.ahk and abyss.py."""
+    """The guild boss's times on this PC's clock, and the loadouts for it and for after it (0 = don't change): guild_times.txt, read by ahk/guild.ahk and abyss.py.
+    "utc 540" in it = how many minutes the clock was ahead of UTC when they were saved: in another time zone they are shown and used in the new local time."""
     path = os.path.join(DATA, "guild_times.txt")
+    here = time.localtime().tm_gmtoff // 60
     if new is not None:
         times, boss, after = new.get("times"), new.get("boss"), new.get("after")
         if not isinstance(times, list) or len(times) > 24 or not all(isinstance(t, str) and re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", t) for t in times):
@@ -234,14 +236,16 @@ def guild_boss(new=None):
             raise ValueError("a loadout from 1 to 6")
         os.makedirs(DATA, exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
-            f.write(",".join(sorted(set(times)) + [f"boss {boss}", f"after {after}"]))
+            f.write(",".join(sorted(set(times)) + [f"boss {boss}", f"after {after}", f"utc {here}"]))
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read()
     except OSError:
         return {"times": [], "boss": 0, "after": 0}
     loadout = [int(m[1]) if (m := re.search(rf"(?i)\b{w} (\d)", text)) else old for w, old in (("boss", 1), ("after", 2))]  # (a file from before this setting: 1 and 2, as guild.ahk)
-    return {"times": [f"{int(h):02}:{m}" for h, m in re.findall(r"\b(\d{1,2}):(\d\d)", text)], "boss": loadout[0], "after": loadout[1]}
+    shift = here - int(m[1]) if (m := re.search(r"(?i)\butc (-?\d+)", text)) else 0
+    times = sorted((int(h) * 60 + int(m) + shift) % 1440 for h, m in re.findall(r"\b(\d{1,2}):(\d\d)", text))
+    return {"times": [f"{t // 60:02}:{t % 60:02}" for t in times], "boss": loadout[0], "after": loadout[1]}
 
 
 def is_git():

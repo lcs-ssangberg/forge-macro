@@ -1,5 +1,6 @@
 """Test: the card rules of the Abyss macro and finding the gate in the round picture (abyss.py). No game needed.
 python tests/test_abyss.py"""
+import time
 import os
 import sys
 
@@ -69,6 +70,8 @@ bar[83:99, 446:993] = bar[133:149, 446:720] = (70, 80, 210)
 assert A.boss_bars(bar) == "100% 50%", A.boss_bars(bar)
 T = "2:00,8:00,14:00,20:00"
 assert [A.guild_in(T, m) for m in (13 * 60 + 52, 14 * 60, 14 * 60 + 1, 23 * 60)] == [8, 0, 359, 180] and A.guild_in("", 5) == 9999
+assert [A.guild_clock(t, 12 * 3600 - 300) for t in ("20:00,utc 480", "7:00,utc -300", "0:00,utc 780")] == [1195, 415, 55]  # 11:55 UTC
+assert A.guild_clock(T, 0) == time.localtime(0).tm_hour * 60 + time.localtime(0).tm_min
 assert [A.guild_due(*q) for q in ((8, 23), (9, 23), (13, 30), (14, 30), (13, 0), (8, 0))] == [True, False, True, False, False, True]
 assert [A.skips_left(t) for t in ("skip (3)", "Skip (1)", "Sure? Skip", "")] == [3, 1, 1, 0]
 
