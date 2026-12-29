@@ -5,7 +5,7 @@
 #Include ..\ahk\raiddetect.ahk
 #Include ..\ahk\guild.ahk
 ROBLOX := "fake", gMode := "live", PULL_IDLE_MS := 120000, STEP_TIMEOUT_MS := 1000, LOGDIR := A_Temp, failStreak := 1
-GUILD_MARK := A_Temp "\no such guild mark", GUILD_LOADOUT := 0, RAID_LOADOUT := 0, gGuildFile := ""
+GUILD_DONE := A_Temp "\no such guild done", GUILD_MARK := A_Temp "\no such guild mark", GUILD_LOADOUT := 0, RAID_LOADOUT := 0, gGuildFile := ""
 busy := false, front := false, open := true, naps := 0, did := ""
 WinActive(*) => front
 WinExist(*) => open
@@ -61,5 +61,12 @@ for c in [["far away: hands off", 60, false, false, true, "wait "],
     if did != c[6]
         fails += 1, FileAppend("FAIL " c[1] ": " did ", not " c[6] "`n", "*")
 }
+gGuildTimes := GuildTimes(At(-1)), guildWent := 0, GUILD_DONE := A_Temp "\guild_done_test.txt", FileOpen(GUILD_DONE, "w").Write("done")   ; a macro started a minute after the boss
+if GuildDue(11)
+    fails += 1, FileAppend("FAIL it would go again to a boss that is done`n", "*")
+FileSetTime(DateAdd(A_Now, -350, "Minutes"), GUILD_DONE)
+if !GuildDue(11)
+    fails += 1, FileAppend("FAIL it would not go to the next boss`n", "*")
+FileDelete(GUILD_DONE)
 FileAppend(fails ? fails " failed`n" : "guild only: all right`n", "*")
 ExitApp(fails ? 1 : 0)

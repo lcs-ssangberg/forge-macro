@@ -23,6 +23,7 @@ GUILD_KILL_MS := 600000
 GUILD_GONE := 60                 ; no bar in this many looks (about a second each) = over, when the "defeated" message was missed. 8 was too few: the bar went unread for 9 s with the boss in front of the camera (2026-12-28)
 GUILD_DIR := EnvGet("LOCALAPPDATA") "\ForgeMacro"   ; (raids.ahk sets LOGDIR only after its includes have run)
 GUILD_MARK := GUILD_DIR "\guild_loadout.txt"   ; there while the guild boss's loadout may be on: a restart puts the raid loadout back first
+GUILD_DONE := GUILD_DIR "\guild_done.txt"       ; written after every guild boss: a macro started in the minutes after it (also by abyss.py) went there again and waited for nothing (2026-12-30)
 gGuildTimes := [], gGuildFile := ""
 try {
     gGuildFile := FileRead(GUILD_DIR "\guild_times.txt")
@@ -31,7 +32,7 @@ try {
 }
 guildWent := 0
 
-GuildDue(within) => gMode = "live" && GuildIn(gGuildTimes, GuildNow(gGuildFile)) <= within && (!guildWent || A_TickCount - guildWent > 3600000)
+GuildDue(within) => gMode = "live" && GuildIn(gGuildTimes, GuildNow(gGuildFile)) <= within && (!guildWent || A_TickCount - guildWent > 3600000) && !(FileExist(GUILD_DONE) && DateDiff(A_Now, FileGetTime(GUILD_DONE), "Minutes") < 60)
 
 GuildOnly() {   ; wait for the boss, go there, come back, again and again. Between two bosses the PC is free: Roblox needs not be in front, and nothing is pulled forward
     global failStreak
@@ -78,7 +79,7 @@ GuildBoss() {   ; from the island or the hub, with no menu open
             SetLoadout(GUILD_LOADOUT)
         GuildTravel(true)
         if mins <= GUILD_NOW_MIN
-            GuildFight(A_TickCount + (mins + GUILD_WAIT_MIN) * 60000)
+            GuildFight(A_TickCount + (mins + GUILD_WAIT_MIN) * 60000), FileOpen(GUILD_DONE, "w").Write("done")
         else
             Log("guild: no boss soon: only the trip")
     } catch as e {
