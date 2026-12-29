@@ -189,7 +189,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
+TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -256,6 +256,11 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
         t.hold := false, t.sideOk := false, t.searchAt := now, t.logged := false
     left := t.one ? bbSum : two ? Min(f[1], f[2]) : 0
     if !t.hold {
+        if live && bbPresent && now - t.searchAt > 7000 && t.shotAt != t.searchAt && DirExist(shots := A_ScriptDir "\..\research\raids") {   ; a slow search: pictures of it, to find out why (only on the maker's PC: nobody else has that folder)
+            t.shotAt := t.searchAt
+            Log("raid " n ", wave " wave ": no hit in 7 s, taking pictures: last seen " Round((now - t.seenAt) / 1000, 1) " s ago, " Round(t.seenDeg) " degrees, " Round(t.away) " studs, zoom " gZoom)
+            Run(Format('python "{1}\..\capture_shot.py" "{2}\slow_{3}_w{4}" 12 500', A_ScriptDir, shots, A_Now, wave), , "Hide")
+        }
         if bbPresent && now - t.searchAt > TURN_GIVE_UP_MS {
             TurnOff(t, n, "no hit in " TURN_GIVE_UP_MS // 1000 " s of turning")
             return false
