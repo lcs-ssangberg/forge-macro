@@ -1063,6 +1063,11 @@ class Macro:
             self.tap("d" if line[1] > 0 else "a", min(0.6, 0.15 + 0.6 * abs(line[1])))
         log(f"  the ramp leans {line[1]:.2f} after {k} steps" if line else f"  lost the ramp after {k} steps")
         self.forward(3.5)
+        for _ in range(5):                               # started further off, it stopped one step short of the walkway and fell back down (floor 88, 2026-12-30)
+            line = ramp_line(self.grab())
+            if not line or abs(line[0] - 720) > 300:
+                break
+            self.forward(0.4)
         save(self.grab(), f"climbed_f{self.floor}")
         self.ramped = False
 
