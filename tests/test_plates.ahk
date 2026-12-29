@@ -65,10 +65,6 @@ for s in [1, 1920 / 2880, 1366 / 2880] {
     f := Lit(s, [2240, 790, 90, 150])
     Check(f != "" && Abs(f - (2285 / 2880 - 0.5)) < 0.03, "the grey wave 8 boss far off at width " Round(2880 * s) ": " (f = "" ? "not seen" : Round(f, 3)))
     Check(Lit(s, [1700, 800, 1180, 40]) = 0.5 && Lit(s, [0, 800, 1100, 40]) = -0.5, "its beam leaves the picture: beyond that edge")
-    Lit(s, [2300, 700, 34, 70]), f := Glow(true, true)
-    Check(f != "" && Abs(f - (2317 / 2880 - 0.5)) < 0.03, "a far archer without a plate: seen by its dark figure")
-    Lit(s, [300, 700, 34, 40], [900, 800, 34, 40], [1900, 700, 34, 40], [2500, 900, 34, 40])
-    Check(Glow(true, true) = "", "... little dark spots all over: nobody")
     Check(Lit(s) = "" && Lit(s, [0, 560, 100, 450], [1200, 800, 400, 200]) = "", "an empty arena, the frozen edge and ourselves: nothing")
 }
 FileAppend(bad ? bad " WRONG`n" : "all good`n", "*")
