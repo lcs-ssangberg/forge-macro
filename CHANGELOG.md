@@ -9,6 +9,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## 2026-12-29 - Guild boss: hits it on every side, and the times follow your time zone (only on dev)
 - It missed the guild boss at 2:00: it ran past it and hit the wall behind. Now it stops where the boss stands and swings to every side until it has hit it. Not tried at a real boss yet.
 - When you travel, the guild boss times in the app change to your new local time by themselves, and the raids macro and the Abyss go at the right moment. Times saved before this stay on your PC's clock, until you change them once in the app.
+- Hit live on 2026-12-30 at 3:00 (Tokyo): 5 seconds after the boss came.
 
 ## 2026-12-29 - Raids: it walks to the enemies (only on dev, being tuned)
 - The macro finds the enemies by the name plates above their heads, turns to the nearest one, sprints to it and keeps hitting it. It does that in every wave, so a boss that stays far away or jumps behind you no longer costs 10 to 20 seconds.
@@ -22,6 +23,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Watchdog: it also lets go of the arrow keys and Shift when it restarts the macro. Guild boss: it tries again when the inventory does not open while it changes the loadout.
 
 ## 2026-12-30 - Raids: less waiting between raids (only on dev)
+- Wave 8: it sees the grey boss itself from far away (the arena is all red), looks again every quarter second on the way to it, and turns further when its beam leaves the screen. It used to run the wrong way for up to 20 seconds.
+- A skill whose cooldown ends while the other one is playing is used at once, not 3 seconds later.
 - After a sale it read the whole inventory for the app (17 seconds). It now does that at most once an hour.
 - The list of rewards is scrolled once instead of twice when everything already fits (about 1 second a raid).
 
