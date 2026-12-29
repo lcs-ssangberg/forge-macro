@@ -298,6 +298,8 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
     if now < t.blindTill                              ; (turning round: see below)
         return
     look := wave < 8 ? now - t.seenAt > 400 || t.seenAt < t.upAt : wave = 8 && now - t.glowAt > 250 && (now - t.sureAt > 1500 || t.sureAt < t.upAt), far := !t.hold && look && (boss || !seen.Length) ? Glow(boss) : ""
+    if far = "" && look && !boss && !t.hold && !seen.Length      ; the last one or two may stand beyond the reach of their plates (10 s of turning round for one archer in wave 7, 2026-12-30)
+        far := Glow(true, true)
     if boss && far != "" && seen.Length && !seen[1].run          ; (only an orange level and no line: mushrooms in the light of its beam, 2026-12-30)
         seen := []
     for q in seen {

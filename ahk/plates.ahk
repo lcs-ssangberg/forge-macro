@@ -183,7 +183,8 @@ PlateAdd(out, x0, x1, y, p, w, h, s) {
 ; Where something glows far away, in the picture Plates() took last: -0.5..0.5 of the width from the middle, "" for nothing. The arena is pure red and black, and
 ; the wave 8 golem stands beyond the reach of its plate (about 45 studs) and throws green and white shots for up to 15 s (2026-12-29).
 ; body: also the golem itself, grey in an arena without any green or blue: in sight about 2 s into wave 8, 5 s before the first strike, and it ran past it (2026-12-30).
-Glow(body := false) {
+; fine: the last enemies of the waves before it: small and nearly black, beyond the reach of their plates (10 s of turning round for one archer).
+Glow(body := false, fine := false) {
     if !IsObject(gPlateBits) || gPlateBits.band
         return ""
     v := gPlateBits, s := v.s, step := Max(2, Round(8 * s)), bins := [], p := v.bits.Ptr, long := Round(64 * s)
@@ -199,12 +200,12 @@ Glow(body := false) {
         }
         y += step
     }
-    y := body ? Round((560 - PLATE_TOP * 1800) * s) : v.h, y1 := Min(v.h, Round((1010 - PLATE_TOP * 1800) * s)), side := Round(130 * s), all := 0   ; (the edges of the screen freeze over)
+    y := body ? Round((560 - PLATE_TOP * 1800) * s) : v.h, y1 := Min(v.h, Round((1010 - PLATE_TOP * 1800) * s)), side := Round(130 * s), all := 0, least := fine ? 4 : 9, step := fine ? Max(1, Round(4 * s)) : step   ; (the edges of the screen freeze over)
     while y < y1 {
         x := y < (640 - PLATE_TOP * 1800) * s ? Round(0.225 * v.w) : side
         while x < v.w - side {
             c := NumGet(p + (y * v.w + x) * 4, "uint"), gb := Min(c >> 8 & 255, c & 255)
-            if gb >= 9 && (c >> 16 & 255) < 4 * gb + 8
+            if gb >= least && (c >> 16 & 255) < 4 * gb + 8
                 bins[x // long + 1] += 1, all++
             x += step
             if x > 1050 * s && x < 1750 * s           ; (ourselves, and "GO!")
@@ -212,9 +213,9 @@ Glow(body := false) {
         }
         y += step
     }
-    if all > 5000                                    ; (a flash over the whole picture)
+    if all > (fine ? 20000 : 5000)                                    ; (a flash over the whole picture)
         return ""
-    if body                                           ; its beam runs from us to beyond the edge of the screen: there, not to the bright middle of the beam (14 s of running the wrong way, 2026-12-30)
+    if body && !fine                                  ; its beam runs from us to beyond the edge of the screen: there, not to the bright middle of the beam (14 s of running the wrong way, 2026-12-30)
         for from in [1, -1] {
             i := from > 0 ? Round(1814 * s) // long + 1 : Round(986 * s) // long + 1, last := (from > 0 ? v.w - side : side) // long + 1, gaps := 0
             Loop Abs(last - i)
@@ -228,5 +229,5 @@ Glow(body := false) {
         if three > top
             top := three, at := i
     }
-    return top < 8 ? "" : (at - 0.5) * long / v.w - 0.5
+    return top < (fine ? Max(8, 0.6 * all) : 8) ? "" : (at - 0.5) * long / v.w - 0.5
 }
