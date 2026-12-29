@@ -41,6 +41,11 @@ WaitStable(*) {
 At(mins) => Format("{:02}:{:02}", Mod(A_Hour * 60 + A_Min + mins, 1440) // 60, Mod(Mod(A_Hour * 60 + A_Min + mins, 1440), 60))
 
 fails := 0
+walk := ""
+for t in [0, 4499, 4500, 5099, 5100, 5700, 6300, 6900]
+    walk .= GuildKey(t)
+if walk != "ddssawds"
+    fails += 1, FileAppend("FAIL the walk to the boss: " walk "`n", "*")
 ; name, minutes to the boss, using the PC?, Roblox in front?, Roblox open?, what has to happen
 for c in [["far away: hands off", 60, false, false, true, "wait "],
           ["soon, nobody at the PC", 6, false, false, true, "front F4 Guild boss missed; F4 rejoin wait "],

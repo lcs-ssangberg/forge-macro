@@ -3,7 +3,7 @@
 ; Off unless %LOCALAPPDATA%\ForgeMacro\guild_times.txt has the times of the boss, e.g. 2:00,8:00,14:00,20:00,boss 1,after 2,utc 540
 ; (the app writes it: Settings, Guild boss. boss and after = the loadouts for the boss and for after it, 0 = don't change; utc = GuildNow)
 ; Before a raid or the raid boss that would not end in time: loadout 1 (low damage) -> F4 -> Go to Guild Island -> wait. A guild member summons
-; the boss and the game teleports everybody to it -> right, attacking after 2 s, until the buff popup shows we hit it (the user, 2026-12-27) -> back 4 s -> stand
+; the boss and the game teleports everybody to it -> right, attacking after 2 s, a square on the boss's circle, until the buff popup shows we hit it (the user, 2026-12-27) -> back 4 s -> stand
 ; still until the boss bar is gone -> rejoin the game (that is the way back) -> loadout 2 -> the raids go on.
 ; raids.ahk --live --guild-only does nothing else, until it is stopped (GuildOnly).
 ; raids.ahk --live --guild-now does it once by itself; with no boss within GUILD_NOW_MIN minutes it only goes there and comes back.
@@ -15,7 +15,9 @@ GUILD_CYCLE_MIN := 20          ; ... and no new raid boss: its lobby opens every
 GUILD_WAIT_MIN := 10           ; no boss bar this long after the time: go back
 GUILD_NOW_MIN := 20
 GUILD_SWING_MS := 2000         ; right without attacking first
-GUILD_HIT_MS := 8000           ; no popup this long after the start: stop hitting and walk back anyway (the user, 2026-12-28: as little damage as possible, well before 12 s; the first hits came after ~6 s)
+GUILD_RUN_MS := 4500           ; right to the rune circle, where the boss stands: the three hits so far came 4.5 to 5.5 s after the start
+GUILD_LEG_MS := 600
+GUILD_HIT_MS := 12000          ; no popup this long after the start: stop hitting and walk back anyway (the popup ends it at the first hit: the user wants as little damage as possible)
 GUILD_BACK_MS := 4000
 GUILD_KILL_MS := 600000
 GUILD_GONE := 60                 ; no bar in this many looks (about a second each) = over, when the "defeated" message was missed. 8 was too few: the bar went unread for 9 s with the boss in front of the camera (2026-12-28)
@@ -172,6 +174,8 @@ GuildTravel(there) {   ; the guild tab's button: to the guild island (true), or 
     Log("guild: in " what)
 }
 
+GuildKey(t) => t < GUILD_RUN_MS ? "d" : ["s", "a", "w", "d"][Mod((t - GUILD_RUN_MS) // GUILD_LEG_MS, 4) + 1]   ; to the circle, then a small square on it, swinging to every side: running on, it passed the boss and hit the wall behind the circle (2026-12-29 2:00)
+
 GuildFight(giveUp) {
     note := 0
     Loop {                                      ; wait for the summoning
@@ -185,6 +189,7 @@ GuildFight(giveUp) {
             Log("guild: waiting for the boss. On screen: " SubStr(StrReplace(s.text, "`n", " | "), 1, 200))
             note := A_TickCount + 60000
             TapKey("Space")                     ; (Roblox disconnects after 20 min without a key)
+            try Run(Format('"python" "{1}\..\capture_shot.py" "{2}\guild_wait.png"', A_ScriptDir, LOGDIR), , "Hide")   ; the compass before the teleport, to compare with guild_last (the user, 2026-12-29)
         }
     }
     Log("guild: the boss is here: " SubStr(StrReplace(s.text, "`n", " | "), 1, 300))
@@ -195,8 +200,12 @@ GuildFight(giveUp) {
     Loop {
         Nap(30)
         t := A_TickCount - t0
-        if !gHeldKeys.Has("d")                  ; (a pause lets go of everything)
-            KeyDown("d")
+        key := GuildKey(t)
+        for k in ["s", "a", "w", "d"]
+            if k != key && gHeldKeys.Has(k)
+                KeyUp(k)
+        if !gHeldKeys.Has(key)                  ; (a pause lets go of everything)
+            KeyDown(key)
         if t >= GUILD_SWING_MS
             AttackDown()
         s := Scan.Look()

@@ -6,7 +6,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
-## 2026-12-29 - Guild boss: the times follow your time zone (only on dev)
+## 2026-12-29 - Guild boss: hits it on every side, and the times follow your time zone (only on dev)
+- It missed the guild boss at 2:00: it ran past it and hit the wall behind. Now it stops where the boss stands and swings to every side until it has hit it. Not tried at a real boss yet.
 - When you travel, the guild boss times in the app change to your new local time by themselves, and the raids macro and the Abyss go at the right moment. Times saved before this stay on your PC's clock, until you change them once in the app.
 
 ## 2026-12-29 - Raids: it walks to the enemies (only on dev, being tuned)
