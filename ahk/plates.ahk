@@ -190,7 +190,7 @@ PlateAdd(out, x0, x1, y, p, w, h, s, left := 0) {   ; left: that much of the lin
 ; Where something glows far away, in the picture Plates() took last: -0.5..0.5 of the width from the middle, "" for nothing. The arena is pure red and black, and
 ; the wave 8 golem stands beyond the reach of its plate (about 45 studs) and throws green and white shots for up to 15 s (2026-12-29).
 ; body: also the golem itself, grey in an arena without any green or blue: in sight about 2 s into wave 8, 5 s before the first strike, and it ran past it (2026-12-30).
-Glow(body := false) {
+Glow(body := false, half := 350) {   ; half: that far to each side of the middle it is ourselves (px at 2880): zoomed in our grey wings reach further (it chased its own wing for 20 s, and once to the edge: 8 minutes, 2026-12-30)
     if !IsObject(gPlateBits) || gPlateBits.band
         return ""
     v := gPlateBits, s := v.s, step := Max(2, Round(8 * s)), bins := [], p := v.bits.Ptr, long := Round(64 * s)
@@ -214,8 +214,8 @@ Glow(body := false) {
             if gb >= 9 && (c >> 16 & 255) < 4 * gb + 8
                 bins[x // long + 1] += 1, all++
             x += step
-            if x > 1050 * s && x < 1750 * s           ; (ourselves, and "GO!")
-                x := Round(1750 * s)
+            if x > (1400 - half) * s && x < (1400 + half) * s           ; (ourselves, and "GO!")
+                x := Round((1400 + half) * s)
         }
         y += step
     }
@@ -223,7 +223,7 @@ Glow(body := false) {
         return ""
     if body                                           ; its beam runs from us to beyond the edge of the screen: there, not to the bright middle of the beam (14 s of running the wrong way, 2026-12-30)
         for from in [1, -1] {
-            i := from > 0 ? Round(1814 * s) // long + 1 : Round(986 * s) // long + 1, last := (from > 0 ? v.w - side : side) // long + 1, gaps := 0
+            i := from > 0 ? Round((1464 + half) * s) // long + 1 : Round((1336 - half) * s) // long + 1, last := (from > 0 ? v.w - side : side) // long + 1, gaps := 0
             Loop Abs(last - i)
                 gaps += bins[i] < 2, i += from
             if gaps < 2

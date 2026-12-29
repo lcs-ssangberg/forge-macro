@@ -302,7 +302,7 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
     best := "", least := 99, now := A_TickCount, t.sawIt := seen.Length > 0, t.near := 0, boss := wave >= BOSS_WAVE_FROM, first := wave = 10 && !t.one && t.hitAt < t.upAt   ; (wave 10 before the first strike: the golem walks to us, Asura dashes about; turning to whichever was nearer swung to and fro for 4 s, 2026-12-29)
     if now < t.blindTill                              ; (turning round: see below)
         return
-    look := wave < 8 ? now - t.seenAt > 400 || t.seenAt < t.upAt : wave = 8 && now - t.glowAt > 250 && (now - t.sureAt > 1500 || t.sureAt < t.upAt), far := !t.hold && look && (boss || !seen.Length) ? Glow(boss) : ""
+    look := wave < 8 ? now - t.seenAt > 400 || t.seenAt < t.upAt : wave = 8 && now - t.glowAt > 250 && (now - t.sureAt > 1500 || t.sureAt < t.upAt), far := !t.hold && look && (boss || !seen.Length) ? Glow(boss && now - t.searchAt < 12000, gZoom < ZOOM_OUT ? 600 : 350) : ""   ; (nothing hit for 12 s: what it follows is not the boss)
     if boss && far != "" && seen.Length && !seen[1].run          ; (only an orange level and no line: mushrooms in the light of its beam, 2026-12-30)
         seen := []
     for q in seen {
