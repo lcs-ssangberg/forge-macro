@@ -52,14 +52,14 @@ f := Look(2880, 1800, [1000, 260, 1, 150])
 gTwoBars := true
 Check(f.Length = 1 && !Look(2880, 1800, [1000, 260, 1, 150]).Length, "a second boss bar: nothing there is a plate then")
 Lit(s, boxes*) => LitZoom(s, 350, boxes*)
-LitZoom(s, half, boxes*) {   ; a red arena with grey things in it, each [x, y, w, h] in px at 2880: where Glow() sees the wave 8 boss
+LitZoom(s, half, boxes*) {   ; a red arena with grey things in it, each [x, y, w, h, colour] in px at 2880: where Glow() sees the wave 8 boss
     global gPlateBits
     w := Round(2880 * s), h := Round((PLATE_BOTTOM - PLATE_TOP) * 1800 * s), bits := Buffer(w * h * 4, 0)
     for q in boxes
         Loop Round(q[4] * s) {
             y := Round((q[2] - PLATE_TOP * 1800) * s) + A_Index - 1, x := Round(q[1] * s)
             Loop Round(q[3] * s)
-                NumPut("uint", 0x3C2723, bits, (y * w + x + A_Index - 1) * 4)
+                NumPut("uint", q.Length > 4 ? q[5] : 0x3C2723, bits, (y * w + x + A_Index - 1) * 4)
         }
     gPlateBits := {bits: bits, w: w, h: h, s: s, top: 0, band: false}
     return Glow(true, half)
@@ -67,6 +67,7 @@ LitZoom(s, half, boxes*) {   ; a red arena with grey things in it, each [x, y, w
 for s in [1, 1920 / 2880, 1366 / 2880] {
     f := Lit(s, [2240, 790, 90, 150])
     Check(f != "" && Abs(f - (2285 / 2880 - 0.5)) < 0.03, "the grey wave 8 boss far off at width " Round(2880 * s) ": " (f = "" ? "not seen" : Round(f, 3)))
+    Check(Abs(Lit(s, [2240, 790, 90, 150, 0x502B00]) - f) < 0.03 && Lit(s, [2240, 790, 90, 150, 0xA85500]) = "", "a gold one far off is seen, the orange blocks of our own skill are not")
     Check(LitZoom(s, 600, [930, 740, 700, 230]) = "" && Abs(LitZoom(s, 600, [930, 740, 700, 230], [2240, 790, 90, 150]) - f) < 0.03, "zoomed in, our own wide wings: not followed, the boss still is")
     Check(Lit(s, [1700, 800, 1180, 40]) = 0.5 && Lit(s, [0, 800, 1100, 40]) = -0.5, "its beam leaves the picture: beyond that edge")
     Check(Lit(s) = "" && Lit(s, [0, 560, 100, 450], [1200, 800, 400, 200]) = "", "an empty arena, the frozen edge and ourselves: nothing")

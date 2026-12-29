@@ -210,8 +210,8 @@ Glow(body := false, half := 350) {   ; half: that far to each side of the middle
     while y < y1 {
         x := y < (640 - PLATE_TOP * 1800) * s ? Round(0.225 * v.w) : side
         while x < v.w - side {
-            c := NumGet(p + (y * v.w + x) * 4, "uint"), gb := Min(c >> 8 & 255, c & 255)
-            if gb >= 9 && (c >> 16 & 255) < 4 * gb + 8
+            c := NumGet(p + (y * v.w + x) * 4, "uint"), r := c >> 16 & 255, g := c >> 8 & 255, gb := Min(g, c & 255)
+            if (gb >= 9 && r < 4 * gb + 8) || (body && g >= 20 && r < Min(110, 3.2 * g))   ; (or a gold one, far and dim, without blue: 24 s until the first hit, 2026-12-30. Brighter: the orange blocks of our own skill)
                 bins[x // long + 1] += 1, all++
             x += step
             if x > (1400 - half) * s && x < (1400 + half) * s           ; (ourselves, and "GO!")
