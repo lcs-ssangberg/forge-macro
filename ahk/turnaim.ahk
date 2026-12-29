@@ -441,16 +441,18 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
         said .= (said ? ", then " : "") k.key " (" k.name ")"
     }
     AttackDown()
-    wait := 99, missed := ""
+    wait := 99, missed := "", readyNow := false
     for k in ReadSkillsTwice()
         if k.dmg < TURN_SKILL_MIN_DMG || (crowd && k.key != ready[1].key)
             continue
         else if k.left
             wait := Min(wait, k.left)
-        else
+        else if InStr(said, k.key " (")
             missed .= " " k.key
-    t.skillAt := A_TickCount + (missed || wait = 99 ? SKILL_RETRY_MS : wait * 1000), t.hitAt := A_TickCount, t.quiet := t.hitAt + 500
-    Log("raid " n ", wave " wave ": skills " said (missed ? "; no cooldown on" missed ": again soon" : ""))
+        else
+            readyNow := true                              ; its cooldown ended during the other one's cast: at once, not after the wait for a press that failed (3 s lost, about once a raid, 2026-12-30)
+    t.skillAt := A_TickCount + (readyNow ? 0 : missed || wait = 99 ? SKILL_RETRY_MS : wait * 1000), t.hitAt := A_TickCount, t.quiet := t.hitAt + 500
+    Log("raid " n ", wave " wave ": skills " said (missed ? "; no cooldown on" missed ": again soon" : "") (readyNow ? "; the other one is ready: at once" : ""))
 }
 
 TurnOff(t, n, why) {
