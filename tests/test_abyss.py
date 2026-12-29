@@ -68,6 +68,13 @@ bar = np.full((900, 1440, 3), 25, np.uint8)
 assert A.boss_bars(bar) is None
 bar[83:99, 446:993] = bar[133:149, 446:720] = (70, 80, 210)
 assert A.boss_bars(bar) == "100% 50%", A.boss_bars(bar)
+for dx, lean in ((0, 0), (80, 0.5), (-80, -0.5)):       # the ramp of the pit map in the dark, seen from in front, from the left, from the right
+    im = np.full((900, 1440, 3), (45, 12, 10), np.uint8)
+    cv2.fillPoly(im, [np.array([(660, 100), (740, 100), (780 + dx, 260), (620 + dx, 260)])], (28, 20, 31))
+    assert abs(A.ramp_line(im)[1] - lean) < 0.05, A.ramp_line(im)
+    im[20:60, 640:660] = (130, 125, 215)         # and an enemy up there, behind the floor's name
+    assert A.outlines(im)[0][4] < 100
+assert A.ramp_line(np.zeros((900, 1440, 3), np.uint8)) is None
 T = "2:00,8:00,14:00,20:00"
 assert [A.guild_in(T, m) for m in (13 * 60 + 52, 14 * 60, 14 * 60 + 1, 23 * 60)] == [8, 0, 359, 180] and A.guild_in("", 5) == 9999
 assert [A.guild_clock(t, 12 * 3600 - 300) for t in ("20:00,utc 480", "7:00,utc -300", "0:00,utc 780")] == [1195, 415, 55]  # 11:55 UTC

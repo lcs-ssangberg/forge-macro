@@ -277,24 +277,41 @@ def golem(im, least=400, bottom=235):
     return best
 
 
-def planks(im, dark=False):
-    """The ramp of the pit map right in front, seen from its lower end: x of its top, or None. Planks lie flat (wide brown rows), posts stand.
-    dark: also in the dark and from further off (floors 15, 45 and 75). Takes posts and the ramp's side for it too: only for an enemy seen up there."""
+def planks(im):
+    """The ramp of the pit map right in front, seen from its lower end: x of its top, or None. Planks lie flat (wide brown rows), posts stand."""
     c = view(im).astype(int)
     b, g, r = c[:, :, 0], c[:, :, 1], c[:, :, 2]
-    k = (r > 38) & (r < 150) & (r > 1.25 * b) & (r > 1.3 * g)
-    if dark:
-        k |= (r > 19) & (r < 70) & (r > 1.2 * g) & (r >= 0.95 * b) & (r - g > 4)
-    k = k.astype(np.uint8)
+    k = ((r > 38) & (r < 150) & (r > 1.25 * b) & (r > 1.3 * g)).astype(np.uint8)
     k[:45] = k[250:, :310] = k[270:] = 0
     hide(k, im, (430, 0, 1010, 100, WIDE), CORNER)
     k = cv2.morphologyEx(k, cv2.MORPH_OPEN, np.ones((5, 31), np.uint8))
     parts = cv2.connectedComponentsWithStats(cv2.dilate(k, np.ones((17, 5), np.uint8)))[2][1:]
     for x, y, w, h, _ in parts:
         ys, xs = np.nonzero(k[y:y + h, x:x + w])
-        if len(xs) > (7000 if dark else 18000):                          # 22,000 to 33,000; from beside it at most 2,000
+        if len(xs) > 18000:                          # 22,000 to 33,000; from beside it at most 2,000
             return int(x + np.median(xs[ys < ys.min() + 25]))
     return None
+
+
+def ramp_line(im):
+    """The same ramp, also in the dark and from further off (floors 15, 45 and 75): (x of its middle, lean), or None. Lean above 0: its lower end is further
+    right than its top, so we stand left of it. Takes posts for it too: only for an enemy seen up there."""
+    c = view(im).astype(int)
+    b, g, r = c[:, :, 0], c[:, :, 1], c[:, :, 2]
+    k = ((r > 38) & (r < 150) & (r > 1.25 * b) & (r > 1.3 * g) | (r > 19) & (r < 70) & (r > 1.2 * g) & (r >= 0.95 * b) & (r - g > 4)).astype(np.uint8)
+    k[:45] = k[250:, :310] = k[270:] = 0
+    hide(k, im, (430, 0, 1010, 100, WIDE), CORNER)
+    k = cv2.morphologyEx(k, cv2.MORPH_OPEN, np.ones((5, 31), np.uint8))
+    n, parts = cv2.connectedComponents(cv2.dilate(k, np.ones((17, 5), np.uint8)))
+    size = np.bincount(parts[k > 0], minlength=n)
+    if size.max() < 7000:                            # 7,400 from the far side of the pit
+        return None
+    ys, xs = np.nonzero((parts == size.argmax()) & (k > 0))
+    rows = [(y, xs[ys == y].mean()) for y in np.unique(ys) if (ys == y).sum() > 40]
+    if len(rows) < 20:
+        return None
+    lean, _ = np.polyfit(*zip(*rows), 1)
+    return int(np.mean([x for _, x in rows])), float(lean)
 
 
 def boss_bars(im):
@@ -972,13 +989,10 @@ class Macro:
             if o:
                 mouse_up()
                 x, w, h, px, low = o[0]
-                top = planks(im, True) if low < 150 else None
-                if top is not None and abs(top - x) < 400:                  # up on the walkway, and here is the ramp: straight at it there is only the wall below (floor 15, 2026-12-29)
+                top = ramp_line(im) if low < 150 else None
+                if top and abs(top[0] - x) < 400:                  # up on the walkway, and here is the ramp: straight at it there is only the wall below (floor 15, 2026-12-29)
                     log("  the last ones stand up on the walkway: up the ramp")
-                    self.stop()
-                    self.turn(math.degrees(math.atan((top - 720) / FOCAL)))
-                    self.forward(3.5)
-                    self.ramped = False
+                    self.climb()
                     continue
                 deg = math.degrees(math.atan((x - 720) / FOCAL))
                 if abs(deg) > 4:
@@ -1029,6 +1043,25 @@ class Macro:
                         self.forward(1.3)
                     else:
                         self.leave_cage(out=True)    # aim again from here
+
+    def climb(self):
+        """Up the ramp of the pit map: sideways until it stands upright in the picture, then straight on. From beside it, it ran underneath (floor 15, 2026-12-30)."""
+        self.stop()
+        for k in range(10):
+            line = ramp_line(self.grab())
+            if not line:
+                break
+            deg = math.degrees(math.atan((line[0] - 720) / FOCAL))
+            if abs(deg) > 4:
+                self.turn(deg)
+                fm.wait(0.1)
+                line = ramp_line(self.grab()) or line
+            if abs(line[1]) < 0.12:
+                break
+            self.tap("d" if line[1] > 0 else "a", min(0.6, 0.15 + 0.6 * abs(line[1])))
+        log(f"  the ramp leans {line[1]:.2f} after {k} steps" if line else f"  lost the ramp after {k} steps")
+        self.forward(3.5)
+        self.ramped = False
 
     def run_at(self, im):
         """To a light blue enemy standing far off (two stayed up by the ramp of floor 82 for 80 s, 2026-12-28). True: there was one."""
