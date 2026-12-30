@@ -190,6 +190,10 @@ for floors, tries in (([91, 91, 93, 94, 91, 96, 91, 92, 91, 95, 91, 91], 9), ([8
     except A.Paused:
         gave_up = False
     assert (m.retries if gave_up else None) == tries, (floors, gave_up, m.retries)
+for name in ("golem", "behemoth", "hellbringer"):     # the boss of a floor by its name: another one after every reset
+    bar = np.zeros((1800, 2880, 3), np.uint8)
+    bar[120:170, 1120:1760] = cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)), f"abyss_boss_{name}.png"))
+    assert A.boss_eye(bar) is {"golem": A.golem, "behemoth": A.spikes}.get(name), name
 # the compass with the player's purple aura behind it: the letters say E, a little to the left of the arrow (2026-12-30)
 sky = np.zeros((900, 1440, 3), np.uint8)
 sky[34:72, 560:885] = cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)), "abyss_compass_purple.png"))

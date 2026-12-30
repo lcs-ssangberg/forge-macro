@@ -157,6 +157,11 @@ Check(t.seenDeg > 50, "... there it is")
 gZoom := ZOOM_SMALL[9], t := New(), t.plate := PLATE_SMALL, StopTurn(), TurnHunt(t, 9, [{x: 0, w: CAM_PLATE * PLATE_SMALL / (ZOOM_SMALL[9] * 5.14 + 5), run: 0}]), gZoom := ZOOM_OUT
 Check(Abs(t.away - 5) < 1 && Abs(t.seenDeg) < 20, "a small boss 5 studs ahead, zoomed in: " Round(t.away) " studs, " Round(t.seenDeg) " degrees")
 Check(BossPlate(8, 194105) = PLATE_SMALL && BossPlate(8, 541941) = 1 && BossPlate(8, 761658) = PLATE_GIANT && BossPlate(9, 330701) = PLATE_SMALL && BossPlate(9, 804272) = 1 && BossPlate(9, 1346536) = PLATE_GIANT, "small, usual and giant bosses by their health")
+z := {key: "z", dmg: 5}, x := {key: "x", dmg: 6}
+Check(SkillOk(z, 8, false) && !SkillOk(x, 8, false) && SkillOk(x, 9, false) && SkillOk(x, 10, false) && SkillOk(x, 5, false) && !SkillOk({key: "z", dmg: 1}, 8, false), "wave 8: only z")
+Check(SkillKeys(8, false).Length = 1 && SkillKeys(8, false)[1] = "z" && SkillKeys(9, false).Length = 2, "... also when the labels are not read")
+Check(ZMissed(8, 0.9, 0.83) && !ZMissed(8, 0.9, 0.4) && !ZMissed(8, 0.9, -1) && !ZMissed(9, 0.9, 0.9), "... z missed: the bar hardly fell")
+Check(SkillOk(x, 8, true) && SkillKeys(8, true).Length = 2, "... then x too")
 Check(!CrowdWave(1) && CrowdWave(2) && CrowdWave(7) && !CrowdWave(8), "the crowd skill: waves 2 to 7")
 t := New(), Look(t, 5, [4, 0], [6, 3], [5, -4], [30, 0])
 Check(t.near = 3, "... three at the sword, a fourth far away: " t.near)

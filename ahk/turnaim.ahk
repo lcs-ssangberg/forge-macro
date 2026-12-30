@@ -195,7 +195,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
+TurnState() => {off: false, xToo: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -448,8 +448,27 @@ StopTurn() {
     KeyUp("Right"), KeyUp("Left")
 }
 
+Z_HIT := 0.15                  ; wave 8: a z that takes this much of the bar has hit (a skill takes 30% and more of it, a strike of the sword about 7%)
+; wave 8: z alone, its boss was dead before x landed, and wave 9 had to wait for x. x too when z did not hit (the user, 2026-12-30)
+SkillKeys(wave, xToo) => wave = 8 && !xToo ? ["z"] : ["z", "x"]
+SkillOk(k, wave, xToo) => k.dmg >= TURN_SKILL_MIN_DMG && (wave != 8 || xToo || k.key = "z")
+ZMissed(wave, was, left) => wave = 8 && left >= 0 && was - left < Z_HIT   ; (no bar: dead)
+
+CheckZ(t, n, wave, was) {   ; after the skills of wave 8: did z take its share of the bar? If not, x goes as soon as the boss is in reach
+    if wave != 8 || t.xToo
+        return
+    Loop 3                                            ; (a flash hides the bar for a moment)
+        if (left := BarFills()[1]) >= 0
+            break
+        else
+            Sleep(100)
+    if t.xToo := ZMissed(wave, was, left)
+        t.skillAt := 0
+    Log("raid " n ", wave 8: z " (left < 0 ? "finished the boss" : "took " Round((was - left) * 100) "% of the boss" (t.xToo ? ": it missed, x too" : "")))
+}
+
 TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stronger one first. `crowd`: only the one with the shortest cast
-    both := ReadSkillsTwice(), ready := [], wait := 99
+    both := ReadSkillsTwice(), ready := [], wait := 99, was := bbSum
     if crowd {
         if !both.Length || Min(both[1].dmg, both[2].dmg) < TURN_SKILL_MIN_DMG {
             t.skillAt := A_TickCount + 700
@@ -458,7 +477,7 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
         both := [both[1].cast <= both[2].cast ? both[1] : both[2]]
     }
     for k in both
-        if k.dmg < TURN_SKILL_MIN_DMG
+        if !SkillOk(k, wave, t.xToo)
             continue
         else if k.left
             wait := Min(wait, k.left)
@@ -469,8 +488,9 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
             t.skillAt := A_TickCount + 700
             return
         }
-        fired := UseSkill("raid " n ", wave " wave, ["z", "x"])   ; never read (another weapon, another language): both keys, z first
+        fired := UseSkill("raid " n ", wave " wave, SkillKeys(wave, t.xToo))   ; never read (another weapon, another language): both keys, z first
         t.unread := 0, t.skillAt := A_TickCount + (fired ? 10000 : SKILL_RETRY_MS), t.hitAt := A_TickCount, t.quiet := t.hitAt + 500
+        CheckZ(t, n, wave, was)
         return
     }
     t.unread := 0
@@ -494,7 +514,7 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
     AttackDown()
     wait := 99, missed := "", readyNow := false
     for k in ReadSkillsTwice()
-        if k.dmg < TURN_SKILL_MIN_DMG || (crowd && k.key != ready[1].key)
+        if !SkillOk(k, wave, t.xToo) || (crowd && k.key != ready[1].key)
             continue
         else if k.left
             wait := Min(wait, k.left)
@@ -504,6 +524,7 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
             readyNow := true                              ; its cooldown ended during the other one's cast: at once, not after the wait for a press that failed (3 s lost, about once a raid, 2026-12-30)
     t.skillAt := A_TickCount + (readyNow ? 0 : missed || wait = 99 ? SKILL_RETRY_MS : wait * 1000), t.hitAt := A_TickCount, t.quiet := t.hitAt + 500
     Log("raid " n ", wave " wave ": skills " said (missed ? "; no cooldown on" missed ": again soon" : "") (readyNow ? "; the other one is ready: at once" : ""))
+    CheckZ(t, n, wave, was)
 }
 
 TurnOff(t, n, why) {

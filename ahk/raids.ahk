@@ -1315,7 +1315,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
         canSkill := !turn && wave >= SKILL_FROM_WAVE && (wave >= SKILL_SPAM_WAVE || (castWave != wave && (!bbSeen || (bbSum > SKILL_MIN_BOSS_HP && bbDmgRun >= SKILL_MIN_HITS)))) && (bbSeen ? (bbPresent && now - bbDmgAt < FACE_PATIENCE_MS) : (bossUp || wave >= BOSS_WAVE_FROM))   ; the x dash only while the bars are falling (the boss is in front and close); without a bar reading: from wave 8
         if canSkill && now >= nextSkill - SKILL_LEAD_MS {   ; (the cooldown runs from the last press)
             castAt := A_TickCount
-            fired := UseSkill("raid " n ", wave " wave)
+            fired := UseSkill("raid " n ", wave " wave, wave = 8 ? ["z"] : "")
             nextSkill := fired ? fired + SKILL_EVERY_MS : castAt + SKILL_RETRY_MS
             if fired
                 castWave := wave

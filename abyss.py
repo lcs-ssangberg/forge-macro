@@ -246,7 +246,7 @@ def outlines(im):
 
 
 def spikes(im):
-    """The Galaxite Behemoth (floors 30, 70...) by the pink crystals on its head and shoulders: (x, height, pixels) of the biggest, or None. It has no outline and walks about."""
+    """The Galaxite Behemoth by the pink crystals on its head and shoulders: (x, height, pixels) of the biggest, or None. It has no outline and walks about."""
     c = view(im).astype(int)
     b, g, r = c[:, :, 0], c[:, :, 1], c[:, :, 2]
     k = ((r > 135) & (b > 150) & (g > 70) & (r - g > 28) & (b - g > 45) & (b - r < 75) & (r - b < 25)).astype(np.uint8)
@@ -261,7 +261,7 @@ def spikes(im):
 
 
 def golem(im, least=400, bottom=235):
-    """The Spirit Golem (floor 90), and with a lower least the light blue enemies far away: the colour of our own wings, so only above them.
+    """The Spirit Golem, and with a lower least the light blue enemies far away: the colour of our own wings, so only above them.
     (x, height, pixels) of the biggest, or None."""
     c = view(im).astype(int)
     b, g, r = c[:, :, 0], c[:, :, 1], c[:, :, 2]
@@ -312,6 +312,13 @@ def ramp_line(im):
         return None
     lean, _ = np.polyfit(*zip(*rows), 1)
     return int(np.mean([x for _, x in rows])), float(lean)
+
+
+def boss_eye(im):
+    """What finds the boss of this floor, by the name over its bar: spikes, golem, or None (Hellbringer, or not read). Which boss is on which floor changes with
+    every reset, each 12 hours (the user, 2026-12-30); it went by the floor's number before and lost a Behemoth on floor 40."""
+    name = read(im, 560, 64, 880, 80, at=WIDE, scale=3).upper()
+    return spikes if "BEHEM" in name else golem if "GOLEM" in name else None
 
 
 def boss_bars(im):
@@ -936,6 +943,7 @@ class Macro:
         n = looked = None
         steps = last = tries = seen = 0
         grew = start
+        walker = None
         if self.floor == 90:
             moved -= 2                               # it stays at the far end: straight to it, no waiting on the spot
         while True:
@@ -961,7 +969,8 @@ class Macro:
                     return False
                 if now - moved > 100 or now - start > 420:
                     raise Lost(f"floor {self.floor}: still {n} enemies left")
-            walker = spikes if self.floor % 40 == 30 else golem if self.floor % 40 == 10 and self.floor >= 90 else None
+            if self.floor % 10 == 0 and not walker and looked == now:
+                walker = boss_eye(im)
             # the golem at once: beside it 40% in 8 s and our health back to full, away from it dead in 5 s (14:43)
             if walker and now - moved > (1.3 if walker is golem else 3):           # 722,849 health on floor 70, 4,342,029 on 90: 100 s without finding it (2026-12-28)
                 o = walker(im)
