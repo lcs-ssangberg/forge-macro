@@ -15,6 +15,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Gear score stays as it was: the game's own number leaves the pause out too.
 - Raids: with a Great Sword the macro no longer uses Wavecut (it skips skills under 3 hits of damage).
 
+## 2026-12-30 - Abyss: bosses are fought like in the raids
+- On every boss floor (10, 20, 30...) the raids macro's own boss logic takes over: it goes to the boss's name plate or its glow, turns only until its hits land, and uses both skills. Until now the Abyss never used your skills. If it can't hit the boss for 45 s, the old way goes on. Not tried live yet.
+
 ## 2026-12-30 - Abyss: finds the way in with a bright aura on
 - With a purple aura on your character it could not read the compass in the lobby, and after that its click on TELEPORT did nothing. Now it reads the letters through the aura and zooms out before it travels. Worked live on 2026-12-30.
 

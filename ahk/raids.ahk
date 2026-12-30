@@ -132,6 +132,7 @@ PLACE_ID := "76558904092080"   ; The Forge (roblox.com/games/76558904092080)
 doRejoin := false
 doGuild := false
 doGuildOnly := false
+doAbyss := 0                    ; --abyss-boss N: only the boss of floor N of the Abyss, for abyss.py
 DllCall("winmm\timeBeginPeriod", "uint", 1)   ; (Sleep(5) took 16 ms)
 ProcessSetPriority "AboveNormal"   ; (a busy PC made each look at the boss bars take over 200 ms, 2026-12-29)
 ROOT := A_ScriptDir "\.."
@@ -151,6 +152,8 @@ while i <= A_Args.Length {
         doRejoin := true
     else if a = "--guild-now"
         doGuild := true
+    else if a = "--abyss-boss" && i < A_Args.Length
+        doAbyss := Integer(A_Args[++i])
     else if a = "--guild-only"
         doGuildOnly := true
     else if a = "--topdown"
@@ -215,6 +218,13 @@ F8::Quit()
 OnMessage(0x5555, (*) => (Quit(), 0))   ; the launcher (ahk\main.ahk) stops a run by posting this message: the same as F8, and unlike a Send it reaches this script
 OnExit((*) => (ReleaseAll(), ShiftLock(false), 0))   ; whatever ends this script (a second copy replacing it included) lets go of the mouse and the keys
 
+if doAbyss {
+    gMode := "live", paused := false, done := false
+    try done := AbyssBoss(doAbyss)
+    catch as e
+        Log("abyss: " e.Message "  (" e.What ", line " e.Line ")")
+    ExitApp(done ? 0 : 1)                             ; (OnExit lets go of the keys and of shift lock)
+}
 try {
     if checkOnly
         CheckNow()
@@ -308,6 +318,32 @@ Main() {
             break
         }
     }
+}
+
+AbyssBoss(floor) {   ; a boss floor of the Abyss, fought like wave 10: abyss.py has left the cage, zoomed out as far as the raids do, and goes on afterwards. False: no way to hit it
+    global gAbyss := true, dcNext := A_TickCount + 600000   ; (abyss.py looks for a disconnect itself)
+    start := A_TickCount, sawBar := start + 3500, t := TurnState(), t.zoomed := true
+    Log("abyss: floor " floor ", the boss as in the raids")
+    while A_TickCount - start < 300000 {
+        from := A_TickCount
+        Nap(5)
+        if A_TickCount - from > 3000                  ; (a pause)
+            sawBar := A_TickCount
+        if !TurnAim(t, floor, 10)
+            return false
+        if bbPresent {
+            sawBar := A_TickCount
+            if !gHeldKeys.Has("LShift")
+                AttackDown()
+        } else {
+            AttackUp()                                ; (dead: the mouse is in the middle, where the cards come up)
+            if A_TickCount - sawBar > 1500 {
+                Log("abyss: floor " floor ": the boss bar is gone after " Round((A_TickCount - start) / 1000) " s")
+                return true
+            }
+        }
+    }
+    return false
 }
 
 RunForever() {   ; Main(), and when something goes wrong: wait, then start a cycle again from wherever the game is (Main works that out)

@@ -9,6 +9,7 @@ PLATE_LEVEL := 0.03                        ; and of the row above it that is ora
 PLATE_MIN_W := 20                          ; px at 2880 wide: a hurt enemy's line is shorter than its plate
 PLATE_THIN := 53                           ; a plate is about this many times as wide as its line looks thick (measured at 7 distances, 2026-12-29)
 
+gAbyss := false                             ; a boss floor of the Abyss (raids.ahk --abyss-boss): blue and purple all round
 gPlateBits := "", gAspect := 1.6, gTwoBars := false   ; (gTwoBars: there is a second boss bar, to be left out)
 
 Plates(y := -1, left := 0) {   ; y: where the one enemy was a moment ago (as in `y` below), -1 = look everywhere. left: how much of its health one boss has, 0 = not known.
@@ -187,6 +188,8 @@ PlateAdd(out, x0, x1, y, p, w, h, s, left := 0) {   ; left: that much of the lin
     out.Push({x0: x0, x1: x1, y0: up, y: Round((up + gPlateBits.top) / s - PLATE_TOP * 2880 / gAspect), x: (x0 + whole / 2) / w - 0.5, w: Round(whole / s), run: Round((x1 - x0) / s)})
 }
 
+AbyssGlow(c) => (r := c >> 16 & 255, g := c >> 8 & 255, b := c & 255, b > 190 && g > 170 && b >= g && g - r > 25 && b - g < 60 || r > 135 && b > 150 && g > 70 && r - g > 28 && b - g > 45 && b - r < 75 && r - b < 25)   ; the Spirit Golem (our own sparkles are greener); the crystals of the Galaxite Behemoth (as spikes() in abyss.py)
+
 ; Where something glows far away, in the picture Plates() took last: -0.5..0.5 of the width from the middle, "" for nothing. The arena is pure red and black, and
 ; the wave 8 golem stands beyond the reach of its plate (about 45 studs) and throws green and white shots for up to 15 s (2026-12-29).
 ; body: also the golem itself, grey in an arena without any green or blue: in sight about 2 s into wave 8, 5 s before the first strike, and it ran past it (2026-12-30).
@@ -200,13 +203,15 @@ Glow(body := false, half := 350) {   ; half: that far to each side of the middle
     while y < y1 {
         x := y > quests ? Round(0.225 * v.w) : Round(0.02 * v.w)     ; (the QUESTS strip on the left)
         while x < v.w {
-            if (NumGet(p + (y * v.w + x) * 4, "uint") & 0xFF00) > 0x8200
+            c := NumGet(p + (y * v.w + x) * 4, "uint")
+            if gAbyss ? AbyssGlow(c) : (c & 0xFF00) > 0x8200
                 bins[x // long + 1] += 1
             x += step
         }
         y += step
     }
-    y := body ? Round((560 - PLATE_TOP * 1800) * s) : v.h, y1 := Min(v.h, Round((1010 - PLATE_TOP * 1800) * s)), side := Round(130 * s), all := 0   ; (the edges of the screen freeze over)
+    body := body && !gAbyss                           ; (everything there is blue: the sky would count)
+    y := body ? Round((560 - PLATE_TOP * 1800) * s) : v.h, y1 := gAbyss ? 0 : Min(v.h, Round((1010 - PLATE_TOP * 1800) * s)), side := Round(130 * s), all := 0   ; (the edges of the screen freeze over)
     while y < y1 {
         x := y < (640 - PLATE_TOP * 1800) * s ? Round(0.225 * v.w) : side
         while x < v.w - side {

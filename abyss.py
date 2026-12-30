@@ -865,7 +865,13 @@ class Macro:
         self.look(0, 10)                             # over the wings, not through them
         s = time.time() - t
         key_down("w")                                # already on the way while it zooms out
-        self.zoom("o")
+        if self.floor % 10:
+            self.zoom("o")
+        else:                                        # the boss: as far out as the raids do (ZOOM_OUT in ahk/turnaim.ahk), so its name plate is in the picture
+            for _ in range(7):
+                self.tap("o", 0.05)
+                fm.wait(0.05)
+            self.park()
         log(f"  the exit is at {deg:.0f} degrees ({wide:.0f} wide), {s:.1f} s" + ("" if cage else f": no cage, to the lights at {deg:.0f}"))
         self.ramped = not again and cage and ramp(pano, deg)
         pit = not cage or self.ramped or self.floor % 10 == 0        # (a boss: to the middle of its arena)
@@ -1044,6 +1050,21 @@ class Macro:
                         self.forward(1.3)
                     else:
                         self.leave_cage(out=True)    # aim again from here
+
+    def raid_boss(self):
+        """A boss with the logic of the raids (the user, 2026-12-30): its name plate, turning only until it hits, both skills. fight() goes on afterwards, whatever came of it."""
+        ahk = setup_macro.find_ahk()
+        if not ahk:
+            return
+        self.stop()
+        t, here = time.time(), os.path.dirname(os.path.abspath(__file__))
+        run = subprocess.Popen([ahk, os.path.join(here, "ahk", "raids.ahk"), "--abyss-boss", str(self.floor)])
+        while run.poll() is None and not Ctl.quit:   # (F6 and F8 are its own keys too)
+            time.sleep(0.05)
+        if run.poll() is None:
+            subprocess.run([ahk, os.path.join(here, "tools", "quit_raids.ahk")])
+        self.park()
+        log(f"  the boss as in the raids: {time.time() - t:.0f} s" + ("" if run.returncode == 0 else ", did not get it: the old way"))
 
     def climb(self):
         """Up the ramp of the pit map: sideways until it stands upright in the picture, then straight on. From beside it, it ran underneath (floor 15, 2026-12-30)."""
@@ -1258,6 +1279,8 @@ class Macro:
                         self.equip()
                     if f <= 90 or f % 10 == 0 or not self.meet():
                         self.leave_cage()
+                    if f % 10 == 0:
+                        self.raid_boss()
                     if self.fight() is not False:
                         log(f"floor {f} done in {time.time() - t:.0f} s")
                     elif f > 90:

@@ -182,6 +182,7 @@ class Fake(A.Macro):
 
 
 A.log = lambda msg: None
+A.setup_macro.find_ahk = lambda: None                # never start the real raids.ahk from here: it played in the running game for 5 s (2026-12-30)
 for floors, tries in (([91, 91, 93, 94, 91, 96, 91, 92, 91, 95, 91, 91], 9), ([80, 76, 80, 80, 79, 80, 80], None)):      # floor 80 took four tries and then went on: never there
     m = Fake(floors)
     try:
