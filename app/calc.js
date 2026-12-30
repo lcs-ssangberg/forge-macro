@@ -61,6 +61,7 @@ var Calc = (function (E) {
     var game = E.buildGameData(fight);
     // the same without what only builds up in a fight (sigils, Polar Shift, Constellation, Heaven's Ascent): the game's gear score leaves it out
     var calm = JSON.parse(JSON.stringify(data.calc));
+    var still = E.buildGameData(JSON.parse(JSON.stringify(calm)));   // (for a dummy: calm, at the real attack speeds)
     calm.weapons.weapons.forEach(function (w) { w.interval = w.listed || w.interval; });   // (the game's gear score leaves the pause after a combo out: 32,673 in the game, 2026-12-24)
     calm.ores.ores.forEach(function (o) {
       if (o.name === 'Frost Star') { ['lethality', 'crit_dmg', 'atk_speed'].forEach(function (k) { delete o.stats[k]; }); }
@@ -68,7 +69,9 @@ var Calc = (function (E) {
     });
     var pieces = {};
     data.armor.forEach(function (a) { pieces[a.name] = a; });
-    return { data: data, game: game, calm: E.buildGameData(calm), pieces: pieces, golems: {}, achievements: data.calc.achievements.achievements.map(function (a) { return a.name; }).concat(ARMOR_SMITH) };
+    var G = { data: data, game: game, calm: E.buildGameData(calm), pieces: pieces, golems: {}, achievements: data.calc.achievements.achievements.map(function (a) { return a.name; }).concat(ARMOR_SMITH) };
+    G.still = Object.assign({}, G, { game: still, golems: {} });
+    return G;
   }
   function slots(item) {
     return ((item && item.ores) || []).filter(function (o) { return o[0] && o[1] > 0; })
@@ -96,6 +99,8 @@ var Calc = (function (E) {
   }
   function evaluate(G, items, o) {
     o = o || {};
+    // dummy: nothing that needs a real fight: being hit, moving, traits that work "in combat", the hunt of a Frost Wyrm or Wendigo. What a hit sets off stays (the user, 2026-12-30)
+    if (o.dummy && G.still) { return evaluate(G.still, items, Object.assign({}, o, { macro: true, hits_taken: 0, damage_taken: 0, hp_missing: 0, allies: 0 })); }
     if (o.stars === false || typeof o.stars === 'number') {   // constellations off, or only this one; otherwise their average, by how often each comes (the user, 2026-12-28)
       var was = E.CONSTELLATIONS.map(function (c) { return c.slice(); });
       E.CONSTELLATIONS.forEach(function (c, i) { if (o.stars === false) { c[1] = 0; } else { c[0] = i === o.stars ? 1 : 0; } });
@@ -154,7 +159,7 @@ var Calc = (function (E) {
       function most(game) { return (((game._ore_index.get(x.name) || {}).stats || {})[k] || { max: 0 }).max; }
       free[k] += (most(G.game) - most(G.calm)) * strength(shares[i]) / 100;
     }); });
-    var prey = o.race === 'Frost Wyrm' && (list.some(function (x, i) { return x.name === 'Frost Star' && strength(shares[i]); }) || (weapon.runes || []).slice(0, sockets(weapon)).some(function (r) { return r && r.name === 'Chill Dust'; })) ? 1.22 : o.race === 'Wendigo' ? 2 / (1 + 1 / 1.14) : 1;
+    var prey = o.dummy ? 1 : o.race === 'Frost Wyrm' && (list.some(function (x, i) { return x.name === 'Frost Star' && strength(shares[i]); }) || (weapon.runes || []).slice(0, sockets(weapon)).some(function (r) { return r && r.name === 'Chill Dust'; })) ? 1.22 : o.race === 'Wendigo' ? 2 / (1 + 1 / 1.14) : 1;
     var hp = health(G, items, o, add, wslots);
     var ab = {};
     ABILITIES.forEach(function (k) { ab[k] = (add[k] || 0) / (/_time$|_cooldown$/.test(k) ? 1 : 100); });
@@ -174,12 +179,13 @@ var Calc = (function (E) {
       var r = E.calculate(build, G.game);
       r.chain_lash_dps = o.race === 'Krampus' ? r.unforged_damage * 0.75 * 0.35 * r.attack_rate : 0;   // (Chain Lash: 35% of hits, 75% weapon damage)
       r.total_dps += r.chain_lash_dps;
+      if (o.dummy) { r.total_dps -= r.cursed_aura_dps; r.cursed_aura_dps = 0; }
       // Fireatacckite's Super Nova takes the place of Galaxite's Black Hole, and of the Rainbow Wave with it (the user and a build maker's calculator, 2026-12-27)
       if (r.supernova_dps > 0) { r.total_dps -= r.blackhole_dps; r.blackhole_dps = r.parts.procs.blackhole_dmg = 0; }
       return r;
     }
     var b = run();
-    if (o.race === 'Frost Wyrm' && prey === 1 && b.fire_dps + b.poison_dps > 0) { prey = 1.1; build.weapon_damage = (1 + (add.weapon_damage || 0) / 100) * prey - 1; b = run(); }
+    if (!o.dummy && o.race === 'Frost Wyrm' && prey === 1 && b.fire_dps + b.poison_dps > 0) { prey = 1.1; build.weapon_damage = (1 + (add.weapon_damage || 0) / 100) * prey - 1; b = run(); }
     // skills: at most two (there are two slots), only when they add damage. While one is being used nothing is swung, but every hit of it can set
     // off effects as a swing does, and those then take that hit's damage: chance x effect x weapon x skill (build makers in the game's Discord, 2026-12-22)
     // shortcut: a skill's damage is split evenly over its hits; no skill upgrades, nor what War Cry and Giant Slayer give you, add those when someone needs them
@@ -232,7 +238,7 @@ var Calc = (function (E) {
         b = r;
       }
     }
-    list.forEach(function (x, i) { if (x.name === 'Fireatacckite') { blast *= 1 + SIGIL_BLAST * SIGIL_TIME * strength(shares[i]); } });
+    list.forEach(function (x, i) { if (x.name === 'Fireatacckite' && !o.dummy) { blast *= 1 + SIGIL_BLAST * SIGIL_TIME * strength(shares[i]); } });
     if (blast > 1) { b.total_dps += b.explosion_dps * (blast - 1); b.explosion_dps *= blast; }
     // all four Eclipse pieces: Super Nova and Black Hole +60% (the wiki; that it needs all four: the user, 2026-12-27). Not Bismuth's Rainbow Wave, which the engine adds to the Black Hole
     // shortcut: that it multiplies, as the explosion bonus does, is not measured; correct it when somebody has seen it in the game
@@ -247,7 +253,7 @@ var Calc = (function (E) {
     }
     // (a Wendigo howls on a parry, and its dash marks the enemy: +15% for 4 of 12 s)
     var wendigo = o.race === 'Wendigo';
-    b.race_moves_dps = b.unforged_damage * (b.skills_dps ? pick.timeMark : 1) * ((HEAVY[o.race] || 0) + (o.dash === false ? 0 : DASH[o.race] || 0) + (wendigo ? +o.blocks || 0 : 0)) + (wendigo && o.dash !== false ? b.total_dps * 0.15 * 4 / 12 : 0);
+    b.race_moves_dps = o.dummy ? 0 : b.unforged_damage * (b.skills_dps ? pick.timeMark : 1) * ((HEAVY[o.race] || 0) + (o.dash === false ? 0 : DASH[o.race] || 0) + (wendigo ? +o.blocks || 0 : 0)) + (wendigo && o.dash !== false ? b.total_dps * 0.15 * 4 / 12 : 0);
     b.total_dps += b.race_moves_dps;
     b.hp = hp.hp; b.ehp = hp.ehp; b.defence = hp;
     // Full Shogun: after 3 blocks or parries the next hit deals 150% more, a swing or the first hit of a skill, whichever comes first, and only that one hit (the user, 2026-12-27)

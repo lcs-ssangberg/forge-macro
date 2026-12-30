@@ -34,6 +34,12 @@ for (const [n, s] of [['Excalibur', 4.41 / 3], ['Washi-maru', 3.13 / 5]]) near(d
 { const Sim = require('../app/sim.js'), items = { weapon: { name: 'Dagger', ores: [['Frost Star', 40]] } }, r = Calc.evaluate(G, items, {}), row = Sim.run(G, items, {}, 600).parts.find(p => p[0] === 'frost_slash');
   assert(r.frost_slash_dps > 0 && r.frost_slash_dps < r.unforged_damage * 0.25 / 8); near(row[2], row[1], 0.06); }
 
+// on a dummy: nothing that needs a real fight counts, whatever the settings say; a plain weapon deals the same
+{ const w = { weapon: { name: 'Excalibur', ores: [['Fireatacckite', 15], ['Frost Star', 15], ['Kitsunite', 15], ['Bismuth', 5]] }, chestplate: { name: "Juggernaut's Chestplate", ores: [['Aidaite', 20], ['Bizzarite', 20]] } };
+  const on = (race, o) => Calc.evaluate(G, w, { race, with_skills: true, mastery: 100, dummy: true, ...o }), hard = { hits_taken: 5, damage_taken: 500, hp_missing: 90, allies: 4, blocks: 1 };
+  for (const race of ['Frost Wyrm', 'Demon', 'Wendigo', 'Krampus', 'ArchAngel']) { near(on(race, hard).total_dps, on(race).total_dps); assert(on(race).total_dps < Calc.evaluate(G, w, { race, with_skills: true, mastery: 100 }).total_dps); assert(on(race).explosion_dps > 0 && !on(race).race_moves_dps && !on(race).cursed_aura_dps); }
+  near(deed(0, {}).total_dps, Calc.evaluate(G, { weapon: { name: "Devil's Deed", ores: [[x27.name, 20]], quality: 100, enhance: 0 } }, { dummy: true }).total_dps); }
+
 // Armorbreaker: 30% more damage for 5 s after the cast, on everything; without it nothing changes, and the parts still add up
 {
   const Sim = require('../app/sim.js'), glaive = { weapon: { name: "Royal Guardian's Glaive", ores: [['Fireatacckite', 12], ['Frost Star', 12], ['Kitsunite', 12], ['Bismuth', 4]], enhance: 9 }, golem1: { kind: 'golem', ores: [['Aidaite', 10]], level: 50 } };
