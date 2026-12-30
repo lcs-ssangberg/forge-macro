@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-30 - Roblox updates itself during a run
+- When Roblox disconnects with "Your version of Roblox may be out of date", the raids macro closes Roblox, starts it again (it updates itself then) and joins the game. Before, it looked for a Reconnect button that this message does not have. The Abyss macro does the same when joining again did not work the first time.
+
 ## 2026-12-30 - Calculator: measured attack speeds and two corrected skills
 - Attack speed: every weapon now counts its whole combo, with the pause after the last hit. The wiki's numbers leave that pause out, so swings were 3 to 8% too fast (daggers and gauntlets 10 to 21%). The best builds lose 0.3 to 4% damage a second. Measured in the game for all 100 weapons (credit: lolo0510p). Boss health bars recorded in our own raids agree better with these than with the old ones.
 - Skills, tested again by Aloh: Wavecut (Great Sword) deals 2.69 hits instead of 4.8, Armorbreaker (Halberd) 7.1 instead of 5.76. Great Swords lose about 10% damage, halberds gain 2 to 5%.

@@ -801,6 +801,9 @@ class Macro:
                     fm.press(k)
                     fm.wait(0.7)
                 fm.wait(4)
+            if n:                                    # an outdated Roblox (error 280, 2026-12-30) only updates when it is started anew
+                subprocess.run(["taskkill", "/f", "/im", "RobloxPlayerBeta.exe"], capture_output=True, creationflags=subprocess.CREATE_NO_WINDOW)
+                fm.wait(3)
             os.startfile("roblox://placeId=" + PLACE_ID)
             t = time.time()
             while time.time() - t < 150:             # ("Waiting for an available server" took longer than 90 s, and leaving starts the queue again)

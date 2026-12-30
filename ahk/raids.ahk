@@ -580,8 +580,15 @@ Rejoin() {   ; click Reconnect on Roblox's Disconnected message (up to 3 tries, 
             p := s.Pt(hit)
             Log("rejoin " A_Index ": click Reconnect at " p.x "," p.y)
             RealClick(p.x, p.y)
-        } else
+        } else {
             Log("rejoin " A_Index ": no Reconnect button found (screen: " SubStr(StrReplace(s.text, "`n", " | "), 1, 200) ")")
+            if RegExMatch(s.text, "i)out\s+of\s+date|update\s+Roblox") {   ; error 280 (2026-12-30) has only Leave: Roblox updates itself when it is started anew
+                Log("rejoin: Roblox is out of date, closing it so that it updates")
+                try ProcessClose(WinGetPID(ROBLOX))
+                WinWaitClose(ROBLOX, , 15)
+                return false                      ; (RejoinGame starts it again by its link)
+            }
+        }
         t := A_TickCount
         while A_TickCount - t < 120000 {
             Nap(5000)
