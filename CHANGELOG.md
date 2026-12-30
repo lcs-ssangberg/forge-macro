@@ -11,6 +11,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Skills, tested again by Aloh: Wavecut (Great Sword) deals 2.69 hits instead of 4.8, Armorbreaker (Halberd) 7.1 instead of 5.76. Great Swords lose about 10% damage, halberds gain 2 to 5%.
 - The Calculator page shows two damage numbers. **On a dummy**: your hits, what they set off, and skills, but nothing that only starts in a real fight (getting hit, Constellation, Heaven's Ascent, a Frost Wyrm's hunting bonus and breath). **In combat**: the average of a fight with everything counted. The Ranking goes by the in-combat number.
 - Optimizer: "Skill spam" is now called **Max DPS**, and "Most damage" (normal attacks only) is called **No skills**. They work as before.
+- Ranking: the best builds were searched again with the new numbers.
 - Gear score stays as it was: the game's own number leaves the pause out too.
 - Raids: with a Great Sword the macro no longer uses Wavecut (it skips skills under 3 hits of damage).
 
