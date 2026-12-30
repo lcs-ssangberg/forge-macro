@@ -9,6 +9,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## 2026-12-30 - Raids: a cooldown tracker for your skills
 - Each of your two skills now has its own timer, and is used as soon as it is ready and the boss is close. Before, there was one timer for both: in wave 9, X stood ready for about 7 seconds until Z was back.
 - Wave 8: it runs to the boss and uses Z as soon as it gets there, without waiting for a sword hit first. X still comes when Z missed.
+- Waves 8 to 10: it keeps the boss in front of you while a skill is prepared and cast. The wave 9 boss moves a lot, and skills missed it. If the boss gets away first, the skill is kept until it is in front again. When the boss stands right on top of you it may be behind you, so a sword hit has to land first: Z on wave 8 missed 3 of 9 times without that.
 - The log says how much of the boss's health each skill took.
 
 ## 2026-12-30 - Roblox updates itself during a run

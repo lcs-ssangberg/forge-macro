@@ -126,6 +126,18 @@ t := New(), Look(t, 8, [7, 0])
 Check(BossClose(t, A_TickCount), "wave 8: at the boss, no strike yet: skill at once")
 Look(t, 8, [12, 0])
 Check(!BossClose(t, A_TickCount), "... not there yet: no skill")
+Look(t, 8, [2, 0])
+Check(!BossClose(t, A_TickCount), "... on top of it: it may be behind us, a strike first")
+t := New(), Look(t, 9, [2, 0])
+Check(!InFront(t, A_TickCount), "a boss on top of us, no strike: keep the skill")
+t.hitAt := A_TickCount
+Check(InFront(t, A_TickCount), "... a strike landed: press it")
+t := New(), Look(t, 9, [7, 0])
+Check(InFront(t, A_TickCount), "the boss in front and near: press the skill")
+Look(t, 9, [20, 0])
+Check(!InFront(t, A_TickCount), "... it ran off: keep the skill")
+Look(t, 9, [5, 9])
+Check(!InFront(t, A_TickCount), "... at our side: turn first")
 t := New(), t.upAt := 0, t.wave := 9, gStrikes := [], n9 := A_TickCount
 for k, f9 in [0.90, 0.90, 0.90, 0.88, 0.88]
     far9 := Strikes(t, [f9, -1], n9 + 100 * k)[1] || k > 1 && far9

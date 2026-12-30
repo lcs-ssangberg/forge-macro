@@ -33,6 +33,7 @@ HUNT_NEAR := 6                 ; waves 1-7: an enemy this close (studs) is at th
 HUNT_SPRINT := 14              ; still further than this: sprint there without swinging (swinging slows the walk down, the user)
 HUNT_NEAR_BOSS := 8            ; waves 8-10: close enough to stop walking
 HUNT_HIT := 10                 ; ... where a boss is when a strike lands (its plate 100 px wide in 72 strikes, 2026-12-29; it was 140-175, so behind us, when nothing landed)
+HUNT_SURE := 4                 ; ... further ahead than this it is in front of us for certain (PlaceOf)
 HUNT_SKILL := 12               ; ... and close enough for the skills, without waiting for a strike: a skill that lands does 250,000-1,400,000, the sword about 40,000 a second (measured 2026-12-29)
 CROWD_WAVES := "2-7"           ; in these waves the skill with the shortest cast goes into the crowd as soon as it is there ("" = never): 47,000 health each, one Earthbreaker is 5 swings to all of them
 CROWD_NEAR := 6                ; ... that many plates near is the crowd (those behind each other are not seen). With 4 it went into the first 8 of 28, and the others came 3 s later
@@ -44,6 +45,7 @@ GATHER_BLIND_MS := 12000       ; ... or this long after the wave's number, whate
 gZoom := ZOOM_OUT             ; the presses of o now
 gStrikes := [], gSwings := []  ; the last strikes (health points) and the time between them (ms): kept from raid to raid
 TURN_GIVE_UP_MS := 45000       ; no hit in this long with a boss there: the old way for the rest of this raid (the wave 8 boss does not walk to the player at once, often not for 14-22 s: at 20 s it gave up on 15 of 78 raids, 2026-12-25)
+SKILL_AIM_MS := 900            ; so much longer than the pause before a skill it may take to get the boss in front
 TURN_SKILL_MIN_BAR := 0.25     ; waves 8 and 9: a boss this low is finished with swings, the skills are kept for the next one
 TURN_SKILL_MIN_DMG := 3        ; skills under this many swings of damage are buffs (War Cry, Giant Slayer, Tauntcry): not used
 
@@ -196,7 +198,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, xToo: false, cd: [], zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
+TurnState() => {off: false, left: 0, xToo: false, cd: [], zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -263,7 +265,7 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     }
     if t.hold && now - t.hitAt > TurnLostMs()
         t.hold := false, t.sideOk := false, t.searchAt := now, t.logged := false
-    left := t.one ? bbSum : two ? Min(f[1], f[2]) : 0
+    left := t.left := t.one ? bbSum : two ? Min(f[1], f[2]) : 0
     if t.wait := live && GATHER && HUNT && Gathering(t, n, wave, now)
         t.probeAt := t.sameAt := 0                    ; (nothing is hit now: that does not mean they are behind us)
     if !t.hold {
@@ -320,7 +322,7 @@ BandOf(t, now) => t.one && now - t.plateAt < 400 && t.sawIt ? t.plateY : -1   ; 
 
 CrowdWave(wave) => RegExMatch(CROWD_WAVES, "^(\d+)-(\d+)$", &m) && wave >= Integer(m[1]) && wave <= Integer(m[2])
 
-BossClose(t, now) => t.wave = 8 && t.plateAt = t.seenAt && now - t.seenAt < 400 && t.away <= HUNT_NEAR_BOSS && Abs(t.seenDeg) < 20 || (now - t.seenAt < 400 ? t.away <= HUNT_SKILL && Abs(t.seenDeg) < 30 && now - t.hitAt < 2500 : t.hold && now - t.hitAt < 1000)   ; (a strike landed just now, and the boss is still in front of us. Wave 8: run to it and z at once, x is there if it misses: the user, 2026-12-30)
+BossClose(t, now) => t.wave = 8 && t.plateAt = t.seenAt && now - t.seenAt < 400 && t.away > HUNT_SURE && t.away <= HUNT_NEAR_BOSS && Abs(t.seenDeg) < 20 || (now - t.seenAt < 400 ? t.away <= HUNT_SKILL && Abs(t.seenDeg) < 30 && now - t.hitAt < 2500 : t.hold && now - t.hitAt < 1000)   ; (a strike landed just now, and the boss is still in front of us. Wave 8: run to it and z at once, x is there if it misses: the user, 2026-12-30)
 
 IsTall(y, depth) => (1104 / gAspect - y) * depth > 7000 * 1.6 / gAspect   ; the golem's plate hangs high over the camera, Asura's as high as the camera (row 690 of the plates' strip, whatever the distance; 20 raids, 2026-12-29)
 
@@ -486,6 +488,28 @@ CheckZ(t, n, wave, was) {   ; after the skills of wave 8: did z take its share o
     Log("raid " n ", wave 8: z " (left < 0 ? "finished the boss" : "took " Round((was - left) * 100) "% of the boss" (t.xToo ? ": it missed, x too" : "")))
 }
 
+FollowBoss(t, wave, ms, walk) {   ; keep the boss in front for that long, before and during a skill: it runs about, above all in wave 9, and x and z took 7% and 2% there (the user, 2026-12-30)
+    end := A_TickCount + ms, t.wait := !walk
+    Loop {
+        TurnHunt(t, wave, Plates(BandOf(t, A_TickCount), t.left))
+        Sleep(15)
+    } until A_TickCount >= end
+    KeyUp("w"), t.wait := false
+}
+
+SkillHit(t, was) => (f := BarFills())[1] >= 0 && was - f[1] - (t.one ? 0 : Max(f[2], 0)) > 0.1   ; the skill landed: the boss is in front
+
+InFront(t, now) => now - t.seenAt < 300 ? t.plateAt = t.seenAt && t.away <= HUNT_SKILL && Abs(t.seenDeg) < 25 && (t.away > HUNT_SURE || now - t.hitAt < 3200) : t.hold && now - t.hitAt < 2000   ; (not seen for a moment, but struck just now)
+; Nearer than HUNT_SURE it may as well stand behind us, where we overran it: z hit 7 of 7 times after a strike and missed 3 of 9 without one (2026-12-31)
+
+AimSkill(t, wave, ms) {   ; true: the boss is in front of us and in reach, press now
+    FollowBoss(t, wave, ms, true)
+    end := A_TickCount + SKILL_AIM_MS
+    while !(ok := InFront(t, A_TickCount)) && A_TickCount < end
+        FollowBoss(t, wave, 0, true)
+    return ok
+}
+
 TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stronger one first. `crowd`: only the one with the shortest cast
     both := TrackSkills(t, ReadSkillsTwice()), ready := [], was := bbSum
     if crowd {
@@ -516,17 +540,28 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
     if ready.Length = 2 && ready[2].dmg > ready[1].dmg
         ready := [ready[2], ready[1]]
     ReleaseAll()                                      ; (the swing in progress has to end, or the skill does not start)
-    Sleep(SKILL_PRE_MS)
-    said := ""
+    follow := HUNT && wave >= BOSS_WAVE_FROM, said := ""
+    if !follow
+        Sleep(SKILL_PRE_MS)
     for k in ready {
+        if follow && !AimSkill(t, wave, said ? 0 : SKILL_PRE_MS)
+            break                                     ; (it got away: the skill is kept, and the tracker knows that it is ready)
         if k.name = "Unstoppable Force"               ; (it dashes forward, through the boss: walking back holds us there, the user, 2026-12-14)
             KeyDown("s")
         TapKey(k.key, 120)
-        Sleep(Round(k.cast * 1000))
+        if follow
+            FollowBoss(t, wave, Round(k.cast * 1000), false), t.hitAt := SkillHit(t, was) ? A_TickCount : t.hitAt
+        else
+            Sleep(Round(k.cast * 1000))
         KeyUp("s")
         said .= (said ? ", then " : "") k.key " (" k.name ")"
     }
     AttackDown()
+    if !said {
+        Log("raid " n ", wave " wave ": the boss got away before the skill: kept for later")
+        t.skillAt := A_TickCount + 300
+        return
+    }
     f := BarFills(), left := f[1] < 0 ? -1 : f[1] + (t.one ? 0 : Max(f[2], 0))
     missed := "", readyNow := false, again := TrackSkills(t, ReadSkillsTwice())
     for k in again
