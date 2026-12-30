@@ -440,11 +440,11 @@ GoalReached() {   ; only when the user set a goal in the app ("Stop the raids wh
     return false
 }
 
-NextGather() {   ; --gather-test: every raid another wait for the crowd, 0 = none (raid_stats.csv says which)
-    global GATHER, GATHER_MS
-    static waits := [0, 1500, 3000, 5000], i := Random(0, 3)
+NextGather() {   ; --gather-test: every raid another wait for the crowd (raid_stats.csv says which). 0 / 1.5 / 3 / 5 s took 114 / 109 / 108 / 105 s for waves 1-7 (2026-12-31, 4-6 raids each): so longer ones now
+    global GATHER, GATHER_MS, GATHER_BLIND_MS
+    static waits := [5000, 6500, 8000, 10000], i := Random(0, 3)
     if gGatherTest
-        i := Mod(i, 4) + 1, GATHER := waits[i] > 0, GATHER_MS := waits[i] || GATHER_MS
+        i := Mod(i, 4) + 1, GATHER := true, GATHER_MS := waits[i], GATHER_BLIND_MS := GATHER_MS + 7000
 }
 
 CountRaid(res) {
