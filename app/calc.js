@@ -33,14 +33,15 @@ var Calc = (function (E) {
   // Mutilate: 9.76 on the DPS dummy (the user, 2026-12-27: 2,199 to 2,212 from hits of 225.87), about 9 of its 12 hits; the user chose the sheet's number
   // Roll Dice: a first hit of 4.64, then 1.74 x (what the die shows + 2), a 6 counting as 7 (54 casts on the DPS dummy, hits of 225.87, 2026-12-28: always 1,048 first, then 1,179 / 1,572 / 1,965 / 2,358 / 2,751 / 3,537)
   // The die tries for a 6, then a 5, and so on; Luck at its most doubles each of those chances (the user, 2026-12-27): 4.67 on average in place of 3.5, if it is a fair die
+  // Wavecut (the sheet: 4.8) and Armorbreaker (5.76): tested again by the sheet's maker, 2026-12-30
   var SKILLS = {
     'Trick Spinner': [0, 7.2, 1.525, 2], 'Mutilate': [40, 13.08, 1.942, 12], 'Roll Dice': [70, 14.5, 1.392, 2], 'Gap Closer': [0, 9, 1.154, 1], 'Leap Strike': [40, 5.2, 0.769, 1],
-    'Fourfold Slash': [70, 15.72, 2.215, 5], 'Lightning Flash': [0, 8.4, 0.485, 2], 'Ishigiri': [40, 13.44, 0.862, 2], 'Rolling Slash': [70, 9.4, 0.831, 1], 'Wavecut': [0, 4.8, 1.071, 2],
+    'Fourfold Slash': [70, 15.72, 2.215, 5], 'Lightning Flash': [0, 8.4, 0.485, 2], 'Ishigiri': [40, 13.44, 0.862, 2], 'Rolling Slash': [70, 9.4, 0.831, 1], 'Wavecut': [0, 2.69, 1.071, 2],
     'Strikedown': [40, 4.8, 1.714, 3], 'Excalibur': [70, 7.2, 1.714, 1], 'Coresplitter': [0, 3.32, 1.202, 3], 'Earthbreaker': [40, 5.6, 1.44, 2], 'Unstoppable Force': [70, 5.48, 2.69, 11],
     'Thousand Punch': [0, 11.04, 0.972, 8], 'Dragon Kick': [40, 6.1, 1.056, 1], 'Falling Axekick': [70, 10.19, 1.528, 1], 'Batter': [0, 3.2, 1.19, 1], 'Rockshoot': [40, 8, 1.262, 3],
     'Groundbreaker': [70, 8.16, 1.964, 4], 'Rampage': [0, 6.48, 2.115, 5], 'War Cry': [40, 1.52, 1.923, 1], 'Leviathan Throw': [70, 9.92, 1.5, 3], 'Machbreaker': [0, 5.82, 1.923, 8],
     'Lightning Strike': [40, 4.8, 1.282, 4], 'Angel Split': [70, 7.52, 1.282, 1], 'Mightfall': [0, 3.68, 1.55, 2], 'Windcaller': [40, 5.2, 1.786, 1], 'Giant Slayer': [70, 0, 2.607, 1],
-    'Guillotine': [0, 2.68, 1, 1], 'Executioner': [40, 6.31, 1.607, 4], 'Armorbreaker': [70, 5.76, 1.964, 3], 'Push Slash': [0, 4.64, 1.154, 2], 'Shield Charge': [40, 4.87, 1, 1], 'Tauntcry': [70, 1.52, 2.5, 1]
+    'Guillotine': [0, 2.68, 1, 1], 'Executioner': [40, 6.31, 1.607, 4], 'Armorbreaker': [70, 7.1, 1.964, 3], 'Push Slash': [0, 4.64, 1.154, 2], 'Shield Charge': [40, 4.87, 1, 1], 'Tauntcry': [70, 1.52, 2.5, 1]
   };
   var LUCKY_DICE = 4.64 + 1.74 * (14 / 3 + 2 + 1 / 3);   // (a 6 one time in three)
   // enemies hit take so much more damage (%) for so many seconds: all damage, from the end of the cast
@@ -60,6 +61,7 @@ var Calc = (function (E) {
     var game = E.buildGameData(fight);
     // the same without what only builds up in a fight (sigils, Polar Shift, Constellation, Heaven's Ascent): the game's gear score leaves it out
     var calm = JSON.parse(JSON.stringify(data.calc));
+    calm.weapons.weapons.forEach(function (w) { w.interval = w.listed || w.interval; });   // (the game's gear score leaves the pause after a combo out: 32,673 in the game, 2026-12-24)
     calm.ores.ores.forEach(function (o) {
       if (o.name === 'Frost Star') { ['lethality', 'crit_dmg', 'atk_speed'].forEach(function (k) { delete o.stats[k]; }); }
       if (o.armor_stats) { delete o.armor_stats.constellation; delete o.armor_stats.heavens_ascent; }

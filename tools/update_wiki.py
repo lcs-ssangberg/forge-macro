@@ -54,8 +54,6 @@ PATCHES = [
     # a cooldown takes its time plus half a swing on average; the wiki rounds up to whole swings, so a little more attack speed could cost a third
     # of an ability's damage (and the optimizer then avoided attack speed)
     ("Math.max(1, Math.ceil(cooldown * atkRate - COOLDOWN_EPSILON))", "Math.max(1, cooldown * atkRate + 0.5)"),
-    # Critical Damage caps at 150% (trait caps sheet, Discord guides, 2026-12-16)
-    ("    crit_dmg: 1.0,\n", "    crit_dmg: 1.5,\n"),
     # Ore Synergies (Discord guides, 2026-12-16): one Galaxite in any armor piece is enough for Bizzarite's Void Mark
     ("        if (slot.amount > 0) { names[slot.name] = true; }",
      "        if (slot.amount > 0) { names[slot.name] = true; if (slot.name === 'Galaxite') { anyGalaxite = true; } }"),
@@ -303,10 +301,39 @@ def forging(names):
     return out
 
 
+# Seconds a whole combo takes at 0% attack speed: type -> (hits in it, {seconds: weapons}). Measured in the game for every weapon (credit: lolo0510p, 2026-12-30);
+# the wiki's number leaves out the pause after the last hit. Checked with boss bars recorded in raids: Excalibur's 3 hits took 1.80 s, this gives 1.72, the wiki 1.64
+COMBOS = {
+    'Straight Sword':(5,{2.90:'Candy Cane,Hook Blade',3.22:'Rapier,Rosethorn Rapier',3.49:'Chokuto',3.81:'Chaos,Dragon Blade,Falchion,Hachiwari,Hell Slayer,Solaria,Thornspine',3.99:'Crystalized Broadsword,Gladius',4.20:'Classic Sword,Cutlass'}),
+    'Spear':(4,{2.61:'Knight Spear',2.83:'Angelic Spear,Bo Staff,Sodegarami',3.10:'Demonic Spear,Krampus Spear,Moon Crescent Spear,Naginata,Shakujo,Spear,Trident',3.25:'Compass Spear'}),
+    'Mace':(3,{3.45:'Tetsubo',3.61:'Grave Maker,Hammerhead Mace,Mace,Spiked Mace,Winged Mace',4.00:'Kanabo'}),
+    'Colossal Sword':(3,{4.03:'Colossal Terrorblade',4.41:"Coffin Lid,Colossal Gemblade,Comically Large Spoon,Devil's Deed,Dragon Slayer,Excalibur,Great Sword,Kinmon Kamagatana,Sharktooth Odachi",4.88:'Hammer,Otsuchi',5.46:'Skull Crusher'}),
+    'Dagger':(6,{2.61:"Shark's Fangs",2.79:'Kunai,Tanto',2.89:'Curved Dagger,Jingle Dagger',3.26:'Cultist Dagger,Dagger,Damascus Dagger,Falchion Knife,Gladius Dagger',3.41:'Jitte',3.57:'Hook'}),
+    'Axe':(4,{3.75:'Axe,Battleaxe,Curved Handle Axe,Duskwing Cleaver,Ornate Short Axe,Spade Armed Axe'}),
+    'Sword & Shield':(4,{3.00:"Knight's Bulwark,Rosethorn"}),
+    'Great Axe':(3,{4.17:'Sun Great Axe',4.54:'Wyvern Axe',4.75:'Reaper Scythe,Scythe',4.98:'Anchored Straight Blade,Greater Battle Axe',5.23:"Batwing Reaver,Double Battle Axe,Executioner's Greataxe"}),
+    'Katana':(5,{3.13:'Reindeer Katana,Washi-maru',3.40:'Kurokiba-gatana',3.71:'Juto Katana,Straight Edge Katana,Uchigatana',3.89:'Tachi'}),
+    'Great Sword':(4,{4.62:"Anchored Greatsword,Jack's Crest,The Carver",5.05:'Crusader Sword',5.30:'Zweihander',5.58:"Dark Knight's Greatsword,Long Sword"}),
+    'Gauntlet':(4,{2.32:"Dark Knight's Gauntlets,Savage Claws",2.49:'Ironhand',2.82:'Boxing Gloves',3.27:'Relevator'}),
+    'Halberd':(3,{3.31:"Fangtian,Halberd,Royal Guardian's Glaive,Spiked Halberd"}),
+}
+
+
+def real_intervals(weapons):
+    """The average seconds a hit, with the whole combo in it, in place of the wiki's (`listed`: the game's own gear score still goes by that one). A weapon that is not in COMBOS keeps the wiki's and is named."""
+    seconds = {(kind, n): combo / hits for kind, (hits, groups) in COMBOS.items() for combo, names in groups.items() for n in names.split(",")}
+    for w in weapons:
+        if (w["type"], w["name"]) in seconds:
+            w["listed"], w["interval"] = w["interval"], round(seconds[w["type"], w["name"]], 4)
+        else:
+            print("no measured combo, the wiki's attack speed is used (a bit too fast):", w["name"])
+
+
 def main():
     pages = get([f"Data:{n}.json" for n in JSON_PAGES] + [f"Module:{n}/Data" for n in MODULES.values()]
                 + ["Module:TowerOfHell/Rewards", "Module:Accessories/SubStats/Data", "MediaWiki:ForgeCalculator.js", "Weapon Mastery"])
     calc = {n[0].lower() + n[1:]: json.loads(pages[f"Data:{n}.json"]) for n in JSON_PAGES}
+    real_intervals(calc["weapons"]["weapons"])
     # (the wiki's calculator says 30%, its page of the ore and the ore's text at 10% and 30% of the mix say 50%)
     next(o for o in calc["ores"]["ores"] if o["name"] == "Frost Star")["stats"]["glacier_chance"] = {"base": 50.0, "max": 50.0, "divisor": 100}
     # (the wiki says 60% from 10% of the mix on; a build maker in the Discord tested that the chance grows with the share, 2026-12-27)

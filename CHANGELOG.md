@@ -6,6 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-30 - Calculator: measured attack speeds and two corrected skills
+- Attack speed: every weapon now counts its whole combo, with the pause after the last hit. The wiki's numbers leave that pause out, so damage a second was too high: by 2 to 5% for most weapons, more for daggers and gauntlets. Measured in the game for all 100 weapons (credit: lolo0510p). Boss health bars recorded in our own raids agree better with these than with the old ones.
+- Skills, tested again by Aloh: Wavecut (Great Sword) deals 2.69 hits instead of 4.8, Armorbreaker (Halberd) 7.1 instead of 5.76. Great Swords lose about 10% damage, halberds gain about 5%.
+- Gear score stays as it was: the game's own number leaves the pause out too.
+- Raids: with a Great Sword the macro no longer uses Wavecut (it skips skills under 3 hits of damage).
+
 ## 2026-12-30 - Raids: a second mode to choose, "wait for the crowd"
 - New, not tried live yet, and off unless you choose it: in waves 1 to 7 the macro stands still without swinging until the enemies are around you, then hits them all at once. That is meant for a weapon with Fireatacckite: its Supernova pulls everybody in. A tester found it faster by hand.
 - Choose it in the app under Settings, Raids, Raid mode ("Tried and tested" stays the default), or in the old launcher as "Raids, new: wait for the crowd". By hand: `--gather`.

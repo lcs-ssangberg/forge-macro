@@ -14,6 +14,9 @@ const deed = (enhance, extra) => Calc.evaluate(G, Object.assign({ weapon: { name
 near(deed(0).forged_damage / x27.multiplier * 27, 1663.2);
 near(deed(9).forged_damage / x27.multiplier * 27, 2494.8);
 
+// seconds a hit have the whole combo in them (measured for all 100 weapons, 2026-12-30): Excalibur 3 hits in 4.41 s, Washi-maru 5 in 3.13 s
+for (const [n, s] of [['Excalibur', 4.41 / 3], ['Washi-maru', 3.13 / 5]]) near(data.calc.weapons.weapons.find(w => w.name === n).interval, s);
+
 // the simulated fight: near the calculator in a long fight, the same answer each time, skills ready at the start, and Kitsune's bonuses on top of the caps
 {
   const Sim = require('../app/sim.js'), ores = [['Fireatacckite', 15], ['Frost Star', 15], ['Kitsunite', 15], ['Bismuth', 5]], items = { weapon: { name: 'Excalibur', ores, enhance: 9, rows: [['lethality', 300], ['atk_speed', 150], ['crit_chance', 60]] } };
