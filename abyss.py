@@ -579,7 +579,7 @@ class Macro:
         """Degrees on the compass (N 0, E 90, S 180), or None. The letters run the other way round on this compass: turning right goes E, NE, N."""
         dirs = {"N": 0, "NE": 45, "E": 90, "SE": 135, "S": 180, "SW": 225, "W": 270, "NW": 315}
         c = crop(im, 575, 38, 870, 68, WIDE).astype(int)
-        grey = c.max(axis=2)
+        grey = c[:, :, 1].copy()                                           # green: a purple aura is as bright as the letters in blue (2026-12-30)
         grey[c[:, :, 2] - c[:, :, 0] > 40] = int(np.median(grey))          # the gold marks (quests, the forge) lie on the letters
         grey = np.clip((grey - np.median(grey)) * 1.5, 0, 255).astype(np.uint8)
         for x, y, w, h, t in inventory.loot.ocr(cv2.cvtColor(255 - cv2.copyMakeBorder(grey, 40, 40, 0, 0, cv2.BORDER_CONSTANT), cv2.COLOR_GRAY2BGR), 2.5):
@@ -590,7 +590,7 @@ class Macro:
 
     def south_x(self, im):     # the middle of the big letter nearest to the arrow
         c = cv2.resize(crop(im, 640, 38, 800, 63, WIDE), (640, 100), interpolation=cv2.INTER_AREA).astype(int)
-        grey = c.max(axis=2) - np.median(c.max(axis=2))
+        grey = c[:, :, 1] - np.median(c[:, :, 1])
         grey[c[:, :, 2] - c[:, :, 0] > 40] = 0
         st = cv2.connectedComponentsWithStats((grey > 45).astype(np.uint8))[2][1:]
         st = [q for q in st if q[3] > 40 and 20 < q[2] < 90]
@@ -599,6 +599,7 @@ class Macro:
     def go_in(self):
         """From the main world or the lobby: Events, The Abyss, TELEPORT, south, over the bridge into the cage lift, E, ENTER ABYSS."""
         log("going to the Abyss")
+        self.zoom("o")                               # (after a try that failed it is in first person, where the click on TELEPORT did nothing: 2026-12-30)
         fresh = False
         for _ in range(6):
             if "event" not in read(self.grab(), 285, 225, 480, 270).lower():

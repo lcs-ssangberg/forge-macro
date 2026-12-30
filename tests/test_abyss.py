@@ -189,4 +189,8 @@ for floors, tries in (([91, 91, 93, 94, 91, 96, 91, 92, 91, 95, 91, 91], 9), ([8
     except A.Paused:
         gave_up = False
     assert (m.retries if gave_up else None) == tries, (floors, gave_up, m.retries)
+# the compass with the player's purple aura behind it: the letters say E, a little to the left of the arrow (2026-12-30)
+sky = np.zeros((900, 1440, 3), np.uint8)
+sky[34:72, 560:885] = cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)), "abyss_compass_purple.png"))
+assert abs(A.Macro.heading(None, sky) - 85) < 3 and abs(A.Macro.south_x(None, sky) - 707.5) < 2, (A.Macro.heading(None, sky), A.Macro.south_x(None, sky))
 print("abyss: all right")

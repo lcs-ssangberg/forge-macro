@@ -14,6 +14,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Gear score stays as it was: the game's own number leaves the pause out too.
 - Raids: with a Great Sword the macro no longer uses Wavecut (it skips skills under 3 hits of damage).
 
+## 2026-12-30 - Abyss: finds the way in with a bright aura on
+- With a purple aura on your character it could not read the compass in the lobby, and after that its click on TELEPORT did nothing. Now it reads the letters through the aura and zooms out before it travels. Worked live on 2026-12-30.
+
 ## 2026-12-30 - Raids: a second mode to choose, "wait for the crowd"
 - New, not tried live yet, and off unless you choose it: in waves 1 to 7 the macro stands still without swinging until the enemies are around you, then hits them all at once. That is meant for a weapon with Fireatacckite: its Supernova pulls everybody in. A tester found it faster by hand.
 - Choose it in the app under Settings, Raids, Raid mode ("Tried and tested" stays the default), or in the old launcher as "Raids, new: wait for the crowd". By hand: `--gather`.
