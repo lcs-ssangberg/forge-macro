@@ -9,9 +9,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## 2026-12-30 - Calculator: measured attack speeds and two corrected skills
 - Attack speed: every weapon now counts its whole combo, with the pause after the last hit. The wiki's numbers leave that pause out, so swings were 3 to 8% too fast (daggers and gauntlets 10 to 21%). The best builds lose 0.3 to 4% damage a second. Measured in the game for all 100 weapons (credit: lolo0510p). Boss health bars recorded in our own raids agree better with these than with the old ones.
 - Skills, tested again by Aloh: Wavecut (Great Sword) deals 2.69 hits instead of 4.8, Armorbreaker (Halberd) 7.1 instead of 5.76. Great Swords lose about 10% damage, halberds gain 2 to 5%.
+- **Rockshoot** (Mace) deals 6.8 hits instead of 8: its three hits never all land on one enemy (measured by lolo0510p). Maces lose about 5% damage and go down in the Ranking; their best builds were searched again.
 - The Calculator page shows two damage numbers. **On a dummy**: your hits, what they set off, and skills, but nothing that only starts in a real fight (getting hit, Constellation, Heaven's Ascent, a Frost Wyrm's hunting bonus and breath). **In combat**: the average of a fight with everything counted. The Ranking goes by the in-combat number.
 - Optimizer: "Skill spam" is now called **Max DPS**, and "Most damage" (normal attacks only) is called **No skills**. They work as before.
 - Ranking: the best builds were searched again with the new numbers.
+- Ranking, new list **All weapons**: all 100 weapons, each in the best build of its own type, for macroing or playing, with or without Invertite. It takes the place of the lists "No Invertite" and "Late game". AlohTea's build on every weapon is now called "Same build".
 - Gear score stays as it was: the game's own number leaves the pause out too.
 - Raids: with a Great Sword the macro no longer uses Wavecut (it skips skills under 3 hits of damage).
 

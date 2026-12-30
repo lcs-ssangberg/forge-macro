@@ -542,12 +542,12 @@ assert.strictEqual(Calc.fullSet(Calc.ARMOR.map(s => nuke.items[s].name)), 'Shogu
 for (const s in Calc.ACCESSORIES) assert(nuke.items[s].name.startsWith('Eclipse'));
 });
 part(4, () => {   // the Ranking page: every ore exists, the lists leave out what they say, and each is sorted
-const known = G.data.calc.ores.ores.map(x => x.name), out = { end: [], noinv: ['Invertite'], late: ['Invertite', 'Aidaite', 'Ewalkerite'], base: [] }, first = {};
-for (const k in out) {
+const known = G.data.calc.ores.ores.map(x => x.name), first = {};
+for (const k of ['end', 'base']) {
   const b = Calc.rankingBuild(k), ores = Object.values(b.items).flatMap(i => (i.ores || []).map(x => x[0])), l = Calc.weapons(G, b.items, Object.assign({ with_skills: true, stars: false }, b.o), 'dps');
-  assert(ores.every(n => known.includes(n) && !out[k].includes(n)), k); assert(l.length === 100 && l[0].dps > 0 && l.every((x, i) => !i || l[i - 1].dps >= x.dps)); first[k] = l[0];
+  assert(ores.every(n => known.includes(n)), k); assert(l.length === 100 && l[0].dps > 0 && l.every((x, i) => !i || l[i - 1].dps >= x.dps)); first[k] = l[0];
 }
-assert(first.end.dps > first.noinv.dps && first.noinv.dps > first.late.dps && first.late.dps > first.base.dps); assert.strictEqual(first.end.name, "Executioner's Greataxe"); assert(first.end.skills.length);
+assert(first.end.dps > first.base.dps); assert.strictEqual(first.end.name, "Executioner's Greataxe"); assert(first.end.skills.length);
 console.log('ranking', Object.values(first).map(x => `${x.name} ${Math.round(x.dps)}`).join(', '));
 });
 part(4, () => {   // the Ranking page's best builds (tools/make_builds.js): every type in every list, no ore a list leaves out, and playing yourself is never worse than macroing
@@ -563,6 +563,10 @@ for (const k in lists) {
   assert.deepStrictEqual(lists[k].map(r => r.type).sort(), types, k);
   for (const r of lists[k]) { assert.deepStrictEqual(Object.values(r.state.mix), Object.keys(r.state.mix).map(x => r.items[x].ores), 'a new search starts from the same build'); assert.strictEqual(G.game._weapon_index.get(r.items.weapon.name).type, r.type); assert(Object.values(r.items).flatMap(i => i.ores || []).every(x => known.includes(x[0]) && !out.includes(x[0])), k + r.type); }
 }
+for (const r of lists.macro) {   // "All weapons": each in the build of its type, where that build's own weapon is the best one
+  const l = Calc.weapons(G, r.items, r.o, 'dps', r.type); assert(l.length && l.every(w => w.type === r.type)); assert.strictEqual(l[0].name, r.items.weapon.name);
+}
+assert.strictEqual(lists.macro.reduce((n, r) => n + Calc.weapons(G, r.items, r.o, 'dps', r.type).length, 0), 100);
 for (const t of types) {
   for (const x of ['', '_noinv', '_late']) assert(value(of('play' + x, t), 'total_dps') >= value(of('macro' + x, t), 'total_dps') * 0.9999, t + x);
   assert(value(of('balance_play', t), 'balance') >= value(of('balance', t), 'balance') * 0.9999, t); assert(value(of('nuke', t), 'nuke') > value(of('macro', t), 'nuke') && value(of('tank', t), 'ehp') > value(of('balance', t), 'ehp'), t);

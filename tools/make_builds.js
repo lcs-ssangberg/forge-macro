@@ -19,7 +19,7 @@ function search({ list, weapon, seed, from }) {
 if (!isMainThread) parentPort.postMessage(search(workerData));
 else (async () => {
   os.setPriority(os.constants.priority.PRIORITY_LOW);
-  const key = crypto.createHash('md5').update(fs.readFileSync(path.join(APP, 'data.json')) + fs.readFileSync(path.join(APP, 'engine.js')) + Calc.evaluate + Calc.bestBuild).digest('hex').slice(0, 10);
+  const key = crypto.createHash('md5').update(fs.readFileSync(path.join(APP, 'data.json')) + fs.readFileSync(path.join(APP, 'engine.js')) + fs.readFileSync(path.join(APP, 'calc.js'))).digest('hex').slice(0, 10);
   const KEEP = path.join(process.env.LOCALAPPDATA, 'ForgeMacro', 'build_search', key), threads = Array(+process.argv[2] || 6).fill();
   fs.mkdirSync(KEEP, { recursive: true });
   const saved = name => path.join(KEEP, name.replace(/[^\w.-]/g, '_') + '.json'), t0 = Date.now();

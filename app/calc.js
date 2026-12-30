@@ -34,11 +34,12 @@ var Calc = (function (E) {
   // Roll Dice: a first hit of 4.64, then 1.74 x (what the die shows + 2), a 6 counting as 7 (54 casts on the DPS dummy, hits of 225.87, 2026-12-28: always 1,048 first, then 1,179 / 1,572 / 1,965 / 2,358 / 2,751 / 3,537)
   // The die tries for a 6, then a 5, and so on; Luck at its most doubles each of those chances (the user, 2026-12-27): 4.67 on average in place of 3.5, if it is a fair die
   // Wavecut (the sheet: 4.8) and Armorbreaker (5.76): tested again by the sheet's maker, 2026-12-30
+  // Rockshoot (the sheet: 8): 6.8 on a mob, 5 on a boss, its 3 hits never all land on one enemy (measured by lolo0510p, the user confirms, 2026-12-30)
   var SKILLS = {
     'Trick Spinner': [0, 7.2, 1.525, 2], 'Mutilate': [40, 13.08, 1.942, 12], 'Roll Dice': [70, 14.5, 1.392, 2], 'Gap Closer': [0, 9, 1.154, 1], 'Leap Strike': [40, 5.2, 0.769, 1],
     'Fourfold Slash': [70, 15.72, 2.215, 5], 'Lightning Flash': [0, 8.4, 0.485, 2], 'Ishigiri': [40, 13.44, 0.862, 2], 'Rolling Slash': [70, 9.4, 0.831, 1], 'Wavecut': [0, 2.69, 1.071, 2],
     'Strikedown': [40, 4.8, 1.714, 3], 'Excalibur': [70, 7.2, 1.714, 1], 'Coresplitter': [0, 3.32, 1.202, 3], 'Earthbreaker': [40, 5.6, 1.44, 2], 'Unstoppable Force': [70, 5.48, 2.69, 11],
-    'Thousand Punch': [0, 11.04, 0.972, 8], 'Dragon Kick': [40, 6.1, 1.056, 1], 'Falling Axekick': [70, 10.19, 1.528, 1], 'Batter': [0, 3.2, 1.19, 1], 'Rockshoot': [40, 8, 1.262, 3],
+    'Thousand Punch': [0, 11.04, 0.972, 8], 'Dragon Kick': [40, 6.1, 1.056, 1], 'Falling Axekick': [70, 10.19, 1.528, 1], 'Batter': [0, 3.2, 1.19, 1], 'Rockshoot': [40, 6.8, 1.262, 3],
     'Groundbreaker': [70, 8.16, 1.964, 4], 'Rampage': [0, 6.48, 2.115, 5], 'War Cry': [40, 1.52, 1.923, 1], 'Leviathan Throw': [70, 9.92, 1.5, 3], 'Machbreaker': [0, 5.82, 1.923, 8],
     'Lightning Strike': [40, 4.8, 1.282, 4], 'Angel Split': [70, 7.52, 1.282, 1], 'Mightfall': [0, 3.68, 1.55, 2], 'Windcaller': [40, 5.2, 1.786, 1], 'Giant Slayer': [70, 0, 2.607, 1],
     'Guillotine': [0, 2.68, 1, 1], 'Executioner': [40, 6.31, 1.607, 4], 'Armorbreaker': [70, 7.1, 1.964, 3], 'Push Slash': [0, 4.64, 1.154, 2], 'Shield Charge': [40, 4.87, 1, 1], 'Tauntcry': [70, 1.52, 2.5, 1]
@@ -1080,8 +1081,8 @@ var Calc = (function (E) {
   }
 
   /* The setup with every weapon, the best first: the same mix of ores, runes and level, and an earring for that type. */
-  function weapons(G, items, o, objective) {
-    return G.data.calc.weapons.weapons.map(function (w) {
+  function weapons(G, items, o, objective, type) {   // (type: only the weapons of it)
+    return G.data.calc.weapons.weapons.filter(function (w) { return !type || w.type === type; }).map(function (w) {
       var set = Object.assign({}, items, { weapon: w.name === items.weapon.name ? items.weapon : Object.assign({}, items.weapon, { name: w.name, ratio: true, total: undefined, made: false }) });
       if (items.earring && items.earring.stat) { set.earring = Object.assign({}, items.earring, { stat: w.type }); }
       var r = evaluate(G, set, o);
@@ -1089,15 +1090,10 @@ var Calc = (function (E) {
     }).sort(function (a, b) { return b.value - a.value; });
   }
 
-  /* The lists of the Ranking page: every weapon with the same build. "end" is the build AlohTea ranks with; in the two below it the ores somebody hasn't got
-     are swapped for the ones that give the most damage instead (tried one by one on four kinds of weapons, 2026-12-28), so those are our own builds. */
+  /* The Ranking page's "Same build": the build AlohTea ranks with */
   var RANKING = {
     end: { weapon: 'Fireatacckite 30 Invertite 30 Frost Star 30 Bismuth 10', helmet: 'Invertite 12 Takenokoishi 12 Aidaite 12 Galaxite 4', chestplate: 'Aidaite 18 Fierce Jade 18 Invertite 18 Bizzarite 6',
-      leggings: 'Aidaite 15 Invertite 15 Fierce Jade 15 Ewalkerite 5', golem1: 'Aidaite 3 Moon Stone 3 Invertite 3 Bismuth 1' },
-    noinv: { weapon: 'Fireatacckite 30 Kitsunite 30 Frost Star 30 Bismuth 10', helmet: 'Vanegos 12 Takenokoishi 12 Aidaite 12 Galaxite 4', chestplate: 'Aidaite 18 Fierce Jade 18 Vooite 18 Bizzarite 6',
-      leggings: 'Aidaite 15 Bizzarite 15 Fierce Jade 15 Ewalkerite 5', golem1: 'Aidaite 3 Moon Stone 3 Frost Star 3 Bismuth 1' },
-    late: { weapon: 'Fireatacckite 30 Kitsunite 30 Frost Star 30 Bismuth 10', helmet: 'Frost Core 12 Takenokoishi 12 Bizzarite 12 Galaxite 4', chestplate: 'Vooite 18 Fierce Jade 18 Frost Core 18 Bizzarite 6',
-      leggings: 'Vooite 15 Frost Core 15 Fierce Jade 15 Bismuth 5', golem1: 'Kitsunite 3 Moon Stone 3 Supermassive Black Hole 3 Bismuth 1' }
+      leggings: 'Aidaite 15 Invertite 15 Fierce Jade 15 Ewalkerite 5', golem1: 'Aidaite 3 Moon Stone 3 Invertite 3 Bismuth 1' }
   };
   function rankingBuild(name) {   // 'base': the bare weapon
     var plain = { ores: [], rows: [], quality: 100, enhance: 0 };
