@@ -6,12 +6,12 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
-## 2026-12-29 - Guild boss: hits it on every side, and the times follow your time zone (only on dev)
+## 2026-12-29 - Guild boss: hits it on every side, and the times follow your time zone
 - It missed the guild boss at 2:00: it ran past it and hit the wall behind. Now it stops where the boss stands and swings to every side until it has hit it. Not tried at a real boss yet.
 - When you travel, the guild boss times in the app change to your new local time by themselves, and the raids macro and the Abyss go at the right moment. Times saved before this stay on your PC's clock, until you change them once in the app.
 - Hit live on 2026-12-30 at 3:00 (Tokyo): 5 seconds after the boss came.
 
-## 2026-12-29 - Raids: it walks to the enemies (only on dev, being tuned)
+## 2026-12-29 - Raids: it walks to the enemies (still being tuned)
 - The macro finds the enemies by the name plates above their heads, turns to the nearest one, sprints to it and keeps hitting it. It does that in every wave, so a boss that stays far away or jumps behind you no longer costs 10 to 20 seconds.
 - The camera is zoomed out at the start of a raid (keys I and O), so it sees what is behind you.
 - Waves 2 to 7: the skill with the shortest cast goes into the crowd once it is around you.
@@ -22,7 +22,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Only tried at 2880x1800 so far. `--no-hunt` = the way it was.
 - Watchdog: it also lets go of the arrow keys and Shift when it restarts the macro. Guild boss: it tries again when the inventory does not open while it changes the loadout.
 
-## 2026-12-30 - Raids: less waiting between raids (only on dev)
+## 2026-12-30 - Raids: less waiting between raids
 - Wave 10: it keeps seeing the last boss when that one is nearly dead. A purple "Spatial" Asura with little health left was invisible to it most of the time. Tested on recordings, not live yet.
 - A raid is noticed as soon as "CURRENT WAVE: 1" shows, 2 seconds before the enemies come, and also when "ENEMIES LEFT" is misread. One start in ten was noticed 7 to 17 seconds late.
 - Wave 8: it also sees a gold golem far away. Only grey ones were seen, and one gold golem took 25 seconds to find.
@@ -34,7 +34,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 - After a sale it read the whole inventory for the app (17 seconds). It now does that at most once an hour.
 - The list of rewards is scrolled once instead of twice when everything already fits (about 1 second a raid).
 
-## 2026-12-30 - Abyss: finds the last enemy up on the walkway (only on dev)
+## 2026-12-30 - Abyss: finds the last enemy up on the walkway
 - On the pit map the last enemy sometimes stays up by the cage, right behind the "FLOOR 15" text, and the macro did not look there: up to 100 seconds lost, or the whole floor again. Now it sees it there, steps sideways until it stands straight in front of the ramp, and runs up. It saves a picture of every step (climb_*.jpg).
 
 ## 2026-12-29 - Abyss: it gives up and goes to the raids
