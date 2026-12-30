@@ -9,7 +9,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## 2026-12-30 - Calculator: measured attack speeds and two corrected skills
 - Attack speed: every weapon now counts its whole combo, with the pause after the last hit. The wiki's numbers leave that pause out, so swings were 3 to 8% too fast (daggers and gauntlets 10 to 21%). The best builds lose 0.3 to 4% damage a second. Measured in the game for all 100 weapons (credit: lolo0510p). Boss health bars recorded in our own raids agree better with these than with the old ones.
 - Skills, tested again by Aloh: Wavecut (Great Sword) deals 2.69 hits instead of 4.8, Armorbreaker (Halberd) 7.1 instead of 5.76. Great Swords lose about 10% damage, halberds gain 2 to 5%.
-- The Calculator page shows two damage numbers. **On a dummy**: your hits, what they set off, and skills, but nothing that only starts in a real fight (getting hit, Constellation, Heaven's Ascent, Polar Shift, sigils, a Frost Wyrm's hunting bonus and breath). **In combat**: the average of a fight with everything counted.
+- The Calculator page shows two damage numbers. **On a dummy**: your hits, what they set off, and skills, but nothing that only starts in a real fight (getting hit, Constellation, Heaven's Ascent, a Frost Wyrm's hunting bonus and breath). **In combat**: the average of a fight with everything counted.
 - Gear score stays as it was: the game's own number leaves the pause out too.
 - Raids: with a Great Sword the macro no longer uses Wavecut (it skips skills under 3 hits of damage).
 

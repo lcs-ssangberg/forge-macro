@@ -61,7 +61,10 @@ var Calc = (function (E) {
     var game = E.buildGameData(fight);
     // the same without what only builds up in a fight (sigils, Polar Shift, Constellation, Heaven's Ascent): the game's gear score leaves it out
     var calm = JSON.parse(JSON.stringify(data.calc));
-    var still = E.buildGameData(JSON.parse(JSON.stringify(calm)));   // (for a dummy: calm, at the real attack speeds)
+    // for a dummy: Polar Shift (the user, 2026-12-30) and sigils ("Attacking creates a sigil") work on it, Constellation and Heaven's Ascent ("in combat") do not
+    var quiet = JSON.parse(JSON.stringify(fight));
+    quiet.ores.ores.forEach(function (o) { if (o.armor_stats) { delete o.armor_stats.constellation; delete o.armor_stats.heavens_ascent; } });
+    var still = E.buildGameData(quiet);
     calm.weapons.weapons.forEach(function (w) { w.interval = w.listed || w.interval; });   // (the game's gear score leaves the pause after a combo out: 32,673 in the game, 2026-12-24)
     calm.ores.ores.forEach(function (o) {
       if (o.name === 'Frost Star') { ['lethality', 'crit_dmg', 'atk_speed'].forEach(function (k) { delete o.stats[k]; }); }
@@ -238,7 +241,7 @@ var Calc = (function (E) {
         b = r;
       }
     }
-    list.forEach(function (x, i) { if (x.name === 'Fireatacckite' && !o.dummy) { blast *= 1 + SIGIL_BLAST * SIGIL_TIME * strength(shares[i]); } });
+    list.forEach(function (x, i) { if (x.name === 'Fireatacckite') { blast *= 1 + SIGIL_BLAST * SIGIL_TIME * strength(shares[i]); } });
     if (blast > 1) { b.total_dps += b.explosion_dps * (blast - 1); b.explosion_dps *= blast; }
     // all four Eclipse pieces: Super Nova and Black Hole +60% (the wiki; that it needs all four: the user, 2026-12-27). Not Bismuth's Rainbow Wave, which the engine adds to the Black Hole
     // shortcut: that it multiplies, as the explosion bonus does, is not measured; correct it when somebody has seen it in the game

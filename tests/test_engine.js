@@ -38,6 +38,8 @@ for (const [n, s] of [['Excalibur', 4.41 / 3], ['Washi-maru', 3.13 / 5]]) near(d
 { const w = { weapon: { name: 'Excalibur', ores: [['Fireatacckite', 15], ['Frost Star', 15], ['Kitsunite', 15], ['Bismuth', 5]] }, chestplate: { name: "Juggernaut's Chestplate", ores: [['Aidaite', 20], ['Bizzarite', 20]] } };
   const on = (race, o) => Calc.evaluate(G, w, { race, with_skills: true, mastery: 100, dummy: true, ...o }), hard = { hits_taken: 5, damage_taken: 500, hp_missing: 90, allies: 4, blocks: 1 };
   for (const race of ['Frost Wyrm', 'Demon', 'Wendigo', 'Krampus', 'ArchAngel']) { near(on(race, hard).total_dps, on(race).total_dps); assert(on(race).total_dps < Calc.evaluate(G, w, { race, with_skills: true, mastery: 100 }).total_dps); assert(on(race).explosion_dps > 0 && !on(race).race_moves_dps && !on(race).cursed_aura_dps); }
+  near(on('', { stars: false }).total_dps, on('').total_dps); assert(G.still.game._ore_index.get('Bizzarite') && !data.calc.ores.ores.some(x => { const t = G.still.game._ore_index.get(x.name)?.armor_stats || {}; return t.constellation || t.heavens_ascent; }));   // (Constellation and Heaven's Ascent do not)
+  { const less = Calc.evaluate(G, { ...w, weapon: { ...w.weapon, ores: [['Fireatacckite', 15], ['Kitsunite', 30], ['Bismuth', 5]] } }, { dummy: true }), r = on(''); assert(r.atk_speed > less.atk_speed && r.crit_dmg > less.crit_dmg && r.prismatic_shift_dps > 0); }   // (Polar Shift and Prismatic Shift do work on it: the user, 2026-12-30)
   near(deed(0, {}).total_dps, Calc.evaluate(G, { weapon: { name: "Devil's Deed", ores: [[x27.name, 20]], quality: 100, enhance: 0 } }, { dummy: true }).total_dps); }
 
 // Armorbreaker: 30% more damage for 5 s after the cast, on everything; without it nothing changes, and the parts still add up
