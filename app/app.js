@@ -19,6 +19,8 @@ const ICONS = {   // drawn in a 24 x 24 box
 /* What the words mean: the "?" buttons and the Guide say the same */
 const WORDS = {
   'Damage a second': 'Everything you deal in a second on average: normal hits with their crits, effects that trigger on hit, your Golemites, and skills if they are counted.',
+  'Out of combat': 'What your profile\'s stats give: weapon damage, Lethality, crits and attack speed. No skills, no effects that trigger on hit, no Golemite attacks, and nothing that only builds up in a fight or works at night. It is the damage in the game\'s gear score, so it goes by the listed attack speed, without the pause after a combo.',
+  'In combat': 'The average over a whole fight: every effect counted for as often as it triggers, bonuses that build up, your Golemites, the pause after a combo, and skills used as soon as they are ready. Skills, night and how often you are hit follow your settings on this page.',
   'Simulated fight': 'Your fight played hit by hit with dice, hundreds of times: every crit, burn, cooldown and skill happens at its own moment. "Damage a second" is worked out with averages instead. Both use the same stats and the same rules of the game.',
   'Gear score': 'The number on your profile in the game: the square root of damage a second × health with damage reduction. Skills, shields, dodging, effects that trigger on hit and what only works at night don\'t count. The game may count a little differently, so it is "about".',
   Health: 'What your armor gives, times (1 + Vitality).',
@@ -591,6 +593,7 @@ function youFields() {
     tick('Count skills', !!o.with_skills, v => put('with_skills', v), 'Your two best skills, whenever they are ready.'),
     tick('Count constellations', o.stars !== false, v => put('stars', v), 'Aidaite in armor. On: your damage is a range, from the worst constellation to the best, each complete the whole fight. Everything that compares builds uses the average. How they really build up in a fight has not been measured.')];
 }
+const calmDps = r => r.gear_score ** 2 * (1 - r.defence.lasting / 100) / r.hp;   // the damage inside the game's gear score: √(this × health with damage reduction)
 function damageOf(r, items, o) {   // "180,000 – 210,000" when a constellation comes by chance, or one number
   const x = Calc.starRange(G, items, o);
   return x ? { text: `${fmt(x[0])} – ${fmt(x[1])}`, note: `${fmt(r.total_dps)} on average` } : { text: fmt(r.total_dps), note: '' };
@@ -746,7 +749,7 @@ function results(quick) {
   const r = Calc.evaluate(G, worn(), setup.o), d = r.defence, dmg = damageOf(r, worn(), setup.o);
   const parts = Object.entries(r).filter(([k, v]) => /_dps$/.test(k) && v > 0 && !['total_dps', 'min_dps', 'max_dps'].includes(k)).sort((a, b) => b[1] - a[1]);
   const line = (t, v, word) => h('div', { class: 'line' }, h('span', { class: 'dim' }, t, word && [' ', help(word)]), h('span', { class: 'num' }, v)), big = (t, v, cls, about) => h('div', {}, h('div', { class: 'dim small' }, t, about, ' ', help(t)), h('div', { class: 'big num ' + (cls || '') }, fmt(v)));
-  $('#sum').replaceChildren(h('div', {}, h('div', { class: 'dim small' }, 'Damage a second ', help('Damage a second')), h('div', { class: 'big num gold' }, dmg.text), dmg.note && h('div', { class: 'dim small' }, dmg.note)), big('Gear score', r.gear_score, '', ' (about)'), big('Health', r.hp, 'good'), big('EHP', r.ehp), big('Healing a second', r.heal_ps));
+  $('#sum').replaceChildren(big('Out of combat', calmDps(r), '', ' DPS'), h('div', {}, h('div', { class: 'dim small' }, 'In combat DPS ', help('In combat')), h('div', { class: 'big num gold' }, fmt(r.total_dps)), h('div', { class: 'dim small' }, r.skills_dps > 0 ? 'with skills' : 'no skills', dmg.note && `, ${dmg.text}`)), big('Gear score', r.gear_score, '', ' (about)'), big('Health', r.hp, 'good'), big('EHP', r.ehp), big('Healing a second', r.heal_ps));
   const cards = [h('div', { class: 'card' }, h('h3', {}, 'Damage'), line('Damage on the weapon', fmt(r.forged_damage, 1)), line('Ore multiplier', '×' + fmt(r.avg_power, 2), 'Multiplier'), line('Hits a second', fmt(r.attack_rate, 2)),
     setup.o.with_skills && line('Skills counted', r.skills_used.join(', ') || 'none: casting costs more than it adds'),
     r.skills_dps > 0 && line('Time not swinging, for skills', fmt(100 * r.skills_busy) + '%'),
