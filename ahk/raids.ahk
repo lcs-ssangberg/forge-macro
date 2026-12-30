@@ -192,6 +192,8 @@ while i <= A_Args.Length {
         HUNT := false
     else if a = "--gather"
         GATHER := true
+    else if a = "--gather-test"
+        gGatherTest := true
     else if a = "--record"
         REC := true
     else if a = "--capture-waves"
@@ -436,6 +438,13 @@ GoalReached() {   ; only when the user set a goal in the app ("Stop the raids wh
         Log("goal: could not be checked: " e.Message)
     }
     return false
+}
+
+NextGather() {   ; --gather-test: every raid another wait for the crowd, 0 = none (raid_stats.csv says which)
+    global GATHER, GATHER_MS
+    static waits := [0, 1500, 3000, 5000], i := Random(0, 3)
+    if gGatherTest
+        i := Mod(i, 4) + 1, GATHER := waits[i] > 0, GATHER_MS := waits[i] || GATHER_MS
 }
 
 CountRaid(res) {
@@ -1162,6 +1171,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     fmode := "spin", fAt := 0, fBase := -1, fDirI := 0, fRates := [], fBest := 0, holdAt := 0, fRescans := 0, fWave := -1
     swWas := false, swMode := "sweep", swSide := 0, swHeld := 0, swSideAt := Map(), swLaunchSeen := 0, swResSeen := 0, swLockRate := 0, swMiss := 0, swGrace := 0
     aimState := TURN_AIM ? TurnState() : "", turn := false
+    NextGather()
     lastSign := start                                 ; when the screen last showed anything of a raid
     BossBarsReset()
     ArenaBegin(n, camera)                    ; (the first raid of a cycle measures how the keys move the arena; every raid takes its reference picture)
@@ -1392,7 +1402,7 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
     for bw in [8, 9, 10]
         if waveAt.Has(bw)
             times .= "  wave " bw ": " ((waveAt.Has(bw + 1) ? waveAt[bw + 1] : A_TickCount) - waveAt[bw]) // 1000 " s;"
-    variant := turn ? (HUNT ? (GATHER ? "gather" : "hunt") : "turn") : FACING ? "facing" : (testRaid ? "facing-test" : (holdVar ? "hold" : "spin"))
+    variant := turn ? (HUNT ? (GATHER ? "gather" (gGatherTest ? GATHER_MS : "") : "hunt") : "turn") : FACING ? "facing" : (testRaid ? "facing-test" : (holdVar ? "hold" : "spin"))
     Log("raid " n " summary: " result ", " (A_TickCount - start) // 1000 " s, " variant " on the boss waves;" times)
     wt := ""
     for bw in [8, 9, 10]

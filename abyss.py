@@ -314,10 +314,14 @@ def ramp_line(im):
     return int(np.mean([x for _, x in rows])), float(lean)
 
 
+def boss_name(im):
+    return read(im, 560, 64, 880, 80, at=WIDE, scale=3).upper()
+
+
 def boss_eye(im):
     """What finds the boss of this floor, by the name over its bar: spikes, golem, or None (Hellbringer, or not read). Which boss is on which floor changes with
     every reset, each 12 hours (the user, 2026-12-30); it went by the floor's number before and lost a Behemoth on floor 40."""
-    name = read(im, 560, 64, 880, 80, at=WIDE, scale=3).upper()
+    name = boss_name(im)
     return spikes if "BEHEM" in name else golem if "GOLEM" in name else None
 
 
@@ -1291,7 +1295,8 @@ class Macro:
                         self.equip()
                     if f <= 90 or f % 10 == 0 or not self.meet():
                         self.leave_cage()
-                    if f % 10 == 0:
+                    # only him: he died in 17 s; golems and Behemoths took longer than the old way, and floor 90 killed us 8 times in a row (2026-12-30)
+                    if f % 10 == 0 and "HELLB" in boss_name(self.grab()):
                         self.raid_boss()
                     if self.fight() is not False:
                         log(f"floor {f} done in {time.time() - t:.0f} s")

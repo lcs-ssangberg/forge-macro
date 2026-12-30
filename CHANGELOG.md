@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-30 - Raids: a cooldown tracker for your skills
+- Each of your two skills now has its own timer, and is used as soon as it is ready and the boss is close. Before, there was one timer for both: in wave 9, X stood ready for about 7 seconds until Z was back.
+- Wave 8: it runs to the boss and uses Z as soon as it gets there, without waiting for a sword hit first. X still comes when Z missed.
+- The log says how much of the boss's health each skill took.
+
 ## 2026-12-30 - Roblox updates itself during a run
 - When Roblox disconnects with "Your version of Roblox may be out of date", the raids macro closes Roblox, starts it again (it updates itself then) and joins the game. Before, it looked for a Reconnect button that this message does not have. The Abyss macro does the same when joining again did not work the first time.
 
@@ -23,8 +28,8 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## 2026-12-30 - Raids: only Z on wave 8
 - X always came when the wave 8 boss was dead already, and then it was still on cooldown for wave 9. Now wave 8 gets only Z, and X only when Z missed (the boss lost less than 15%).
 
-## 2026-12-30 - Abyss: bosses are fought like in the raids
-- On every boss floor (10, 20, 30...) the raids macro's own boss logic takes over: it goes to the boss's name plate or its glow, turns only until its hits land, and uses both skills. Until now the Abyss never used your skills. If it can't hit the boss for 45 s, the old way goes on. Not tried live yet.
+## 2026-12-30 - Abyss: Hellbringer is fought like in the raids
+- When the boss of a floor is Hellbringer, the raids macro's own boss logic takes over: it turns only until its hits land, and uses both skills. He died in 17 seconds on floor 40. If it can't hit him for 45 s, the old way goes on. Golems and the Behemoth are fought the old way: tried live, the new one was slower on them and lost floor 90 eight times in a row.
 - The old way now knows the boss by its name, not by the floor: the bosses change with every reset. It could not find a Behemoth on floor 40.
 
 ## 2026-12-30 - Abyss: finds the way in with a bright aura on

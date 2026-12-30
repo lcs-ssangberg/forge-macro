@@ -122,6 +122,10 @@ Look(t, 9, [9, 0])
 Check(!BossClose(t, A_TickCount), "... near, but no strike yet: no skills")
 t.hitAt := A_TickCount
 Check(BossClose(t, A_TickCount), "... a strike landed: skills")
+t := New(), Look(t, 8, [7, 0])
+Check(BossClose(t, A_TickCount), "wave 8: at the boss, no strike yet: skill at once")
+Look(t, 8, [12, 0])
+Check(!BossClose(t, A_TickCount), "... not there yet: no skill")
 t := New(), t.upAt := 0, t.wave := 9, gStrikes := [], n9 := A_TickCount
 for k, f9 in [0.90, 0.90, 0.90, 0.88, 0.88]
     far9 := Strikes(t, [f9, -1], n9 + 100 * k)[1] || k > 1 && far9
@@ -162,6 +166,15 @@ Check(SkillOk(z, 8, false) && !SkillOk(x, 8, false) && SkillOk(x, 9, false) && S
 Check(SkillKeys(8, false).Length = 1 && SkillKeys(8, false)[1] = "z" && SkillKeys(9, false).Length = 2, "... also when the labels are not read")
 Check(ZMissed(8, 0.9, 0.83) && !ZMissed(8, 0.9, 0.4) && !ZMissed(8, 0.9, -1) && !ZMissed(9, 0.9, 0.9), "... z missed: the bar hardly fell")
 Check(SkillOk(x, 8, true) && SkillKeys(8, true).Length = 2, "... then x too")
+t := TurnState(), now := A_TickCount
+Check(SkillDue(t, 9, now), "the cooldown tracker: nothing read yet, look")
+TrackSkills(t, [{key: "z", dmg: 5.6, cast: 1.4, left: 12}, {key: "x", dmg: 9, cast: 2, left: 0}])
+Check(!SkillDue(t, 8, now + 1000) && SkillDue(t, 9, now + 1000), "... z on cooldown, x ready: nothing in wave 8, x at once in wave 9")
+Check(!SkillDue(t, 5, now + 1000, true) && SkillDue(t, 5, now + 12500, true) && SkillDue(t, 8, now + 12500), "... the crowd and wave 8 wait for z")
+t.xToo := true
+Check(SkillDue(t, 8, now + 1000), "... z missed in wave 8: x")
+t.skillAt := now + 3000
+Check(!SkillDue(t, 9, now + 1000), "... a press that failed: not for 3 s")
 Check(!CrowdWave(1) && CrowdWave(2) && CrowdWave(7) && !CrowdWave(8), "the crowd skill: waves 2 to 7")
 t := New(), Look(t, 5, [4, 0], [6, 3], [5, -4], [30, 0])
 Check(t.near = 3, "... three at the sword, a fourth far away: " t.near)
