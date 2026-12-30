@@ -149,7 +149,7 @@ class Macro:
                 only = name == "Guild boss only"
                 if only and not guild_boss()["times"]:
                     raise ValueError("Fill in when the guild boss comes first: Settings, Guild boss.")
-                self.dog = subprocess.Popen([loot.ahk_exe(), os.path.join(HERE, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", "0" if only else str(raid_hours())] + ["--guild-only"] * only + ["--old-aim"] * (not turn_aim()),
+                self.dog = subprocess.Popen([loot.ahk_exe(), os.path.join(HERE, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", "0" if only else str(raid_hours())] + ["--guild-only"] * only + ["--old-aim"] * (not turn_aim()) + ["--gather"] * gather(),
                                             cwd=HERE)
                 self.job, self.state, self.label = "raids", "running", "Guild boss only" if only else "Boss + raids"
                 self.say("[app] starting: " + self.label)
@@ -258,6 +258,10 @@ def raid_hours():
 
 def totem():
     return launcher.load_prefs().get("abyss_totem", "")   # the hotbar slot of the Vitality Totem, "" = none (read by abyss.py)
+
+
+def gather():
+    return launcher.load_prefs().get("raid_gather") is True   # (the new mode: only when you chose it)
 
 
 def turn_aim():
@@ -392,6 +396,8 @@ def save_setting(name, value):
         if not isinstance(value, int) or not 1 <= value <= 24:
             raise ValueError("a number of hours from 1 to 24")
         return launcher.save_prefs(dict(launcher.load_prefs(), raid_hours=value))
+    if name == "raid_gather":
+        return launcher.save_prefs(dict(launcher.load_prefs(), raid_gather=value is True))
     if name == "raid_turn_aim":
         return launcher.save_prefs(dict(launcher.load_prefs(), raid_turn_aim=value is True))
     if name == "abyss_totem":
@@ -602,7 +608,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return {}
         if name == "setup":
             return {"modes": [[m[0], m[2]] for m in launcher.MODES], "tools": [[t[0], t[2]] for t in launcher.TOOLS], "settings": settings(),
-                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "guild_boss": guild_boss(), "abyss_totem": totem(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr(), "shortcut": has_shortcut(), "exe": getattr(sys, "frozen", False)}
+                    "keys": launcher.KEYS, "raid_hours": raid_hours(), "raid_turn_aim": turn_aim(), "raid_gather": gather(), "guild_boss": guild_boss(), "abyss_totem": totem(), "discord": bool(notify().get("discord_webhook")), "git": is_git(), "version": version(), "ocr": has_ocr(), "shortcut": has_shortcut(), "exe": getattr(sys, "frozen", False)}
         if name == "loot":
             s = read_loot()
             return {"raids": s["raids"], "eclipse": s["eclipse"], "stash": s.get("stash"), "problem": s.get("problem"), "goal": raid_report.read("goal.json") or None}

@@ -36,6 +36,10 @@ HUNT_HIT := 10                 ; ... where a boss is when a strike lands (its pl
 HUNT_SKILL := 12               ; ... and close enough for the skills, without waiting for a strike: a skill that lands does 250,000-1,400,000, the sword about 40,000 a second (measured 2026-12-29)
 CROWD_WAVES := "2-7"           ; in these waves the skill with the shortest cast goes into the crowd as soon as it is there ("" = never): 47,000 health each, one Earthbreaker is 5 swings to all of them
 CROWD_NEAR := 6                ; ... that many plates near is the crowd (those behind each other are not seen). With 4 it went into the first 8 of 28, and the others came 3 s later
+GATHER := false                ; --gather: waves 1-7 stand still without swinging until the crowd is there, then hit: the Supernova's pull takes them all at once (a tester's speed runs, 2026-12-30: faster than swinging at the first ones; to be compared)
+GATHER_NEAR := 3, GATHER_SETTLE_MS := 1200   ; the crowd is there: that many plates near, and for so long not one more
+GATHER_MS := 5000              ; ... or this long after the first plate showed (47 recorded waves: most of them are round us 3-5 s after it)
+GATHER_BLIND_MS := 12000       ; ... or this long after the wave's number, whatever it sees
 gZoom := ZOOM_OUT             ; the presses of o now
 gStrikes := [], gSwings := []  ; the last strikes (health points) and the time between them (ms): kept from raid to raid
 TURN_GIVE_UP_MS := 45000       ; no hit in this long with a boss there: the old way for the rest of this raid (the wave 8 boss does not walk to the player at once, often not for 14-22 s: at 20 s it gave up on 15 of 78 raids, 2026-12-25)
@@ -189,7 +193,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false}
+TurnState() => {off: false, zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -255,6 +259,8 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     if t.hold && now - t.hitAt > TurnLostMs()
         t.hold := false, t.sideOk := false, t.searchAt := now, t.logged := false
     left := t.one ? bbSum : two ? Min(f[1], f[2]) : 0
+    if t.wait := live && GATHER && HUNT && Gathering(t, n, wave, now)
+        t.probeAt := t.sameAt := 0                    ; (nothing is hit now: that does not mean they are behind us)
     if !t.hold {
         if live && bbPresent && now - t.searchAt > 4000 && t.shotAt != t.searchAt && DirExist(shots := A_ScriptDir "\..\research\raids") {   ; a slow search: pictures of it, to find out why (only on the maker's PC: nobody else has that folder)
             t.shotAt := t.searchAt
@@ -275,9 +281,34 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     Sprint(gHeldKeys.Has("w") && t.away > HUNT_SPRINT)
     if bbPresent && wave >= SKILL_FROM_WAVE && now >= t.skillAt && BossClose(t, now) && (wave >= SKILL_SPAM_WAVE || bbSum > TURN_SKILL_MIN_BAR)
         TurnSkills(t, n, wave)
-    if CrowdWave(wave) && now >= t.skillAt && t.near >= CROWD_NEAR
+    if !t.wait && CrowdWave(wave) && now >= t.skillAt && t.near >= CROWD_NEAR
         TurnSkills(t, n, wave, true)
     return true
+}
+
+Gathering(t, n, wave, now) {   ; --gather: true while it waits for the crowd of this wave (t.near, t.sawIt: from the look before)
+    if wave < 1 || wave >= BOSS_WAVE_FROM
+        return false
+    if wave != t.gWave
+        t.gWave := wave, t.gAt := now, t.gSeen := t.gMost := 0
+    if !t.gAt                                         ; (this wave's wait is over)
+        return false
+    if t.sawIt && !t.gSeen
+        t.gSeen := now
+    if t.near > t.gMost
+        t.gMost := t.near, t.gMostAt := now
+    if !(t.gMost >= GATHER_NEAR && now - t.gMostAt > GATHER_SETTLE_MS) && !(t.gSeen && now - t.gSeen > GATHER_MS) && now - t.gAt < GATHER_BLIND_MS
+        return true
+    Log("raid " n ", wave " wave ": hitting the crowd after " Round((now - t.gAt) / 1000, 1) " s (" (t.gSeen ? Round((now - t.gSeen) / 1000, 1) " s after the first one showed, " t.gMost " near" : "nobody seen") ")")
+    t.gAt := 0
+    return false
+}
+
+WalkOn(t) {
+    if t.wait
+        KeyUp("w")
+    else if !gHeldKeys.Has("w")
+        KeyDown("w")
 }
 
 BandOf(t, now) => t.one && now - t.plateAt < 400 && t.sawIt ? t.plateY : -1   ; one boss, in sight the look before: only round there
@@ -323,8 +354,7 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
         }
         if now < t.goTill {                           ; on the way to where it was
             if now >= t.facedAt - 150 {
-                if !gHeldKeys.Has("w")
-                    KeyDown("w")
+                WalkOn(t)
                 t.away := Max(HUNT_NEAR, (t.goTill - now) / 1000 * HUNT_SPEED + HUNT_NEAR)
             }
             return
@@ -334,8 +364,7 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
         since := now - (boss ? Max(t.searchAt, t.seenAt) : t.seenAt + 3700)   ; (the small waves: the pause between two of them is no search)
         if since > 0 && t.seenAt + boss && !t.hold && t.sideAt < 0 && Mod(since, HUNT_ROUND + HUNT_RUN) > HUNT_ROUND {   ; it is not round here: look elsewhere
             StopTurn(), t.away := 99
-            if !gHeldKeys.Has("w")
-                KeyDown("w")
+            WalkOn(t)
             return
         }
         KeyUp("w")
@@ -377,10 +406,9 @@ TurnHunt(t, wave, seen) {   ; turn the short way to the enemy that is reached so
         TurnTo(t.side, Abs(best.deg))
     else
         StopTurn()
-    if (walk || quiet > (boss ? 600 : 1300)) && Abs(best.deg) < 30 && !(boss && now - t.hitAt < 900) {
-        if !gHeldKeys.Has("w")
-            KeyDown("w")
-    } else
+    if (walk || quiet > (boss ? 600 : 1300)) && Abs(best.deg) < 30 && !(boss && now - t.hitAt < 900)
+        WalkOn(t)
+    else
         KeyUp("w")
 }
 

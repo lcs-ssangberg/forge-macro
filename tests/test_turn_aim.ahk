@@ -207,5 +207,24 @@ gStrikes := [4000], t := TurnState(), t.upAt := -9999, t.health[1] := 800000
 for ms in [0, 40, 80, 120, 160, 500, 540]
     Strikes(t, [ms < 80 ? 0.9 : 0.85, -1], ms)
 Check(Median(gStrikes) > 39000, "learned from the wrong thing first: one real strike puts it right")
+Wait(t, wave, looks) {   ; looks: [ms, enemies near, any in sight]... -> the ms at which it starts to hit, -1 = it still waits
+    for q in looks {
+        t.near := q[2], t.sawIt := q[3]
+        if !Gathering(t, 1, wave, 1000000 + q[1])
+            return q[1]
+    }
+    return -1
+}
+t := New()
+Check(Wait(t, 3, [[0, 0, 0], [3000, 0, 0], [4000, 0, 1], [5000, 2, 1], [6000, 4, 1], [6900, 5, 1], [7900, 5, 1], [8200, 5, 1]]) = 8200, "--gather: it waits while more and more enemies come, and hits when no more join")
+Check(!Gathering(t, 1, 3, 1009000), "... and goes on hitting for the rest of the wave")
+Check(Gathering(t, 1, 4, 1010000), "... and waits again in the next wave")
+Check(Wait(New(), 3, [[0, 0, 0], [3000, 0, 1], [7900, 1, 1], [8100, 1, 1]]) = 8100, "... only one comes near: 5 s after the first one showed")
+Check(Wait(New(), 3, [[0, 0, 0], [11900, 0, 0], [12100, 0, 0]]) = 12100, "... nobody seen at all: 12 s after the wave began")
+Check(!Gathering(New(), 1, 8, 1000000) && !Gathering(New(), 1, 0, 1000000), "... never on a boss wave, nor before the first wave is read")
+t := New(), t.wait := true
+Check(Look(t, 5, [35, 0]) = "" && Look(t, 5, [20, 30]) = "Right", "... while it waits it turns to them but does not walk")
+t.wait := false
+Check(Look(t, 5, [35, 0]) = "w LShift", "... and afterwards it goes to them again")
 FileAppend(bad ? bad " WRONG`n" : "all good`n", "*")
 ExitApp(bad ? 1 : 0)

@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-30 - Raids: a second mode to choose, "wait for the crowd"
+- New, not tried live yet, and off unless you choose it: in waves 1 to 7 the macro stands still without swinging until the enemies are around you, then hits them all at once. That is meant for a weapon with Fireatacckite: its Supernova pulls everybody in. A tester found it faster by hand.
+- Choose it in the app under Settings, Raids, Raid mode ("Tried and tested" stays the default), or in the old launcher as "Raids, new: wait for the crowd". By hand: `--gather`.
+- raid_stats.csv says "gather" for these raids and "hunt" for the tried and tested ones, so the two can be compared.
+
 ## 2026-12-29 - Guild boss: hits it on every side, and the times follow your time zone
 - It missed the guild boss at 2:00: it ran past it and hit the wall behind. Now it stops where the boss stands and swings to every side until it has hit it. Not tried at a real boss yet.
 - When you travel, the guild boss times in the app change to your new local time by themselves, and the raids macro and the Abyss go at the right moment. Times saved before this stay on your PC's clock, until you change them once in the app.

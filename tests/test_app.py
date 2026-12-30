@@ -197,6 +197,7 @@ assert order == ["first", "second"], order
 # --- what the old launcher could do: raid hours, Discord messages (the link is never given back), and no update over a git folder
 assert ask("/api/setting", {"id": "raid_hours", "value": 5})[0] == 200 and ask("/api/setting", {"id": "raid_hours", "value": 99})[0] == 400
 assert forge_app.turn_aim() is True and ask("/api/setting", {"id": "raid_turn_aim", "value": False})[0] == 200 and forge_app.turn_aim() is False
+assert forge_app.gather() is False
 UTC = time.localtime().tm_gmtoff // 60
 guild = lambda **k: ask("/api/setting", {"id": "guild_boss", "value": dict({"times": ["20:00", "08:00", "20:00"], "boss": 1, "after": 3}, **k)})[0]
 times = os.path.join(tmp, "guild_times.txt")
@@ -243,7 +244,11 @@ macro.start("raids", "Guild boss only")
 assert "--guild-only" in ran[-1] and ran[-1][ran[-1].index("--max-hours") + 1] == "0" and macro.label == "Guild boss only", ran[-1]
 macro.job = None
 macro.start("raids", "Boss + raids")
-assert "--guild-only" not in ran[-1] and ran[-1][ran[-1].index("--max-hours") + 1] == "5", ran[-1]
+assert "--guild-only" not in ran[-1] and ran[-1][ran[-1].index("--max-hours") + 1] == "5" and "--gather" not in ran[-1], ran[-1]
+macro.job = None
+assert ask("/api/setting", {"id": "raid_gather", "value": True})[0] == 200 and ask("/api/setup")[1]
+macro.start("raids", "Boss + raids")
+assert "--gather" in ran[-1], ran[-1]
 forge_app.subprocess.Popen, macro.job = real_popen, None
 # --- Forge.exe updates itself: only when GitHub has another version, on the branch it came from, and it opens as always without internet
 import io  # noqa: E402

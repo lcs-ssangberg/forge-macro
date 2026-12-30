@@ -20,6 +20,7 @@ MODES := [
     ["Mining: moon rocks only", "--moon-only", "MINING. Mines only the grey Moon rocks and leaves the yellow ones for you. Press Start, then Run / Pause."],
     ["Mining: record ores", "--all --record-ores", "MINING. Mines everything and saves close-ups of every yellow rock (for checking the ore colours). Press Start, then Run / Pause."],
     ["Raids: boss + 4 raids + sell", "(raids)", "RAIDS. Kills the boss, plays 4 raids, sells, and does it again. Turn on Shift Lock Switch in Roblox's own settings: it aims with it. Before you press Start: be in the game on the island with Roblox in FULLSCREEN (F11). Then leave the mouse and keyboard alone. It starts by itself: Stop (or F8) ends it."],
+    ["Raids, new: wait for the crowd", "(raids-gather)", "RAIDS as above, still being tested: in waves 1 to 7 it waits until the enemies are around you, then hits them all at once. For a weapon with Fireatacckite (Supernova)."],
     ["Raids with the old aiming", "(raids-old)", "RAIDS as above, with the way of aiming from before: it faces one side after the other, without shift lock, and uses one skill."],
 ]
 
@@ -110,7 +111,7 @@ HotkeyName(which, default) {  ; the key names in config.json (hotkeys section), 
 Start() {
     mode := MODES[modeBox.Value]
     if InStr(mode[2], "(raids") = 1
-        return StartRaids(mode[1], mode[2] = "(raids-old)" ? " --old-aim" : "")
+        return StartRaids(mode[1], mode[2] = "(raids-old)" ? " --old-aim" : mode[2] = "(raids-gather)" ? " --gather" : "")
     Launch("macro", "forge_topdown.py " mode[2], true, "paused", mode[1])  ; it starts paused: Run / Pause (or the key in Roblox) sets it going
 }
 

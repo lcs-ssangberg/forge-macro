@@ -1405,7 +1405,7 @@ def raids():
     here = os.path.dirname(os.path.abspath(__file__))
     log("starting the raids macro")
     subprocess.Popen([ahk, os.path.join(here, "ahk", "watchdog.ahk"), "--live", "--cycles", "0", "--max-hours", str(prefs.get("raid_hours", 8))]
-                     + ["--old-aim"] * (prefs.get("raid_turn_aim") is False), cwd=here)
+                     + ["--old-aim"] * (prefs.get("raid_turn_aim") is False) + ["--gather"] * (prefs.get("raid_gather") is True), cwd=here)
 
 
 def main():
