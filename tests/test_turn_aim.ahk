@@ -197,6 +197,10 @@ t.xToo := true
 Check(SkillDue(t, 8, now + 1000), "... z missed in wave 8: x")
 t.skillAt := now + 3000
 Check(!SkillDue(t, 9, now + 1000), "... a press that failed: not for 3 s")
+m := {key: "z", name: "Mightfall", dmg: 3.68, cast: 1.55, left: 9}, w := {key: "x", name: "Windcaller", dmg: 5.2, cast: 1.786, left: 0}
+Check(CrowdSkill(m, w) && CrowdSkill(w, m) && !CrowdSkill({name: "Unstoppable Force", cast: 2}, m), "the crowd gets both skills of the Greataxe, never the dash")
+t := TurnState(), TrackSkills(t, [m, w])
+Check(SkillDue(t, 5, A_TickCount + 1000, true), "... Mightfall on cooldown, Windcaller ready: at once")
 Check(!CrowdWave(1) && CrowdWave(2) && CrowdWave(7) && !CrowdWave(8), "the crowd skill: waves 2 to 7")
 t := New(), Look(t, 5, [4, 0], [6, 3], [5, -4], [30, 0])
 Check(t.near = 3, "... three at the sword, a fourth far away: " t.near)

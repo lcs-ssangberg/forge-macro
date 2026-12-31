@@ -15,6 +15,7 @@ What changed in each version, newest first. To get the newest version, double-cl
 ## 2027-01-01 - Raids: skills that land, and one in every wave
 - A skill on a boss is only pressed right after a sword hit landed, now in wave 8 too. And after a skill that missed, the other one waits for the next hit: it used to go into the air as well.
 - With "wait for the crowd", 43 of 100 early waves got no skill, because the enemies stood behind each other and too few could be counted. Now two in sight are enough once the wait is over.
+- The early waves get both skills too, not only the quick one.
 - Wave 8 uses both skills. Only Unstoppable Force is still kept for wave 9.
 - "Go To Island" is clicked again when the first click got lost.
 

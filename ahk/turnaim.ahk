@@ -34,7 +34,7 @@ HUNT_SPRINT := 14              ; still further than this: sprint there without s
 HUNT_NEAR_BOSS := 8            ; waves 8-10: close enough to stop walking
 HUNT_HIT := 10                 ; ... where a boss is when a strike lands (its plate 100 px wide in 72 strikes, 2026-12-29; it was 140-175, so behind us, when nothing landed)
 HUNT_SKILL := 12               ; ... and close enough for the skills, without waiting for a strike: a skill that lands does 250,000-1,400,000, the sword about 40,000 a second (measured 2026-12-29)
-CROWD_WAVES := "2-7"           ; in these waves the skill with the shortest cast goes into the crowd as soon as it is there ("" = never): 47,000 health each, one Earthbreaker is 5 swings to all of them
+CROWD_WAVES := "2-7"           ; in these waves the skills (CrowdSkill) go into the crowd as soon as it is there ("" = never): 47,000 health each, one Earthbreaker is 5 swings to all of them
 CROWD_NEAR := 6                ; ... that many plates near is the crowd (those behind each other are not seen). With 4 it went into the first 8 of 28, and the others came 3 s later
 CROWD_WAITED := 2              ; ... with --gather, after its wait: they stand behind each other then (47 of 108 waves got no skill with 6, 2026-12-31)
 GATHER := false                ; --gather: waves 1-7 stand still without swinging until the crowd is there, then hit: the Supernova's pull takes them all at once (a tester's speed runs, 2026-12-30: faster than swinging at the first ones; to be compared)
@@ -464,11 +464,13 @@ TrackSkills(t, both) {   ; the cooldown tracker: when each of the two is ready a
     return both
 }
 
+CrowdSkill(k, other) => k.cast <= other.cast || k.name != "Unstoppable Force"   ; both into the crowd (Windcaller is back after 5 to 9 s, 2027-01-01), but not the long dash
+
 SkillDue(t, wave, now, crowd := false) {   ; is one ready that may be used in this wave? Each by its own cooldown: with one time for both, x stood ready until z was back, 7 s into wave 9 (2026-12-30)
     if now < t.skillAt                                ; (a press that failed, or labels that were not read)
         return false
     for i, k in t.cd
-        if SkillOk(k, wave, t.xToo) && now >= k.at && !(crowd && k.cast > t.cd[3 - i].cast)
+        if SkillOk(k, wave, t.xToo) && now >= k.at && !(crowd && !CrowdSkill(k, t.cd[3 - i]))
             return true
     return !t.cd.Length
 }
@@ -512,14 +514,14 @@ AimSkill(t, wave, ms) {   ; true: the boss is in front of us and in reach, press
     return ok
 }
 
-TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stronger one first. `crowd`: only the one with the shortest cast
+TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stronger one first. `crowd`: see CrowdSkill
     both := TrackSkills(t, ReadSkillsTwice()), ready := [], was := bbSum
     if crowd {
         if !both.Length || Min(both[1].dmg, both[2].dmg) < TURN_SKILL_MIN_DMG {
             t.skillAt := A_TickCount + 700
             return
         }
-        both := [both[1].cast <= both[2].cast ? both[1] : both[2]]
+        both := CrowdSkill(both[1], both[2]) ? CrowdSkill(both[2], both[1]) ? both : [both[1]] : [both[2]]
     }
     for k in both
         if !SkillOk(k, wave, t.xToo)
