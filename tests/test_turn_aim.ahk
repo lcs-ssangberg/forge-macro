@@ -120,7 +120,7 @@ Look(t, 9, [6, -8])
 Check(!BossClose(t, A_TickCount), "... close but at our side: no skills yet")
 Look(t, 9, [9, 0])
 Check(!BossClose(t, A_TickCount), "... near, but no strike yet: no skills")
-t.hitAt := A_TickCount
+t.hitAt := t.struckAt := A_TickCount
 Check(BossClose(t, A_TickCount), "... a strike landed: skills")
 t := New(), Look(t, 8, [7, 0])
 Check(BossClose(t, A_TickCount), "wave 8: at the boss, no strike yet: skill at once")
@@ -130,8 +130,12 @@ Look(t, 8, [2, 0])
 Check(!BossClose(t, A_TickCount), "... on top of it: it may be behind us, a strike first")
 t := New(), Look(t, 9, [2, 0])
 Check(!InFront(t, A_TickCount), "a boss on top of us, no strike: keep the skill")
-t.hitAt := A_TickCount
+t.hitAt := t.struckAt := A_TickCount
 Check(InFront(t, A_TickCount), "... a strike landed: press it")
+t.struckAt := 0, t.hold := true
+Check(!InFront(t, A_TickCount) && !BossClose(t, A_TickCount), "... x dashed through it since: z waits for the next strike")
+t.seenAt := 0
+Check(!InFront(t, A_TickCount) && !BossClose(t, A_TickCount), "... also when its plate is not seen")
 t := New(), Look(t, 9, [7, 0])
 Check(InFront(t, A_TickCount), "the boss in front and near: press the skill")
 Look(t, 9, [20, 0])

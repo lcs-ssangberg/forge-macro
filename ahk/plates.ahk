@@ -193,6 +193,7 @@ AbyssGlow(c) => (r := c >> 16 & 255, g := c >> 8 & 255, b := c & 255, b > 190 &&
 ; Where something glows far away, in the picture Plates() took last: -0.5..0.5 of the width from the middle, "" for nothing. The arena is pure red and black, and
 ; the wave 8 golem stands beyond the reach of its plate (about 45 studs) and throws green and white shots for up to 15 s (2026-12-29).
 ; body: also the golem itself, grey in an arena without any green or blue: in sight about 2 s into wave 8, 5 s before the first strike, and it ran past it (2026-12-30).
+GolemColour(at, body) => (r := (c := NumGet(at, "uint")) >> 16 & 255, g := c >> 8 & 255, gb := Min(g, c & 255), (gb >= 9 && r < 4 * gb + 8) || (body && g >= 20 && r < Min(110, 3.2 * g)))
 Glow(body := false, half := 350) {   ; half: that far to each side of the middle it is ourselves (px at 2880): zoomed in our grey wings reach further (it chased its own wing for 20 s, and once to the edge: 8 minutes, 2026-12-30)
     if !IsObject(gPlateBits) || gPlateBits.band
         return ""
@@ -211,12 +212,12 @@ Glow(body := false, half := 350) {   ; half: that far to each side of the middle
         y += step
     }
     body := body && !gAbyss                           ; (everything there is blue: the sky would count)
-    y := body ? Round((560 - PLATE_TOP * 1800) * s) : v.h, y1 := gAbyss ? 0 : Min(v.h, Round((1010 - PLATE_TOP * 1800) * s)), side := Round(130 * s), all := 0   ; (the edges of the screen freeze over)
+    y := body ? Round((560 - PLATE_TOP * 1800) * s) : v.h, y1 := gAbyss ? 0 : Min(v.h - step, Round((1010 - PLATE_TOP * 1800) * s)), side := Round(130 * s), all := 0   ; (the edges of the screen freeze over)
     while y < y1 {
         x := y < (640 - PLATE_TOP * 1800) * s ? Round(0.225 * v.w) : side
         while x < v.w - side {
-            c := NumGet(p + (y * v.w + x) * 4, "uint"), r := c >> 16 & 255, g := c >> 8 & 255, gb := Min(g, c & 255)
-            if (gb >= 9 && r < 4 * gb + 8) || (body && g >= 20 && r < Min(110, 3.2 * g))   ; (or a gold one, far and dim, without blue: 24 s until the first hit, 2026-12-30. Brighter: the orange blocks of our own skill)
+            at := p + (y * v.w + x) * 4
+            if GolemColour(at, body) && GolemColour(at - 4 * step, body) && GolemColour(at + 4 * step, body) && GolemColour(at - 4 * step * v.w, body) && GolemColour(at + 4 * step * v.w, body)   ; (with its neighbours: the speckles of a dark wall drew it 15 s the wrong way, 2026-12-31. Or a gold one, far and dim, without blue: 24 s until the first hit, 2026-12-30. Brighter: the orange blocks of our own skill)
                 bins[x // long + 1] += 1, all++
             x += step
             if x > (1400 - half) * s && x < (1400 + half) * s           ; (ourselves, and "GO!")
