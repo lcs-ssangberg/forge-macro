@@ -1069,7 +1069,8 @@ var Calc = (function (E) {
   }
 
   /* The setup with every trait of its accessories this far (0 to 1) from the lowest to the highest roll at its level. */
-  function atRolls(G, items, o, far) {
+  function atRolls(G, items, o, far) { return evaluate(G, itemsAt(G, items, far), o); }
+  function itemsAt(G, items, far) {
     var set = Object.assign({}, items);
     Object.keys(ACCESSORIES).forEach(function (s) {
       var i = items[s] && Object.assign({}, items[s], { kind: s });
@@ -1077,7 +1078,7 @@ var Calc = (function (E) {
       var can = traits(G, Object.assign({}, i, { enhance: accLevel(G, i) }));
       set[s] = Object.assign(i, { rows: (i.rows || []).map(function (r) { var t = can.filter(function (t) { return t[0] === r[0] && +r[1] > 0; })[0]; return t ? [r[0], tenth(t[1] + far * (t[2] - t[1]))] : r; }) });
     });
-    return evaluate(G, set, o);
+    return set;
   }
 
   /* The setup with every weapon, the best first: the same mix of ores, runes and level, and an earring for that type. */
@@ -1259,7 +1260,7 @@ var Calc = (function (E) {
     return out.sort(function (x, y) { return y.value - x.value || y.ehp - x.ehp; }).slice(0, 10);
   }
 
-  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, improve: improve, atRolls: atRolls, weapons: weapons, rankingBuild: rankingBuild, readBuild: readBuild, evaluate: evaluate, starRange: starRange, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
+  return { load: load, bestRoll: bestRoll, traits: traits, accLevel: accLevel, enhanceTo: enhanceTo, mainAt: mainAt, sockets: sockets, RUNES: RUNES, missing: missing, newOres: newOres, bestBuild: bestBuild, LUCK: LUCK, rolls: rolls, upgrades: upgrades, fullSet: fullSet, armors: armors, races: races, improve: improve, atRolls: atRolls, itemsAt: itemsAt, weapons: weapons, rankingBuild: rankingBuild, readBuild: readBuild, evaluate: evaluate, starRange: starRange, breakdown: breakdown, optimize: optimize, strength: strength, setName: setName, pieceSlot: pieceSlot,
     accessorySet: accessorySet, lockCount: lockCount, oreCount: oreCount, amounts: amounts, looksLikeRatio: looksLikeRatio, multiplier: multiplier, mergeBuilds: mergeBuilds, OBJECTIVES: OBJECTIVES, BELT: BELT, SLOTS: SLOTS, ARMOR: ARMOR, ACCESSORIES: ACCESSORIES, STATS: STATS, MAX_ORES: MAX_ORES, CAP: CAP, SKILLS: SKILLS, SIGIL: SIGIL, SIGIL_TIME: SIGIL_TIME, SIGIL_BLAST: SIGIL_BLAST };
 })(typeof ForgeEngine !== 'undefined' ? ForgeEngine : require('./engine.js'));
 if (typeof module !== 'undefined') { module.exports = Calc; }

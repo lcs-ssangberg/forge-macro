@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-31 - Ranking: middle, high or max accessory rolls
+- The Ranking only had builds with max rolls, which almost nobody gets. Now you choose Middle (what you get on average), High or Max, and each has builds searched for those rolls: with lower rolls other traits and ores win, and the order of the weapons changes.
+- Constellations have their own checkbox there. Before, the Ranking took it from the setup open in the Calculator, so the same build could show other numbers than in the Optimizer. The best builds also show the damage from the worst to the best constellation.
+
 ## 2026-12-31 - Guild boss: it walks to the boss by its name
 - After the teleport it reads the boss's name on screen and turns towards it, instead of only running right for a fixed time. At 15:00 it ran past the boss and probably missed. At 21:00 it hit the boss about 5 seconds after the start.
 

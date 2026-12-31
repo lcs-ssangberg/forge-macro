@@ -557,7 +557,13 @@ for (const r of lists.play.concat(lists.nuke)) for (const k of ['total_dps', 'nu
   const at = o => Calc.evaluate(G, r.items, Object.assign({}, r.o, o))[k];
   assert.strictEqual(at({ dash: false, blocks: 0 }), at({ macro: true })); assert(at({ dash: false }) <= at({}));
 }
-assert.deepStrictEqual(Object.keys(lists).sort(), ['balance', 'balance_play', 'gs', 'macro', 'macro_late', 'macro_noinv', 'nuke', 'play', 'play_late', 'play_noinv', 'tank']);
+const plain = ['balance', 'balance_play', 'gs', 'macro', 'macro_late', 'macro_noinv', 'nuke', 'play', 'play_late', 'play_noinv', 'tank'], goals = { nuke: 'nuke', tank: 'ehp', balance: 'balance', balance_play: 'balance', gs: 'gear_score' };
+assert.deepStrictEqual(Object.keys(lists).sort(), plain.flatMap(k => [k, k + '_avg', k + '_high']).sort());
+for (const k of plain) for (const t of types) {   // lower accessory rolls: really those rolls, better than the max build with its rolls lowered (but for its rare trait), and never above higher rolls
+  const [mid, high, max] = ['_avg', '_high', ''].map(x => of(k + x, t)), key = goals[k] || 'total_dps';
+  assert(Math.abs(Calc.rolls(G, mid.items) - 0.5) < 0.02 && Math.abs(Calc.rolls(G, high.items) - 0.75) < 0.02, k + t); assert(value(mid, key) <= value(high, key) * 1.001 && value(high, key) <= value(max, key) * 1.001, `${k} ${t}: ${[mid, high, max].map(r => Math.round(value(r, key)))}`);
+  for (const [r, far] of [[mid, 0.5], [high, 0.75]]) if (!JSON.stringify(max.items).includes('reverberation')) assert(value(r, key) >= Calc.evaluate(G, Calc.itemsAt(G, max.items, far), max.o)[key] * 0.995, `${k} ${t} ${far}: the max build does better`);
+}
 for (const k in lists) {
   const out = /noinv/.test(k) ? ['Invertite'] : /late/.test(k) ? ['Invertite', 'Aidaite', 'Ewalkerite'] : [];
   assert.deepStrictEqual(lists[k].map(r => r.type).sort(), types, k);

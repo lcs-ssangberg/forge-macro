@@ -1,6 +1,6 @@
 /* Works out app/builds.json: the best build of every weapon type, for each list on the Ranking page. Hours of computing, at low priority; what is done is kept in
-   %LOCALAPPDATA%\ForgeMacro\build_search, so it can be stopped and started again. Run it again when the game's data or the damage formula has changed.
-     node tools/make_builds.js [threads, 6 unless given: 300 MB of memory each] */
+   %LOCALAPPDATA%\ForgeMacro\build_search, so it can be stopped and started again. Run it again when the game's data or the damage formula has changed. Then: node tools/lift_builds.js write
+     node tools/make_builds.js [threads, 6 unless given: 300 MB of memory each] [only the lists whose name has this in it, such as _avg: the others stay as they are] */
 const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto'), { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const APP = path.join(__dirname, '..', 'app'), Calc = require(path.join(APP, 'calc.js')), G = Calc.load(JSON.parse(fs.readFileSync(path.join(APP, 'data.json'), 'utf8'))), D = G.data;
 const PARRY = 1 / 3, INV = ['Invertite'], LATE = ['Invertite', 'Aidaite', 'Ewalkerite'];   // (a parry every 3 s when you play yourself: an assumption, said on the page)
@@ -8,12 +8,13 @@ const LISTS = {   // [goal, macroing, ores left out, the list to exchange builds
   macro: ['dps', true, [], 'play'], play: ['dps', false, [], 'macro'], macro_noinv: ['dps', true, INV, 'play_noinv'], play_noinv: ['dps', false, INV, 'macro_noinv'], macro_late: ['dps', true, LATE, 'play_late'], play_late: ['dps', false, LATE, 'macro_late'],
   nuke: ['nuke', false, []], tank: ['ehp', true, []], balance: ['balance', true, [], 'balance_play'], balance_play: ['balance', false, [], 'balance'], gs: ['gs', true, []]
 };
+for (const [end, luck] of [['_avg', 'some'], ['_high', 'many']]) for (const k of Object.keys(LISTS).filter(k => !/_(avg|high)$/.test(k))) { const l = LISTS[k]; LISTS[k + end] = [l[0], l[1], l[2], l[3] && l[3] + end, luck]; }   // (the same with lower accessory rolls: other traits and ores win there, a max build with average rolls was 10% behind)
 const TYPES = [...new Set(D.calc.weapons.weapons.map(w => w.type))], ORES = D.calc.ores.ores.map(x => x.name).filter(n => n !== D.calc.ores.select_ore && D.ores[n] && !D.ores[n].old);
 const optionsOf = list => ({ mastery: 100, cooldowns: [5, 5, 5], night: true, hits_taken: 0.5, with_skills: true, macro: LISTS[list][1], blocks: LISTS[list][1] ? 0 : PARRY });
 
 function search({ list, weapon, seed, from }) {
-  const [objective, , without] = LISTS[list];
-  return Calc.bestBuild(G, {}, optionsOf(list), { objective, min_ehp: 0, weapon, allowed: ORES.filter(n => !without.includes(n)), traits: 'limit', enhance: 9, seed, from });
+  const [objective, , without, , traits = 'limit'] = LISTS[list];
+  return Calc.bestBuild(G, {}, optionsOf(list), { objective, min_ehp: 0, weapon, allowed: ORES.filter(n => !without.includes(n)), traits, enhance: 9, seed, from });
 }
 
 if (!isMainThread) parentPort.postMessage(search(workerData));
@@ -37,7 +38,8 @@ else (async () => {
     }));
     return out;
   }
-  const cells = Object.keys(LISTS).flatMap(list => TYPES.map(type => ({ list, type, id: `${list}.${type}` }))), seeds = [1, 2, 3, 4, 5, 6], best = {};
+  const make = Object.keys(LISTS).filter(k => k.includes(process.argv[3] || ''));
+  const cells = make.flatMap(list => TYPES.map(type => ({ list, type, id: `${list}.${type}` }))), seeds = [1, 2, 3, 4, 5, 6], best = {};
   const better = (id, r) => {   // ("Great Sword" is a type and also a Colossal Sword's name: that search gives both types)
     r = [r].concat(r.others).find(x => x.type === id.split('.')[1]);
     if (r && (!best[id] || r.value > best[id].value)) best[id] = r;
@@ -53,8 +55,8 @@ else (async () => {
   close.forEach(j => better(j.id, n[j.name]));
   // (macroing is also a way to play: a playing list never does worse than the macro one)
   const value = (r, o, goal) => Calc.evaluate(G, r.items, o)[Calc.OBJECTIVES[goal]];
-  const lists = {};
-  for (const list in LISTS) {
+  const lists = process.argv[3] ? JSON.parse(fs.readFileSync(path.join(APP, 'builds.json'), 'utf8')) : {};
+  for (const list of make) {
     const goal = LISTS[list][0], other = LISTS[list][3];
     lists[list] = TYPES.map(type => {
       let r = best[`${list}.${type}`];
