@@ -554,7 +554,7 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
     if ready.Length = 2 && ready[2].dmg > ready[1].dmg
         ready := [ready[2], ready[1]]
     ReleaseAll()                                      ; (the swing in progress has to end, or the skill does not start)
-    follow := HUNT && wave >= BOSS_WAVE_FROM, said := ""
+    follow := HUNT && wave >= BOSS_WAVE_FROM, said := "", stood := ""
     if !follow
         Sleep(SKILL_PRE_MS)
     for k in ready {
@@ -562,6 +562,8 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
             break                                     ; (it got away: the skill is kept, and the tracker knows that it is ready)
         if k.name = "Unstoppable Force"               ; (it dashes forward, through the boss: walking back holds us there, the user, 2026-12-14)
             KeyDown("s")
+        if follow                                     ; (for the log: why does a skill miss?)
+            stood .= (stood ? "; " : "") k.key " at " Round(t.away) " studs, " Round(t.seenDeg) " degrees, seen " (A_TickCount - t.seenAt) " ms ago, struck " (A_TickCount - t.struckAt) " ms ago"
         TapKey(k.key, 120)
         if follow
             FollowBoss(t, wave, Round(k.cast * 1000), false), t.struckAt := k.name = "Unstoppable Force" ? 0 : SkillHit(t, was) ? A_TickCount : 0   ; (it missed: the strike before it proves nothing any more, x went into the air after it, 2026-12-31)
@@ -594,7 +596,7 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
         else
             readyNow := true                              ; its cooldown ended during the other one's cast: at once, not after the wait for a press that failed (3 s lost, about once a raid, 2026-12-30)
     t.skillAt := A_TickCount + (!readyNow && (missed || !again.Length) ? SKILL_RETRY_MS : 0), t.hitAt := A_TickCount, t.quiet := t.hitAt + 500
-    Log("raid " n ", wave " wave ": skills " said (wave < 8 || was < 0 ? "" : left < 0 ? ", the bar is gone" : ", took " Round((was - left) * 100) "%") (missed ? "; no cooldown on" missed ": again soon" : "") (readyNow ? "; the other one is ready: " (t.struckAt ? "at once" : "after a strike") : ""))
+    Log("raid " n ", wave " wave ": skills " said (wave < 8 || was < 0 ? "" : left < 0 ? ", the bar is gone" : ", took " Round((was - left) * 100) "%") (missed ? "; no cooldown on" missed ": again soon" : "") (readyNow ? "; the other one is ready: " (t.struckAt ? "at once" : "after a strike") : "") (stood ? " [" stood "]" : ""))
     CheckZ(t, n, wave, was)
 }
 

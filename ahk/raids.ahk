@@ -440,9 +440,9 @@ GoalReached() {   ; only when the user set a goal in the app ("Stop the raids wh
     return false
 }
 
-NextGather() {   ; --gather-test: every raid another wait for the crowd (raid_stats.csv says which). 0 / 1.5 / 3 / 5 s took 114 / 109 / 108 / 105 s for waves 1-7 (2026-12-31, 4-6 raids each): then 5 / 6.5 / 8 / 10 s took 108 / 106 / 111 / 112 s (5 each): so round 6 (5 / 6 / 7 s with the Greataxe: 110 / 114 / 114 s, 7 each). Both its skills kill a wave within 6 s of the first hit, so the wait is most of it: shorter ones now (2027-01-01). Three waits and four raids: each wait meets every raid number
+NextGather() {   ; --gather-test: every raid another wait for the crowd (raid_stats.csv says which). 0 / 1.5 / 3 / 5 s took 114 / 109 / 108 / 105 s for waves 1-7 (2026-12-31, 4-6 raids each): then 5 / 6.5 / 8 / 10 s took 108 / 106 / 111 / 112 s (5 each): so round 6 (5 / 6 / 7 s with the Greataxe: 110 / 114 / 114 s, 7 each). 2 / 3.5 / 5 s took 115 / 116 / 110 s (4 each): 5 s stays, shorter waits gain nothing (2027-01-01). Three waits and four raids: each wait meets every raid number
     global GATHER, GATHER_MS, GATHER_BLIND_MS
-    static waits := [2000, 3500, 5000], i := Random(0, 2)
+    static waits := [5000, 6000, 7000], i := Random(0, 2)
     if gGatherTest
         i := Mod(i, 3) + 1, GATHER := true, GATHER_MS := waits[i], GATHER_BLIND_MS := GATHER_MS + 7000
 }
