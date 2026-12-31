@@ -916,9 +916,9 @@ class Macro:
             key_down("shift")
             fm.wait(0.03)
 
-    def spin(self):            # as in the raids: the attack held, W A S D 70 ms each (equal, or it drifts): hits all round without leaving the spot
+    def spin(self, close=False):   # `close`: somebody is within reach, both skills too (most of a Greataxe's damage; one on cooldown does nothing, 2027-01-01). As in the raids: the attack held, W A S D 70 ms each (equal, or it drifts): hits all round without leaving the spot
         mouse_down()
-        for k in "wasd":
+        for k in "zxwasd" if close else "wasd":
             self.tap(k, 0.07)
 
     def stop(self):
@@ -931,13 +931,15 @@ class Macro:
         2026-12-28). Hitting them heals: so fight in the cage until nobody has died or lost health for 3 s. True: all of them dead."""
         start = time.time()
         moved, n = start + 4, None                   # the first ones may have to come up the ramp: 7 s for those (floor 94)
+        close = False
         while time.time() - moved < 3 and time.time() - start < 40:
-            self.spin()
+            self.spin(close)
             im = self.grab()
             if cards_up(im) or (n is None and self.over(im)):
                 break
             was, n = n, self.bosses(im) or self.left(im) or n
-            if n != was and was is not None or near(im) or golem(im, 6000) or health(im, self.full) < 0.93:
+            close = near(im) or golem(im, 6000)
+            if n != was and was is not None or close or health(im, self.full) < 0.93:
                 moved = max(moved, time.time())      # still at it: it walked off with a giant right in front of it (floor 92)
         self.stop()
         self.ready = False                           # still zoomed out
@@ -997,7 +999,7 @@ class Macro:
                     self.turn(deg)
                 if o[2] > 25000 if walker is golem else o[1] > 140 or o[2] > 4500:        # beside it
                     self.stop()
-                    self.spin()
+                    self.spin(True)
                     self.spin()
                 else:
                     key_down("w")
@@ -1006,7 +1008,7 @@ class Macro:
             if now - moved < 5 or now - moved < (15 if self.floor % 10 == 0 else 10 if self.floor % 5 == 0 or near(im) or self.floor > 90 and golem(im, 6000) else 0):      # they come and die: stay on the spot (the user). A boss walks about: 5 s sent us off to the edge (floor 30, 2026-12-28); and a mini boss's name hides the count, so the others die unseen (floor 55)
                 key_up("w")
                 key_up("shift")
-                self.spin()
+                self.spin(near(im) or self.floor > 90 and golem(im, 6000))
                 continue
             o = outlines(im)
             if o:

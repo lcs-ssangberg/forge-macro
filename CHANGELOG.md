@@ -6,6 +6,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2027-01-01 - Abyss: it uses your skills
+- Both skills are pressed whenever enemies are within reach. Before, only the boss floors used them.
+
 ## 2027-01-01 - Raids: skills that land, and one in every wave
 - A skill on a boss is only pressed right after a sword hit landed, now in wave 8 too. And after a skill that missed, the other one waits for the next hit: it used to go into the air as well.
 - With "wait for the crowd", 43 of 100 early waves got no skill, because the enemies stood behind each other and too few could be counted. Now two in sight are enough once the wait is over.
