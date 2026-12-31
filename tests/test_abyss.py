@@ -160,7 +160,8 @@ class Fake(A.Macro):
     """Dies on the floors of a list; again() goes to the next one."""
     def __init__(self, floors):
         self.todo, self.retries, self.dead = list(floors), 0, False
-        self.floor = self.seen = self.floors = self.best = self.fails = 0
+        self.floor = self.seen = self.floors = 0
+        self.deaths = {}
         self.ready, self.measured = True, True
 
     def grab(self): return np.zeros((900, 1440, 3), np.uint8)
@@ -183,7 +184,7 @@ class Fake(A.Macro):
 
 A.log = lambda msg: None
 A.setup_macro.find_ahk = lambda: None                # never start the real raids.ahk from here: it played in the running game for 5 s (2026-12-30)
-for floors, tries in (([91, 91, 93, 94, 91, 96, 91, 92, 91, 95, 91, 91], 9), ([80, 76, 80, 80, 79, 80, 80], None)):      # floor 80 took four tries and then went on: never there
+for floors, tries in (([91, 91, 93, 94, 91, 96], 4), ([81, 76, 81, 81, 79], 3), ([80, 76, 80, 80, 79, 80], None), ([84, 85, 84, 91, 85, 91, 92], None)):      # the third death on one floor above 80, whatever came between
     m = Fake(floors)
     try:
         gave_up = m.run()

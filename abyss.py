@@ -389,7 +389,7 @@ def button_there(im, i):   # the purple edge of card i's Reroll button, its lowe
 
 
 # ----------------------------------------------------------------------------- doing
-GIVE_UP = 5        # deaths above floor 90 without a new best floor: enough, on to the raids (the user, 2026-12-29: 19 tries on 91-96 paid nothing)
+GIVE_UP = 3        # deaths on the same floor above 80: enough, on to the raids (the user, 2026-12-31)
 
 
 class Lost(Exception):
@@ -419,7 +419,7 @@ class Macro:
         self.ramped = False                          # came down the ramp of the pit map
         self.ready = False                           # zoomed in and armed during the countdown
         self.guild_at = self.greeds = 0
-        self.best = self.fails = 0  # the highest floor reached, and the deaths above 90 since
+        self.deaths = {}            # floor: how often we died there
         self.fresh = False                           # this run started at the last checkpoint: nothing to win by leaving once more
 
     def grab(self):
@@ -1236,7 +1236,7 @@ class Macro:
                 trip.wait(30)
         log("guild boss: done (what happened is in raids.log), back to the Abyss")
         self.floor, self.ready, self.ramped = 0, False, False
-        self.best = self.fails = 0                   # (at 2:00 every floor pays again)
+        self.deaths = {}                             # (at 2:00 every floor pays again)
 
     # ---- everything
     def over(self, im):
@@ -1285,8 +1285,6 @@ class Macro:
                         fm.wait(0.05)
                         continue
                     self.floor = f
-                    if f > self.best:
-                        self.best, self.fails = f, 0
                     t = time.time()
                     log(f"floor {f}: " + (f"boss {self.bosses(im)}" if self.bosses(im) else f"{self.left(im)} enemies"))
                     if f == 90 and totem_slot():     # (a boss floor has no countdown; the gate is open, but the golem waits at the far end)
@@ -1300,11 +1298,12 @@ class Macro:
                         self.raid_boss()
                     if self.fight() is not False:
                         log(f"floor {f} done in {time.time() - t:.0f} s")
-                    elif f > 90:
-                        self.fails += 1
+                    elif f > 80:
+                        self.deaths[f] = self.deaths.get(f, 0) + 1
                 elif w == "over":
-                    if self.fails >= GIVE_UP:
-                        log(f"died {self.fails} times without getting past floor {self.best}: enough, on to the raids")
+                    worst = max(self.deaths, key=self.deaths.get, default=0)
+                    if self.deaths.get(worst, 0) >= GIVE_UP:
+                        log(f"died {self.deaths[worst]} times on floor {worst}: enough, on to the raids")
                         self.home()
                         return True
                     self.again()
