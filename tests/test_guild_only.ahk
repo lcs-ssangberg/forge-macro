@@ -46,6 +46,11 @@ for t in [0, 4499, 4500, 5099, 5100, 5700, 6300, 6900]
     walk .= GuildKey(t)
 if walk != "ddssawds"
     fails += 1, FileAppend("FAIL the walk to the boss: " walk "`n", "*")
+walk := ""
+for c in [[2000, 0, 0], [2600, 0.29, 2500], [3100, 0.04, 3000], [3600, -0.18, 3500], [4399, -0.18, 3500], [4400, -0.18, 3500], [5000, -0.18, 3500]]   ; as its name was read on 2026-12-31 15:01: right, straight on, back to the left, then the square
+    walk .= GuildKey(c*)
+if walk != "ddwaasa"
+    fails += 1, FileAppend("FAIL to the boss by its name: " walk "`n", "*")
 ; name, minutes to the boss, using the PC?, Roblox in front?, Roblox open?, what has to happen
 for c in [["far away: hands off", 60, false, false, true, "wait "],
           ["soon, nobody at the PC", 6, false, false, true, "front F4 Guild boss missed; F4 rejoin wait "],

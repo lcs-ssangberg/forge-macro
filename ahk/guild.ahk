@@ -17,6 +17,7 @@ GUILD_NOW_MIN := 20
 GUILD_SWING_MS := 2000         ; right without attacking first
 GUILD_RUN_MS := 4500           ; right to the rune circle, where the boss stands: the three hits so far came 4.5 to 5.5 s after the start
 GUILD_LEG_MS := 600
+GUILD_TAG_MS := 900            ; it goes on for so long to where the boss's name was read last
 GUILD_HIT_MS := 12000          ; no popup this long after the start: stop hitting and walk back anyway (the popup ends it at the first hit: the user wants as little damage as possible)
 GUILD_BACK_MS := 4000
 GUILD_KILL_MS := 600000
@@ -175,7 +176,14 @@ GuildTravel(there) {   ; the guild tab's button: to the guild island (true), or 
     Log("guild: in " what)
 }
 
-GuildKey(t) => t < GUILD_RUN_MS ? "d" : ["s", "a", "w", "d"][Mod((t - GUILD_RUN_MS) // GUILD_LEG_MS, 4) + 1]   ; to the circle, then a small square on it, swinging to every side: running on, it passed the boss and hit the wall behind the circle (2026-12-29 2:00)
+GuildKey(t, side := 0, at := 0) {   ; at: when the boss's name tag was last read (0 = not yet), side: how far beside the middle of the screen (-0.5..0.5). To it, straight on once it is in the middle; at 3 s it ran past the boss and hit nothing (2026-12-31)
+    if at && t - at < GUILD_TAG_MS
+        return side > 0.06 ? "d" : side < -0.06 ? "a" : "w"
+    if at
+        t += GUILD_RUN_MS - at - GUILD_TAG_MS         ; (lost: it is about here)
+    ; to the circle, then a small square on it, swinging to every side: running on, it passed the boss and hit the wall behind the circle (2026-12-29 2:00)
+    return t < GUILD_RUN_MS ? "d" : ["s", "a", "w", "d"][Mod((t - GUILD_RUN_MS) // GUILD_LEG_MS, 4) + 1]
+}
 
 GuildFight(giveUp) {
     note := 0
@@ -197,11 +205,11 @@ GuildFight(giveUp) {
     try DirDelete(LOGDIR "\guild_last", true)
     try Run(Format('"python" "{1}\..\capture_shot.py" "{2}\guild_last" 60 500', A_ScriptDir, LOGDIR), , "Hide")   ; 30 s of pictures, only the last boss is kept
     EquipWeapon()
-    t0 := A_TickCount
+    t0 := A_TickCount, side := at := 0
     Loop {
         Nap(30)
         t := A_TickCount - t0
-        key := GuildKey(t)
+        key := GuildKey(t, side, at)
         for k in ["s", "a", "w", "d"]
             if k != key && gHeldKeys.Has(k)
                 KeyUp(k)
@@ -210,6 +218,11 @@ GuildFight(giveUp) {
         if t >= GUILD_SWING_MS
             AttackDown()
         s := Scan.Look()
+        if tag := HitGuildTag(s) {
+            if !at
+                Log("guild: the boss's name read after " t " ms, " Round(tag.cx / s.gw - 0.5, 2) " beside the middle")
+            side := tag.cx / s.gw - 0.5, at := t
+        }
         if hit := HitGuildBuff(s)
             break
         if t > GUILD_HIT_MS
