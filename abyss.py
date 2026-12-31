@@ -372,8 +372,21 @@ def health(im, seen):
     return bar[2] / seen["full"]
 
 
+def burning(im):
+    """An enemy glowing orange right beside us (the high floors): the glow covers its health bar, so near() saw nobody with three giants on top of us
+    and no skill was pressed (floors 77-84, 2027-01-01). Beside us 240 px high and more, across the room about 140."""
+    c = cv2.resize(view(im), (720, 450), interpolation=cv2.INTER_NEAREST).astype(int)
+    b, g, r = c[:, :, 0], c[:, :, 1], c[:, :, 2]
+    k = ((r > 225) & (g > 70) & (g < 215) & (b < 45)).astype(np.uint8)
+    k[310:] = 0
+    k = cv2.morphologyEx(k, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))
+    return any(h >= 120 and n > 6000 for _, _, w, h, n in cv2.connectedComponentsWithStats(k)[2][1:])
+
+
 def near(im):
-    """An enemy close enough to hit: its health bar is over 110 px wide (1440 picture; about 60-100 across the room)."""
+    """An enemy close enough to hit: its health bar is over 110 px wide (1440 picture; about 60-100 across the room), or it glows."""
+    if burning(im):
+        return True
     c = view(im).astype(int)
     b, g, r = c[:, :, 0], c[:, :, 1], c[:, :, 2]
     k = ((r > 150) & (r < 225) & (abs(g - b) < 22) & (g > 85) & (g < 150) & (r - g > 45)).astype(np.uint8)
@@ -1005,7 +1018,9 @@ class Macro:
                     key_down("w")
                     self.step(False)
                 continue
-            if now - moved < 5 or now - moved < (15 if self.floor % 10 == 0 else 10 if self.floor % 5 == 0 or near(im) or self.floor > 90 and golem(im, 6000) else 0):      # they come and die: stay on the spot (the user). A boss walks about: 5 s sent us off to the edge (floor 30, 2026-12-28); and a mini boss's name hides the count, so the others die unseen (floor 55)
+            # shot at from afar with nobody in reach: spinning on, half the health went in 6 s and the last one stood there in sight (floor 78, 2027-01-01)
+            shot = now - moved > 1 and self.floor % 10 and 0 < health(im, self.full) < 0.6 and not near(im) and outlines(im)
+            if not shot and now - moved < 5 or now - moved < (15 if self.floor % 10 == 0 else 10 if self.floor % 5 == 0 or near(im) or self.floor > 90 and golem(im, 6000) else 0):      # they come and die: stay on the spot (the user). A boss walks about: 5 s sent us off to the edge (floor 30, 2026-12-28); and a mini boss's name hides the count, so the others die unseen (floor 55)
                 key_up("w")
                 key_up("shift")
                 self.spin(near(im) or self.floor > 90 and golem(im, 6000))
@@ -1242,7 +1257,8 @@ class Macro:
 
     # ---- everything
     def over(self, im):
-        return "retry" in read(im, 320, 722, 655, 780, scale=1).lower()
+        # the green of the button first: reading takes 0.3 s, and with one read in every look the countdown was over before it had zoomed in (4 s at the gate, floor 84, 2027-01-01)
+        return share(im, (320, 722, 655, 780), lambda b, g, r: (g > b + 12) & (g > r + 12)) > .1 and "retry" in read(im, 320, 722, 655, 780, scale=1).lower()
 
     def where(self, im):
         if cards_up(im):
@@ -1276,7 +1292,8 @@ class Macro:
                     f = self.floor_now(im) or ((self.floor + 1 if self.floor else 10) if self.bosses(im) else 0)
                     if f and f not in (self.floor, self.floor + 1) and not self.twice(f):
                         continue                     # (after Retry it is another floor: that one reads the same again)
-                    if not f or (self.left(im) is None and not self.bosses(im)):      # still counting down
+                    boss, n = self.bosses(im), self.left(im)
+                    if not f or (n is None and not boss):      # still counting down
                         if f and not self.ready:
                             self.equip()
                             if f <= 90 or not self.measured:
@@ -1288,12 +1305,12 @@ class Macro:
                         continue
                     self.floor = f
                     t = time.time()
-                    log(f"floor {f}: " + (f"boss {self.bosses(im)}" if self.bosses(im) else f"{self.left(im)} enemies"))
+                    log(f"floor {f}: " + (f"boss {boss}" if boss else f"{n} enemies"))
                     if f == 90 and totem_slot():     # (a boss floor has no countdown; the gate is open, but the golem waits at the far end)
                         self.totem()
                     if not self.ready or f == 90 or "ttack" not in read(im, 1095, 868, 1175, 897, at=RIGHT_LOW):     # the hint for the weapon in hand
                         self.equip()
-                    if f <= 90 or f % 10 == 0 or not self.meet():
+                    if f % 10 == 0 or f <= 90 and not (f > 70 and near(self.grab())) or not self.meet():
                         self.leave_cage()
                     # only him: he died in 17 s; golems and Behemoths took longer than the old way, and floor 90 killed us 8 times in a row (2026-12-30)
                     if f % 10 == 0 and "HELLB" in boss_name(self.grab()):

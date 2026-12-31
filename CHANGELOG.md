@@ -8,6 +8,9 @@ What changed in each version, newest first. To get the newest version, double-cl
 
 ## 2027-01-01 - Abyss: it uses your skills
 - Both skills are pressed whenever enemies are within reach. Before, only the boss floors used them.
+- It also sees the enemies that glow orange on the high floors. The glow hides their health bars, so it thought nobody was there and pressed no skill.
+- It is ready when the countdown ends, instead of standing in the cage for another 4 seconds. If somebody is at the gate already (floor 71 and up), it fights first and looks for the way out after that.
+- When the last enemy shoots from far away and your health drops, it goes there instead of staying on the spot.
 
 ## 2027-01-01 - Raids: skills that land, and one in every wave
 - A skill on a boss is only pressed right after a sword hit landed, now in wave 8 too. And after a skill that missed, the other one waits for the next hit: it used to go into the air as well.
