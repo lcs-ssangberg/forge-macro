@@ -8,7 +8,7 @@ Details load by themselves when you open the files they are about: `.claude/rule
 Read the matching one yourself if you work on those files through the shell. What is in progress is in memory (HANDOFF), not here.
 
 ## Rules
-- Work on `dev`. Push to `main` without asking only when the tests pass AND the change has worked in a live run (say which run); otherwise ask first (the user, 2026-12-25).
+- Work on `dev`. When a change is finished and its tests pass, commit it and push it to `dev` and `main` without asking (the user, 2026-12-31). No live run is needed first, but say what has not been tried in the game. Tests fail: don't push, say so.
 - AutoHotkey code is v2 only (`#Requires AutoHotkey v2.0` at the top of every file). Never use v1 syntax.
 - Log notable changes in CHANGELOG.md, newest first.
 - Don't read or print notify.json (private ntfy topic / Discord webhook).
