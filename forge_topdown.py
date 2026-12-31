@@ -4121,6 +4121,7 @@ def sell(scr):
             ok = stashed = sell_from_stash(scr)
         finally:
             _prev["stashing"] = False
+            _prev["small"] = None  # the menu read as walking (370-940px off after a sale, a tester 2026-12-31): measure afresh
         if not ok and TS.get("stash_fallback_walk", True):
             log("[sell] selling from the inventory didn't work - walking to Greedy Cey instead")
     if not ok and (TS.get("method", "walk") != "stash" or TS.get("stash_fallback_walk", True)):

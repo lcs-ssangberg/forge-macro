@@ -354,6 +354,35 @@ finally:
         td.T.pop(k, None) if v is None else td.T.__setitem__(k, v)
 print("a yellow rock out of sight still gets its ore check")
 
+# --- a sale through the inventory: what the tracker measured on the menu is not walking (sold, failed or paused)
+look = np.full((1080, 1920, 3), (150, 190, 215), np.uint8)  # sand
+td.TRACK, td.ZOOM["z"] = td.Tracker(None), 1.0  # (not started: scan only reads what grab() noted)
+saved = td.TS.get("method"), td.TS.get("stash_fallback_walk"), td.sell_from_stash, td.stash_for_app
+td.TS.update(method="stash", stash_fallback_walk=False)
+td.stash_for_app = lambda scr: None
+for sold in (True, False, td.Paused):
+    td._prev.update(small="tracker", tr=(100.0, 50.0), tr_base=(100.0, 50.0), rocks=None)
+    before = dict(td.WORLD)
+
+    def menu(scr):
+        td._prev["tr"] = (160.0, 990.0)
+        if sold is td.Paused:
+            raise td.Paused
+        return sold
+    td.sell_from_stash = menu
+    try:
+        assert td.sell(None) == sold
+    except td.Paused:
+        assert sold is td.Paused
+    td.scan(look)
+    assert td.WORLD == before, (sold, td.WORLD, before)
+    td._prev["tr"] = (150.0, 990.0)  # and walking counts again from there
+    td.scan(look)
+    assert td.WORLD["x"] == before["x"] + 10.0, (sold, td.WORLD, before)
+td.TS["method"], td.TS["stash_fallback_walk"], td.sell_from_stash, td.stash_for_app = saved
+td.TRACK = None
+print("a sale moves nothing: ok")
+
 if not os.path.isdir(KO):
     sys.exit(f"no {KO} - the checks with pictures were skipped")
 
