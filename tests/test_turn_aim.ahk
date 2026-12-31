@@ -201,6 +201,10 @@ m := {key: "z", name: "Mightfall", dmg: 3.68, cast: 1.55, left: 9}, w := {key: "
 Check(CrowdSkill(m, w) && CrowdSkill(w, m) && !CrowdSkill({name: "Unstoppable Force", cast: 2}, m), "the crowd gets both skills of the Greataxe, never the dash")
 t := TurnState(), TrackSkills(t, [m, w])
 Check(SkillDue(t, 5, A_TickCount + 1000, true), "... Mightfall on cooldown, Windcaller ready: at once")
+f := FromMemory([{at: 5000}, {at: 900}], 1000)
+Check(f[1].left = 4 && f[2].left = 0, "labels not read: the cooldowns it knows")
+t := TurnState(), t.near := 0, t.gMost := 9, t.gEnd := 1000
+Check(CrowdNear(t, 3000) = 9 && CrowdNear(t, 6000) = 0, "effects cover the plates after the wait: the crowd is still there")
 Check(!CrowdWave(1) && CrowdWave(2) && CrowdWave(7) && !CrowdWave(8), "the crowd skill: waves 2 to 7")
 t := New(), Look(t, 5, [4, 0], [6, 3], [5, -4], [30, 0])
 Check(t.near = 3, "... three at the sword, a fourth far away: " t.near)

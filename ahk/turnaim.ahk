@@ -198,7 +198,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, left: 0, xToo: false, cd: [], zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, struckAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
+TurnState() => {off: false, gEnd: 0, left: 0, xToo: false, cd: [], zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, struckAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -288,10 +288,12 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     Sprint(gHeldKeys.Has("w") && t.away > HUNT_SPRINT)
     if bbPresent && wave >= SKILL_FROM_WAVE && SkillDue(t, wave, now) && BossClose(t, now) && (wave >= SKILL_SPAM_WAVE || bbSum > TURN_SKILL_MIN_BAR)
         TurnSkills(t, n, wave)
-    if !t.wait && CrowdWave(wave) && SkillDue(t, wave, now, true) && t.near >= (GATHER ? CROWD_WAITED : CROWD_NEAR)
+    if !t.wait && CrowdWave(wave) && SkillDue(t, wave, now, true) && CrowdNear(t, now) >= (GATHER ? CROWD_WAITED : CROWD_NEAR)
         TurnSkills(t, n, wave, true)
     return true
 }
+
+CrowdNear(t, now) => now - t.gEnd < 4000 ? Max(t.near, t.gMost) : t.near   ; (they are still there when our effects cover their plates: 6 of 24 waves got no skill with up to 12 near, 2027-01-01)
 
 Gathering(t, n, wave, now) {   ; --gather: true while it waits for the crowd of this wave (t.near, t.sawIt: from the look before)
     if wave < 1 || wave >= BOSS_WAVE_FROM
@@ -307,7 +309,7 @@ Gathering(t, n, wave, now) {   ; --gather: true while it waits for the crowd of 
     if !(t.gMost >= GATHER_NEAR && now - t.gMostAt > GATHER_SETTLE_MS) && !(t.gSeen && now - t.gSeen > GATHER_MS) && now - t.gAt < GATHER_BLIND_MS
         return true
     Log("raid " n ", wave " wave ": hitting the crowd after " Round((now - t.gAt) / 1000, 1) " s (" (t.gSeen ? Round((now - t.gSeen) / 1000, 1) " s after the first one showed, " t.gMost " near" : "nobody seen") ")")
-    t.gAt := 0
+    t.gAt := 0, t.gEnd := now
     return false
 }
 
@@ -464,6 +466,12 @@ TrackSkills(t, both) {   ; the cooldown tracker: when each of the two is ready a
     return both
 }
 
+FromMemory(cd, now) {
+    for k in cd
+        k.left := Ceil(Max(0, k.at - now) / 1000)
+    return cd
+}
+
 CrowdSkill(k, other) => k.cast <= other.cast || k.name != "Unstoppable Force"   ; both into the crowd (Windcaller is back after 5 to 9 s, 2027-01-01), but not the long dash
 
 SkillDue(t, wave, now, crowd := false) {   ; is one ready that may be used in this wave? Each by its own cooldown: with one time for both, x stood ready until z was back, 7 s into wave 9 (2026-12-30)
@@ -517,6 +525,8 @@ AimSkill(t, wave, ms) {   ; true: the boss is in front of us and in reach, press
 TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stronger one first. `crowd`: see CrowdSkill
     both := TrackSkills(t, ReadSkillsTwice()), ready := [], was := bbSum
     if crowd {
+        if !both.Length && t.cd.Length                ; (effects over the labels, for as long as the wave lived: by the cooldowns it knows)
+            both := FromMemory(t.cd, A_TickCount)
         if !both.Length || Min(both[1].dmg, both[2].dmg) < TURN_SKILL_MIN_DMG {
             t.skillAt := A_TickCount + 700
             return
@@ -570,6 +580,10 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
     }
     f := BarFills(), left := f[1] < 0 ? -1 : f[1] + (t.one ? 0 : Max(f[2], 0))
     missed := "", readyNow := false, again := TrackSkills(t, ReadSkillsTwice())
+    if !again.Length                                  ; (not read after it either: do not stand still for it again right away)
+        for k in ready
+            if InStr(said, k.key " (")
+                k.at := A_TickCount + 8000
     for k in again
         if !SkillOk(k, wave, t.xToo) || (crowd && k.key != ready[1].key)
             continue
