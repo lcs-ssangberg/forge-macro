@@ -940,7 +940,7 @@ class Macro:
         key_up("w")
 
     def meet(self):
-        """Floors above 80 (90 until 2027-01-01, then 7 deaths on 82-84 in 24 tries, mostly surrounded just outside the gate): they are at the gate at once, and 46,273 health went down to 1,574 while we looked for the way out (floor 97,
+        """Floors above 90 (from 81 it was no better: 4 deaths in 9 floors and slower, 2027-01-01): they are at the gate at once, and 46,273 health went down to 1,574 while we looked for the way out (floor 97,
         2026-12-28). Hitting them heals: so fight in the cage until nobody has died or lost health for 3 s. True: all of them dead."""
         start = time.time()
         moved, n = start + 4, None                   # the first ones may have to come up the ramp: 7 s for those (floor 94)
@@ -1296,9 +1296,9 @@ class Macro:
                     if not f or (n is None and not boss):      # still counting down
                         if f and not self.ready:
                             self.equip()
-                            if f <= 80 or not self.measured:
+                            if f <= 90 or not self.measured:
                                 self.zoom("i", True)
-                                if f > 80:           # there it fights in the cage first, zoomed out
+                                if f > 90:           # there it fights in the cage first, zoomed out
                                     self.zoom("o")
                             self.ready = True
                         fm.wait(0.05)
@@ -1310,7 +1310,7 @@ class Macro:
                         self.totem()
                     if not self.ready or f == 90 or "ttack" not in read(im, 1095, 868, 1175, 897, at=RIGHT_LOW):     # the hint for the weapon in hand
                         self.equip()
-                    if f % 10 == 0 or f <= 80 and not (f > 70 and near(self.grab())) or not self.meet():
+                    if f % 10 == 0 or f <= 90 and not (f > 70 and near(self.grab())) or not self.meet():
                         self.leave_cage()
                     # only him: he died in 17 s; golems and Behemoths took longer than the old way, and floor 90 killed us 8 times in a row (2026-12-30)
                     if f % 10 == 0 and "HELLB" in boss_name(self.grab()):
