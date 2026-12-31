@@ -649,13 +649,21 @@ RaidHalf(stage) {
     }
 }
 
-LeaveRaid() {   ; the last win screen: leave the raid
-    s := Scan.Screen()
-    leave := HitGoToIsland(s)
-    if !leave
-        throw Error("no Go To Island button on the last win screen")
-    Act("click", leave, "Go To Island", s)
-    WaitFor((t) => !HitVictory(t) && !HitFailed(t), 20000, "the result panel to close")
+LeaveRaid() {   ; the last win screen: leave the raid. A click can get lost (the panel stood there for 20 s, 2026-12-31): then again
+    Loop 3 {
+        s := Scan.Screen()
+        if leave := HitGoToIsland(s)
+            Act("click", leave, "Go To Island", s)
+        else if A_Index = 1
+            throw Error("no Go To Island button on the last win screen")
+        try {
+            WaitFor((t) => !HitVictory(t) && !HitFailed(t), 8000, "the result panel to close")
+            break
+        } catch as e {
+            if A_Index = 3 || !InStr(e.Message, "timed out")
+                throw e
+        }
+    }
     Nap(4000)
 }
 

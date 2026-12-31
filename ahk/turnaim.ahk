@@ -33,10 +33,10 @@ HUNT_NEAR := 6                 ; waves 1-7: an enemy this close (studs) is at th
 HUNT_SPRINT := 14              ; still further than this: sprint there without swinging (swinging slows the walk down, the user)
 HUNT_NEAR_BOSS := 8            ; waves 8-10: close enough to stop walking
 HUNT_HIT := 10                 ; ... where a boss is when a strike lands (its plate 100 px wide in 72 strikes, 2026-12-29; it was 140-175, so behind us, when nothing landed)
-HUNT_SURE := 4                 ; ... further ahead than this it is in front of us for certain (PlaceOf)
 HUNT_SKILL := 12               ; ... and close enough for the skills, without waiting for a strike: a skill that lands does 250,000-1,400,000, the sword about 40,000 a second (measured 2026-12-29)
 CROWD_WAVES := "2-7"           ; in these waves the skill with the shortest cast goes into the crowd as soon as it is there ("" = never): 47,000 health each, one Earthbreaker is 5 swings to all of them
 CROWD_NEAR := 6                ; ... that many plates near is the crowd (those behind each other are not seen). With 4 it went into the first 8 of 28, and the others came 3 s later
+CROWD_WAITED := 2              ; ... with --gather, after its wait: they stand behind each other then (47 of 108 waves got no skill with 6, 2026-12-31)
 GATHER := false                ; --gather: waves 1-7 stand still without swinging until the crowd is there, then hit: the Supernova's pull takes them all at once (a tester's speed runs, 2026-12-30: faster than swinging at the first ones; to be compared)
 GATHER_NEAR := 3, GATHER_SETTLE_MS := 1200   ; the crowd is there: that many plates near, and for so long not one more
 GATHER_MS := 5000              ; ... or this long after the first plate showed (47 recorded waves: most of them are round us 3-5 s after it)
@@ -288,7 +288,7 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     Sprint(gHeldKeys.Has("w") && t.away > HUNT_SPRINT)
     if bbPresent && wave >= SKILL_FROM_WAVE && SkillDue(t, wave, now) && BossClose(t, now) && (wave >= SKILL_SPAM_WAVE || bbSum > TURN_SKILL_MIN_BAR)
         TurnSkills(t, n, wave)
-    if !t.wait && CrowdWave(wave) && SkillDue(t, wave, now, true) && t.near >= CROWD_NEAR
+    if !t.wait && CrowdWave(wave) && SkillDue(t, wave, now, true) && t.near >= (GATHER ? CROWD_WAITED : CROWD_NEAR)
         TurnSkills(t, n, wave, true)
     return true
 }
@@ -322,7 +322,7 @@ BandOf(t, now) => t.one && now - t.plateAt < 400 && t.sawIt ? t.plateY : -1   ; 
 
 CrowdWave(wave) => RegExMatch(CROWD_WAVES, "^(\d+)-(\d+)$", &m) && wave >= Integer(m[1]) && wave <= Integer(m[2])
 
-BossClose(t, now) => t.wave = 8 && t.plateAt = t.seenAt && now - t.seenAt < 400 && t.away > HUNT_SURE && t.away <= HUNT_NEAR_BOSS && Abs(t.seenDeg) < 20 || (now - t.seenAt < 400 ? t.away <= HUNT_SKILL && Abs(t.seenDeg) < 30 && now - t.struckAt < 2500 : t.hold && now - t.struckAt < 1000)   ; (a strike landed just now, and the boss is still in front of us. Wave 8: run to it and z at once, x is there if it misses: the user, 2026-12-30)
+BossClose(t, now) => (now - t.seenAt < 400 ? t.away <= HUNT_SKILL && Abs(t.seenDeg) < 30 && now - t.struckAt < 2500 : t.hold && now - t.struckAt < 1000)   ; (a strike landed just now, and the boss is still in front of us. In wave 8 too: z at once, without a strike, missed 3 of 9, and no skill may miss: the user, 2027-01-01)
 
 IsTall(y, depth) => (1104 / gAspect - y) * depth > 7000 * 1.6 / gAspect   ; the golem's plate hangs high over the camera, Asura's as high as the camera (row 690 of the plates' strip, whatever the distance; 20 raids, 2026-12-29)
 
@@ -452,9 +452,9 @@ StopTurn() {
 }
 
 Z_HIT := 0.15                  ; wave 8: a z that takes this much of the bar has hit (a skill takes 30% and more of it, a strike of the sword about 7%)
-; wave 8: z alone, its boss was dead before x landed, and wave 9 had to wait for x. x too when z did not hit (the user, 2026-12-30)
+; wave 8: Unstoppable Force is kept for wave 9, its boss was dead before it landed; it goes when z did not hit (the user, 2026-12-30). Every other weapon uses both (the user, now with the Greataxe, 2027-01-01)
 SkillKeys(wave, xToo) => wave = 8 && !xToo ? ["z"] : ["z", "x"]
-SkillOk(k, wave, xToo) => k.dmg >= TURN_SKILL_MIN_DMG && (wave != 8 || xToo || k.key = "z")
+SkillOk(k, wave, xToo) => k.dmg >= TURN_SKILL_MIN_DMG && (wave != 8 || xToo || k.name != "Unstoppable Force")
 
 TrackSkills(t, both) {   ; the cooldown tracker: when each of the two is ready again (at), by the seconds beside its label
     for k in both
@@ -499,8 +499,8 @@ FollowBoss(t, wave, ms, walk) {   ; keep the boss in front for that long, before
 
 SkillHit(t, was) => (f := BarFills())[1] >= 0 && was - f[1] - (t.one ? 0 : Max(f[2], 0)) > 0.1   ; the skill landed: the boss is in front
 
-InFront(t, now) => now - t.seenAt < 300 ? t.plateAt = t.seenAt && t.away <= HUNT_SKILL && Abs(t.seenDeg) < 25 && (t.away > HUNT_SURE || now - t.struckAt < 3200) : t.hold && now - t.struckAt < 2000   ; (not seen for a moment, but struck just now)
-; Nearer than HUNT_SURE it may as well stand behind us, where we overran it: z hit 7 of 7 times after a strike and missed 3 of 9 without one (2026-12-31)
+InFront(t, now) => now - t.seenAt < 300 ? t.plateAt = t.seenAt && t.away <= HUNT_SKILL && Abs(t.seenDeg) < 25 && now - t.struckAt < 3200 : t.hold && now - t.struckAt < 2000   ; (not seen for a moment, but struck just now)
+; It may as well stand behind us, where we overran it: z hit 7 of 7 times after a strike and missed 3 of 9 without one (2026-12-31)
 ; struckAt = the last strike that proves it, hitAt = until when to stay (set after every skill, hit or not). Unstoppable Force dashes through the boss, which then stands behind us:
 ; a z right after it missed 7 of 12 times in wave 9 (filmed, 2026-12-31), so first a strike again
 
@@ -552,7 +552,7 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
             KeyDown("s")
         TapKey(k.key, 120)
         if follow
-            FollowBoss(t, wave, Round(k.cast * 1000), false), t.struckAt := k.name = "Unstoppable Force" ? 0 : SkillHit(t, was) ? A_TickCount : t.struckAt
+            FollowBoss(t, wave, Round(k.cast * 1000), false), t.struckAt := k.name = "Unstoppable Force" ? 0 : SkillHit(t, was) ? A_TickCount : 0   ; (it missed: the strike before it proves nothing any more, x went into the air after it, 2026-12-31)
         else
             Sleep(Round(k.cast * 1000))
         KeyUp("s")

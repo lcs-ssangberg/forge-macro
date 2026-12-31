@@ -123,7 +123,10 @@ Check(!BossClose(t, A_TickCount), "... near, but no strike yet: no skills")
 t.hitAt := t.struckAt := A_TickCount
 Check(BossClose(t, A_TickCount), "... a strike landed: skills")
 t := New(), Look(t, 8, [7, 0])
-Check(BossClose(t, A_TickCount), "wave 8: at the boss, no strike yet: skill at once")
+Check(!BossClose(t, A_TickCount), "wave 8: at the boss, no strike yet: no skill")
+t.struckAt := A_TickCount
+Check(BossClose(t, A_TickCount), "... a strike landed: skill")
+t.struckAt := 0
 Look(t, 8, [12, 0])
 Check(!BossClose(t, A_TickCount), "... not there yet: no skill")
 Look(t, 8, [2, 0])
@@ -137,7 +140,9 @@ Check(!InFront(t, A_TickCount) && !BossClose(t, A_TickCount), "... x dashed thro
 t.seenAt := 0
 Check(!InFront(t, A_TickCount) && !BossClose(t, A_TickCount), "... also when its plate is not seen")
 t := New(), Look(t, 9, [7, 0])
-Check(InFront(t, A_TickCount), "the boss in front and near: press the skill")
+Check(!InFront(t, A_TickCount), "the boss in front and near, no strike: keep the skill")
+t.struckAt := A_TickCount
+Check(InFront(t, A_TickCount), "... a strike landed: press the skill")
 Look(t, 9, [20, 0])
 Check(!InFront(t, A_TickCount), "... it ran off: keep the skill")
 Look(t, 9, [5, 9])
@@ -177,14 +182,15 @@ Check(t.seenDeg > 50, "... there it is")
 gZoom := ZOOM_SMALL[9], t := New(), t.plate := PLATE_SMALL, StopTurn(), TurnHunt(t, 9, [{x: 0, w: CAM_PLATE * PLATE_SMALL / (ZOOM_SMALL[9] * 5.14 + 5), run: 0}]), gZoom := ZOOM_OUT
 Check(Abs(t.away - 5) < 1 && Abs(t.seenDeg) < 20, "a small boss 5 studs ahead, zoomed in: " Round(t.away) " studs, " Round(t.seenDeg) " degrees")
 Check(BossPlate(8, 194105) = PLATE_SMALL && BossPlate(8, 541941) = 1 && BossPlate(8, 761658) = PLATE_GIANT && BossPlate(9, 330701) = PLATE_SMALL && BossPlate(9, 804272) = 1 && BossPlate(9, 1346536) = PLATE_GIANT, "small, usual and giant bosses by their health")
-z := {key: "z", dmg: 5}, x := {key: "x", dmg: 6}
-Check(SkillOk(z, 8, false) && !SkillOk(x, 8, false) && SkillOk(x, 9, false) && SkillOk(x, 10, false) && SkillOk(x, 5, false) && !SkillOk({key: "z", dmg: 1}, 8, false), "wave 8: only z")
+z := {key: "z", name: "Earthbreaker", dmg: 5}, x := {key: "x", name: "Unstoppable Force", dmg: 6}
+Check(SkillOk({key: "z", name: "Mightfall", dmg: 3.68}, 8, false) && SkillOk({key: "x", name: "Windcaller", dmg: 5.2}, 8, false), "wave 8 with the Greataxe: both skills")
+Check(SkillOk(z, 8, false) && !SkillOk(x, 8, false) && SkillOk(x, 9, false) && SkillOk(x, 10, false) && SkillOk(x, 5, false) && !SkillOk({key: "z", name: "War Cry", dmg: 1}, 8, false), "wave 8: only z")
 Check(SkillKeys(8, false).Length = 1 && SkillKeys(8, false)[1] = "z" && SkillKeys(9, false).Length = 2, "... also when the labels are not read")
 Check(ZMissed(8, 0.9, 0.83) && !ZMissed(8, 0.9, 0.4) && !ZMissed(8, 0.9, -1) && !ZMissed(9, 0.9, 0.9), "... z missed: the bar hardly fell")
 Check(SkillOk(x, 8, true) && SkillKeys(8, true).Length = 2, "... then x too")
 t := TurnState(), now := A_TickCount
 Check(SkillDue(t, 9, now), "the cooldown tracker: nothing read yet, look")
-TrackSkills(t, [{key: "z", dmg: 5.6, cast: 1.4, left: 12}, {key: "x", dmg: 9, cast: 2, left: 0}])
+TrackSkills(t, [{key: "z", name: "Earthbreaker", dmg: 5.6, cast: 1.4, left: 12}, {key: "x", name: "Unstoppable Force", dmg: 9, cast: 2, left: 0}])
 Check(!SkillDue(t, 8, now + 1000) && SkillDue(t, 9, now + 1000), "... z on cooldown, x ready: nothing in wave 8, x at once in wave 9")
 Check(!SkillDue(t, 5, now + 1000, true) && SkillDue(t, 5, now + 12500, true) && SkillDue(t, 8, now + 12500), "... the crowd and wave 8 wait for z")
 t.xToo := true
