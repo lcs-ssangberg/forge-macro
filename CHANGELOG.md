@@ -6,6 +6,26 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2026-12-31 - Guild boss: it walks to the boss by its name
+- After the teleport it reads the boss's name on screen and turns towards it, instead of only running right for a fixed time. At 15:00 it ran past the boss and probably missed. At 21:00 it hit the boss about 5 seconds after the start.
+
+## 2026-12-31 - Raids: fewer missed skills in wave 9, fewer wrong turns in wave 8
+- Unstoppable Force dashes through the boss, so it then stands behind you, and the skill right after it missed 7 of 12 times in wave 9. That skill now waits until a sword hit has landed again.
+- Wave 8: dark speckles on a wall no longer count as the small golem. Once it walked 15 seconds the wrong way because of them.
+
+## 2026-12-31 - App: a timer for Santa
+- The timers at the side show when Santa drops presents next: every 4 hours, 15 minutes long (02:35, 06:35, 10:35, 14:35, 18:35 and 22:35 UTC). It goes away by itself after the last one on January 4.
+
+## 2026-12-31 - Mining: it keeps its place when it sells
+- While the inventory was open, the macro took the moving menu for walking, and after the sale it thought it was somewhere else (370 to 940 px off, mostly up or down). Sometimes it never found its way back and walked into walls. What it measures during a sale through the inventory no longer counts.
+
+## 2026-12-31 - Abyss: three deaths on the same floor and it leaves
+- The third death on one floor above 80 (also with other floors in between) ends the Abyss and starts the raids. Before it took 5 deaths above floor 90 without a new best floor. The count starts again after a guild boss trip.
+
+## 2026-12-31 - App: the Optimizer's progress stays when you switch pages
+- A search always went on while you looked at another page, but the button forgot it. It now still says how far it is when you come back. The same for "Find the best mix" and for "Find the best swaps" on the Gear page.
+- "Find the best build" has a Stop button while it searches.
+
 ## 2026-12-30 - Raids: a cooldown tracker for your skills
 - Each of your two skills now has its own timer, and is used as soon as it is ready and the boss is close. Before, there was one timer for both: in wave 9, X stood ready for about 7 seconds until Z was back.
 - Wave 8: it runs to the boss and uses Z as soon as it gets there, without waiting for a sword hit first. X still comes when Z missed.

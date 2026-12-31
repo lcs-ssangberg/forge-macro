@@ -278,13 +278,13 @@ const view = {
           ['balance', 'dps', 'skills'].includes(b.goal) && field('Blocks or parries a second', number(o.blocks, v => { o.blocks = v; }, { min: 0, step: 0.1 }), 'With full Shogun armor, 3 of them make your next hit deal 150% more: one hit, whichever comes first, so mostly a normal swing. 0: not counted.'),
           (o.race || o.achievement) && tick('Keep my race and achievement', b.race, v => { b.race = v; render(); }, 'Off: the best ones are looked for too, the race from the ones you picked above.'), extras && tick('Keep my accessories and Golemites', b.keep, v => { b.keep = v; }, 'Off: new ones are looked for.'),
           tick('Search thoroughly', b.deep, v => { b.deep = v; render(); }, 'Starts from 24 different points instead of 3, then combines the best pieces of all of them. For when you are about to forge it.')),
-        h('div', { class: 'row', style: 'margin-top:18px' }, h('button', { class: 'go', id: 'buildgo', onclick: act(findBuild) }, 'Find the best build'), h('span', { class: 'dim small' }, `Counts with weapon mastery ${fmt(+o.mastery || 0)}, ${o.night === false ? 'by day' : 'at night'}, ${o.macro ? 'macroing' : 'playing'} (from the calculator). Skills have their Cooldown upgrades at ${[0, 1, 2].map(i => +o.cooldowns?.[i] || 0).join(' / ')} (5 is the most; change it under Skills in the calculator). A skill has one active upgrade at a time: Roll Dice gets Luck when that gives more, and Bleed, Execute and the others are not counted. Takes ${b.deep ? 'a few minutes; you can use the other pages meanwhile' : 'one to two minutes'}.`))),
+        h('div', { class: 'row', style: 'margin-top:18px' }, searching(h('button', { class: 'go', id: 'buildgo', onclick: act(findBuild) }), ui.building, 'Find the best build'), ui.building != null && h('button', { onclick: () => { stopBuild(); render(); } }, 'Stop'), h('span', { class: 'dim small' }, `Counts with weapon mastery ${fmt(+o.mastery || 0)}, ${o.night === false ? 'by day' : 'at night'}, ${o.macro ? 'macroing' : 'playing'} (from the calculator). Skills have their Cooldown upgrades at ${[0, 1, 2].map(i => +o.cooldowns?.[i] || 0).join(' / ')} (5 is the most; change it under Skills in the calculator). A skill has one active upgrade at a time: Roll Dice gets Luck when that gives more, and Bleed, Execute and the others are not counted. Takes ${b.deep ? 'a few minutes; you can use the other pages meanwhile' : 'one to two minutes'}.`))),
       h('div', { id: 'best' }, best()),
       h('details', { class: 'card', open: ui.one, ontoggle: e => { ui.one = e.target.open; } }, h('summary', {}, 'Only better ores, another weapon, race or armor for the gear in this setup'),
         h('div', { class: 'row', style: 'margin-top:12px' }, can.map(s => h('button', { class: s === slot ? 'on' : '', 'aria-pressed': String(s === slot), onclick: () => { slot = s; ui.found = null; ui.count = 0; if (s !== 'weapon' && ui.objective === 'dps') ui.objective = 'ehp'; if (s === 'weapon') ui.objective = 'dps'; render(); } }, SLOT_NAMES[s]))),
         it ? h('div', { class: 'row', style: 'margin-top:12px' }, h('b', {}, it.name), h('label', {}, 'Ores to use ', h('input', { type: 'number', min: 3, max: 200, value: count, id: 'optcount', onchange: e => { ui.count = +e.target.value; } })), h('span', { class: 'dim' }, `${least} lock the type`),
           h('label', {}, 'Best for ', select(ui.objective, GOALS.filter(g => g[0] !== 'skills').map(g => [g[0], g[0] === 'dps' ? 'Max DPS' : g[1]]), v => { ui.objective = v; })), h('label', {}, 'EHP at least ', h('input', { type: 'number', min: 0, step: 1000, id: 'minhp', value: minHp(), onchange: e => { ui.minhp = Math.max(0, +e.target.value || 0); } })), h('label', { class: 'row' }, h('input', { type: 'checkbox', checked: ui.owned, onchange: e => { ui.owned = e.target.checked; } }), 'Only ores I have'),
-          h('button', { id: 'optgo', onclick: act(() => optimise(it)) }, 'Find the best mix'),
+          searching(h('button', { id: 'optgo', onclick: act(() => optimise(it)) }), mixAt(it), 'Find the best mix'),
           h('button', { onclick: () => { ui.found = { slot, id: it.id, races: Calc.races(G, worn(), setup.o, ui.objective) }; render(); } }, 'Compare all races'),
           slot === 'weapon' && it.ores.length > 0 && h('button', { onclick: () => { ui.found = { slot, id: it.id, weapons: Calc.weapons(G, worn(), setup.o, ui.objective) }; render(); } }, 'Compare all weapons'),
           slot !== 'weapon' && h('button', { onclick: act(() => compareArmor()) }, 'Compare all armor'))
@@ -819,6 +819,13 @@ function sources(items, o) {   // each stat against its cap, and what gives it
 }
 const ORDER = ['Weapon ores', 'Helmet ores', 'Chestplate ores', 'Leggings ores', 'Armor set', 'Runes', 'Accessories', 'Golemites', 'Race', 'Achievement', 'Mastery'];
 
+/* A search goes on while you are on another page, and every page is made new when you open it: how far it is stays in ui (0 to 1), not in the button */
+function searching(button, at, idle) {
+  if (button) { button.disabled = at != null; button.textContent = at == null ? idle : `Searching… ${fmt(100 * at)}%`; }
+  return button;
+}
+const mixAt = it => it && ui.mixing?.id === it.id ? ui.mixing.at : null;
+function setMix(m) { ui.mixing = m; searching($('#optgo'), mixAt(itemIn(slot)), 'Find the best mix'); }
 let worker;
 async function optimise(it) {
   const count = Math.floor(+$('#optcount').value);
@@ -826,12 +833,13 @@ async function optimise(it) {
   if (ui.owned && !Object.keys(store.ores).length) throw new Error('Fill in the ores you have first (Gear, My ores).');
   worker?.terminate();
   worker = new Worker('/worker.js');
-  const where = slot, objective = ui.objective, button = $('#optgo');
-  button.disabled = true;
+  const where = slot, objective = ui.objective;
+  setMix({ id: it.id, at: 0 });
   ui.found = null;
-  worker.onerror = () => { button.disabled = false; toast('The optimizer stopped with an error.'); };
+  worker.onerror = () => { setMix(null); toast('The optimizer stopped with an error.'); };
   worker.onmessage = e => {
-    if (e.data.progress) { button.textContent = `Searching… ${fmt(100 * e.data.progress)}%`; return; }
+    if (e.data.progress) { setMix({ id: it.id, at: e.data.progress }); return; }
+    setMix(null);
     if (e.data.error) toast(e.data.error);
     ui.found = { slot: where, objective, list: e.data.done || [], id: it.id };
     if (page === 'opt') render();
@@ -840,34 +848,36 @@ async function optimise(it) {
 }
 const leastHp = () => ui.build.hp ?? (['dps', 'skills', 'nuke'].includes(ui.build.goal) ? 30000 : 0);   // (what damage builds in the Discord have at least)
 let builders = [];
+function stopBuild() { builders.forEach(w => w.terminate()); builders = []; ui.building = null; }
 async function findBuild() {   // the same search from several random starts, then a second round that combines what they found
-  builders.forEach(w => w.terminate());
-  const b = ui.build, mine = b.mine && Object.keys(store.ores).length > 0, button = $('#buildgo'), lanes = Math.max(1, Math.min(b.deep ? 6 : 3, (navigator.hardwareConcurrency || 2) - 1)), starts = b.deep ? 24 : 3, jobs = starts + (b.deep ? 2 : 1) * lanes, at = Array(jobs).fill(0);
+  stopBuild();
+  const b = ui.build, mine = b.mine && Object.keys(store.ores).length > 0, lanes = Math.max(1, Math.min(b.deep ? 6 : 3, (navigator.hardwareConcurrency || 2) - 1)), starts = b.deep ? 24 : 3, jobs = starts + (b.deep ? 2 : 1) * lanes, at = Array(jobs).fill(0);
   const o = Object.assign({}, setup.o, b.race ? {} : { race: '', achievement: '' }, { with_skills: b.goal !== 'dps' });
   const want = { goal: b.goal, objective: b.goal === 'skills' ? 'dps' : b.goal, min_ehp: leastHp(), weapon: b.weapon, races: store.races || [], enhance: b.enhance, keep: b.keep, traits: rerolls() === 'mine' ? Calc.rolls(G, worn()) : rerolls(), allowed: oreOptions('').map(x => x.name), have: mine ? store.ores : null };
   const now = Calc.evaluate(G, worn(), Object.assign({}, setup.o, { with_skills: o.with_skills })), before = itemIn('weapon')?.ores.length ? now : null, home = setup;
-  button.disabled = true;
-  const stop = text => { builders.forEach(w => w.terminate()); if (button.isConnected) { button.disabled = false; button.textContent = 'Find the best build'; } toast(text); };
+  const stop = text => { stopBuild(); if (page === 'opt') render(); toast(text); };
   let next = 0, end = starts, got = [], best = null;
   const work = w => { if (next < end) { w.job = next++; w.postMessage({ data: D, items: worn(), o, want: Object.assign({ seed: 1 + 4 * w.job, from: w.job < starts ? null : best }, want), build: true }); } };
   builders = Array.from({ length: lanes }, () => {
     const w = new Worker('/worker.js');
     w.onerror = () => stop('The optimizer stopped with an error.');
     w.onmessage = e => {
-      if (e.data.progress) { at[w.job] = Math.min(1, e.data.progress); button.textContent = `Searching… ${fmt(100 * at.reduce((x, y) => x + y) / jobs)}%`; return; }
+      if (e.data.progress) { at[w.job] = Math.min(1, e.data.progress); ui.building = at.reduce((x, y) => x + y) / jobs; searching($('#buildgo'), ui.building); return; }
       if (e.data.error) return stop(e.data.error);
       at[w.job] = 1; got.push(e.data.done);
       if (got.length < (end > starts ? lanes : starts)) return work(w);
       const r = Calc.mergeBuilds(got.concat(best || []));
       if (!r) return stop('These are too few ores to forge anything: the smallest weapon needs 3.');
       if (end < jobs) { best = got.concat(best ? r : []).filter(Boolean); got = []; end += lanes; return builders.forEach(work); }
-      builders.forEach(x => x.terminate());
+      stopBuild();
       ui.best = { r, want, before, setup: home };
       if (page === 'opt') { render(); $('#best').scrollIntoView({ block: 'start' }); } else toast('The best build is ready: see Optimizer.');
     };
     return w;
   });
   builders.forEach(work);
+  ui.building = 0;
+  render();
 }
 /* How far someone goes with rerolling: [name, what it means]. The kinds are Calc.LUCK's, and 'mine' is the average of the worn accessories */
 const REROLLS = {
@@ -1041,10 +1051,10 @@ function improveCard() {
   if (!items.weapon?.ores.length) return [];
   const now = Calc.evaluate(G, items, o), roll = rollOf(), key = JSON.stringify([items, o, goal, roll]), mine = ui.improve?.key === key ? ui.improve : null, field = Calc.OBJECTIVES[goal === 'skills' ? 'dps' : goal];
   const redo = () => $('#improve')?.replaceChildren(...improveCard()), least = h('input', { type: 'number', min: 0, step: 1000, value: ui.leastEhp ?? Math.floor(now.ehp / 1000) * 1000, onchange: e => { ui.leastEhp = e.target.value === '' ? null : Math.max(0, +e.target.value || 0); ui.improve = null; improver?.terminate(); redo(); } });
-  const run = () => {
+  const trying = j => `Trying swaps… ${fmt(100 * (j.at || 0))}%`, run = () => {
     const job = ui.improve = { key, busy: true }, done = x => { if (ui.improve !== job) return; Object.assign(job, { busy: false }, x); redo(); };
     improver?.terminate(); improver = new Worker('/worker.js');
-    improver.onerror = () => done({ failed: true }); improver.onmessage = e => e.data.progress ? $('#swaps') && ($('#swaps').textContent = `Trying swaps… ${fmt(100 * e.data.progress)}%`) : done(e.data.error ? { failed: true } : { list: e.data.done });
+    improver.onerror = () => done({ failed: true }); improver.onmessage = e => e.data.progress ? (job.at = e.data.progress, $('#swaps')?.disabled && ($('#swaps').textContent = trying(job))) : done(e.data.error ? { failed: true } : { list: e.data.done });
     improver.postMessage({ data: D, items, o, want: { objective: goal === 'skills' ? 'dps' : goal, allowed: oreOptions('').map(x => x.name), roll, min_ehp: +least.value || 0 }, improve: true });
     redo();
   };
@@ -1055,7 +1065,7 @@ function improveCard() {
     store.setups.push(n); store.current = store.setups.length - 1; setup = store.setups[store.current]; save(); go('calc');
   };
   const pc = (a, b) => (a >= b ? '+' : '') + fmt(100 * (a / b - 1), 1) + '%', end = mine?.list?.length ? mine.list[mine.list.length - 1] : null, other = !['total_dps', 'ehp'].includes(field);
-  return [h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', {}, 'Improve this build'), h('div', { class: 'row' }, h('label', {}, 'Best for ', select(goal, GOALS.map(g => [g[0], g[1]]), v => { ui.build.goal = v; ui.build.hp = null; render(); })), h('label', {}, 'EHP at least ', least), h('button', { class: 'go', id: 'swaps', disabled: mine?.busy, onclick: run }, mine?.busy ? 'Trying swaps…' : 'Find the best swaps'))),
+  return [h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', {}, 'Improve this build'), h('div', { class: 'row' }, h('label', {}, 'Best for ', select(goal, GOALS.map(g => [g[0], g[1]]), v => { ui.build.goal = v; ui.build.hp = null; render(); })), h('label', {}, 'EHP at least ', least), h('button', { class: 'go', id: 'swaps', disabled: mine?.busy, onclick: run }, mine?.busy ? trying(mine) : 'Find the best swaps'))),
     h('p', { class: 'dim small' }, 'A few other choices of ores, accessory traits and achievement that help most together, at the same enhance levels and with the "Accessory rerolls" below. No new pieces. Takes about 15 seconds.'),
     mine?.failed && h('p', { class: 'bad', style: 'margin-bottom:0' }, 'This could not be worked out.'), mine?.list && !end && h('p', { class: 'good', style: 'margin-bottom:0' }, 'Nothing to swap: no other choice makes this build better at this goal.'),
     end && [h('table', {}, h('tr', {}, ['Swap', 'Gain', 'Damage after it', 'EHP after it'].map((t, i) => h('th', { class: i ? 'num' : '' }, t))), mine.list.map((x, i) => h('tr', {}, h('td', {}, h('b', {}, `${i + 1}. ${x.slot ? x.slot.startsWith('golem') ? SLOT_NAMES[x.slot] : x.item.name : 'You'}`), h('div', { class: 'dim small' }, x.text)), h('td', { class: 'num ' + (x.free || x.gain >= 0 ? 'good' : 'bad') }, x.free ? field === 'ehp' ? 'free damage' : 'free EHP' : (x.gain >= 0 ? '+' : '') + fmt(x.gain, 1) + '%'), h('td', { class: 'num' }, fmt(x.dps)), h('td', { class: 'num' }, fmt(x.ehp))))),
@@ -1065,6 +1075,7 @@ async function compareArmor() {
   if (!Calc.ARMOR.some(s => itemIn(s) && itemIn(s).ores.length)) throw new Error('Put ores in one of your armor pieces first.');
   worker?.terminate();
   worker = new Worker('/worker.js');
+  setMix(null);
   const where = slot, objective = ui.objective;
   toast('Comparing every combination of armor…');
   worker.onerror = () => toast('The optimizer stopped with an error.');
@@ -1237,6 +1248,8 @@ function drawLog() { const l = $('#log'); if (!l) return; const end = l.scrollTo
 function timers() {
   const now = Date.now(), H = 36e5, day = now % (24 * H), left = (ms) => { const m = Math.ceil(ms / 6e4); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
   const comet = (day - H + 24 * H) % (6 * H), rows = [comet < H / 2 ? ['Comet Star is here', H / 2 - comet, 1 - comet / (H / 2), 'left'] : ['Comet Star', 6 * H - comet, comet / (6 * H), ''], ['Fungi Shop', 24 * H - day, day / (24 * H), ''], ['World Event', H / 2 - now % (H / 2), (now % (H / 2)) / (H / 2), '']];
+  const santa = (day - 155 * 6e4 + 24 * H) % (4 * H);   // from 02:35 UTC every 4 hours, 15 minutes long
+  if (now < Date.UTC(2027, 0, 4, 22, 50)) rows.unshift(santa < H / 4 ? ['Santa is here', H / 4 - santa, 1 - santa / (H / 4), 'left'] : ['Santa', 4 * H - santa, santa / (4 * H), '']);   // the event's last drop ends then: this can go
   $('#timers').replaceChildren(...rows.map(([t, ms, p, s]) => h('div', {}, h('div', { class: 'row between' }, h('span', { class: s ? 'gold' : '' }, t), h('span', { class: 'dim num' }, `${left(ms)} ${s}`)), h('div', { class: 'bar' }, h('i', { style: `width:${100 * p}%` })))));
 }
 
