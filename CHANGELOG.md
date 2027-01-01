@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2027-01-01 - Raids: it dashes to the bosses
+- Waves 8 to 10: to a boss far away (20 studs and more, straight ahead) it dashes with Q, and it sprints nearly all the rest of the way instead of swinging while it walks.
+- The log says how far each dash went. Not tried in the game yet.
+
 ## 2027-01-01 - Skills only on bosses again (raids and Abyss)
 - Raids: waves 1 to 7 are fought with the sword only. With skills they took just as long, because it stands still while it casts. Waves 8 to 10 use both skills as before.
 - Abyss: skills only on the boss floors (every 10th).

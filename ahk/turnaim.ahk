@@ -31,6 +31,9 @@ HUNT_SPEED := 22               ; studs a second, sprinting (a guess): it runs on
 HUNT_ROUND := 3300, HUNT_RUN := 1300   ; ms: a boss not seen in one whole turn is more than 30 studs away (zoomed out the plates of those further off do not show; 20 s lost in a wave 8, 2026-12-29): run that long, turn again
 HUNT_NEAR := 6                 ; waves 1-7: an enemy this close (studs) is at the sword: stop walking
 HUNT_SPRINT := 14              ; still further than this: sprint there without swinging (swinging slows the walk down, the user)
+HUNT_SPRINT_BOSS := 10         ; ... to a boss we are not hitting yet: nearly all the way (the user, 2027-01-01)
+DASH_FROM := 20                ; ... and with the dash (q) from this far (studs). shortcut: how far a dash goes is not known, too low and we fly past the boss; the log says it ("dash: 30 -> 14 studs"), then set this to its length + HUNT_NEAR_BOSS
+DASH_EVERY_MS := 1100          ; it is ready again after 0.98 s (measured 2026-12-27)
 HUNT_NEAR_BOSS := 8            ; waves 8-10: close enough to stop walking
 HUNT_HIT := 10                 ; ... where a boss is when a strike lands (its plate 100 px wide in 72 strikes, 2026-12-29; it was 140-175, so behind us, when nothing landed)
 HUNT_SKILL := 12               ; ... and close enough for the skills, without waiting for a strike: a skill that lands does 250,000-1,400,000, the sword about 40,000 a second (measured 2026-12-29)
@@ -198,7 +201,7 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, gEnd: 0, left: 0, xToo: false, cd: [], zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, struckAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
+TurnState() => {off: false, dashAt: 0, dashFrom: 0, gEnd: 0, left: 0, xToo: false, cd: [], zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, struckAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
@@ -285,7 +288,7 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
         TurnHunt(t, wave, Plates(BandOf(t, now), left))
     } else
         KeyUp("w")
-    Sprint(gHeldKeys.Has("w") && t.away > HUNT_SPRINT)
+    Approach(t, n, wave, A_TickCount)
     if bbPresent && wave >= SKILL_FROM_WAVE && SkillDue(t, wave, now) && BossClose(t, now) && (wave >= SKILL_SPAM_WAVE || bbSum > TURN_SKILL_MIN_BAR)
         TurnSkills(t, n, wave)
     if !t.wait && CrowdWave(wave) && SkillDue(t, wave, now, true) && CrowdNear(t, now) >= (GATHER ? CROWD_WAITED : CROWD_NEAR)
@@ -319,6 +322,20 @@ WalkOn(t) {
     else if !gHeldKeys.Has("w")
         KeyDown("w")
 }
+
+Approach(t, n, wave, now) {   ; on the way to an enemy: sprint, and dash to a boss that is far off
+    Sprint(gHeldKeys.Has("w") && t.away > (wave >= BOSS_WAVE_FROM && !t.hold ? HUNT_SPRINT_BOSS : HUNT_SPRINT))
+    if t.dashFrom && now - t.dashAt > 400 && t.plateAt - t.dashAt > 400 {
+        Log("raid " n ", wave " wave ": dash: " Round(t.dashFrom) " -> " Round(t.away) " studs in " Round((t.plateAt - t.dashAt) / 1000, 1) " s, " Round(t.seenDeg) " degrees")
+        t.dashFrom := 0
+    }
+    if DashDue(t, wave, now) {
+        t.dashAt := now, t.dashFrom := t.away
+        TapKey("q", 50)
+    }
+}
+
+DashDue(t, wave, now) => wave >= BOSS_WAVE_FROM && !t.hold && gHeldKeys.Has("w") && now - t.seenAt < 300 && t.away >= DASH_FROM && Abs(t.seenDeg) <= 10 && now - t.dashAt > DASH_EVERY_MS
 
 BandOf(t, now) => t.one && now - t.plateAt < 400 && t.sawIt ? t.plateY : -1   ; one boss, in sight the look before: only round there
 

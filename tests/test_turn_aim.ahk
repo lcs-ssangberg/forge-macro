@@ -84,7 +84,7 @@ Look(t, wave, enemies*) {   ; what one look at these enemies ([studs ahead, stud
         depth := e[1] + CAM_BACK, w := CAM_PLATE / depth, full := e.Length > 2 ? e[3] : 1
         , list.Push({x: (e[2] - CAM_SIDE) / depth / (2 * Tan(35 * 0.0174533) * gAspect), w: Max(w * full, 0.8 * w), run: w * full})   ; (from its thickness the length is only roughly known)
     TurnHunt(t, wave, list)
-    Sprint(gHeldKeys.Has("w") && t.away > HUNT_SPRINT)
+    Approach(t, 1, wave, A_TickCount)
     for k in ["Left", "Right", "w", "LShift"]
         held .= gHeldKeys.Has(k) ? k " " : ""
     return Trim(held)
@@ -147,6 +147,18 @@ Look(t, 9, [20, 0])
 Check(!InFront(t, A_TickCount), "... it ran off: keep the skill")
 Look(t, 9, [5, 9])
 Check(!InFront(t, A_TickCount), "... at our side: turn first")
+t := New(), Look(t, 9, [30, 0])
+Check(t.dashAt && t.dashFrom > 25, "a boss far off, straight ahead: dash")
+t.dashAt := 0
+Check(!DashDue(t, 5, A_TickCount) && DashDue(t, 9, A_TickCount), "... not in waves 1 to 7")
+t.dashAt := A_TickCount - 500
+Check(!DashDue(t, 9, A_TickCount), "... not again before it is ready")
+t := New(), held := Look(t, 9, [12, 0])
+Check(held = "w LShift" && !t.dashAt, "a boss 12 studs away: sprint, no dash past it: " held)
+t := New(), Look(t, 9, [30, 20])
+Check(!t.dashAt, "a boss far off at the side: turn first, no dash")
+t := New(), t.hold := true, Look(t, 9, [30, 0])
+Check(!t.dashAt, "we are hitting one: no dash")
 t := New(), t.upAt := 0, t.wave := 9, gStrikes := [], n9 := A_TickCount
 for k, f9 in [0.90, 0.90, 0.90, 0.88, 0.88]
     far9 := Strikes(t, [f9, -1], n9 + 100 * k)[1] || k > 1 && far9
