@@ -431,6 +431,7 @@ class Macro:
         self.floors = 0
         self.ramped = False                          # came down the ramp of the pit map
         self.ready = False                           # zoomed in and armed during the countdown
+        self.cast_at = 0                             # when the skills are back
         self.guild_at = self.greeds = 0
         self.deaths = {}            # floor: how often we died there
         self.fresh = False                           # this run started at the last checkpoint: nothing to win by leaving once more
@@ -929,10 +930,22 @@ class Macro:
             key_down("shift")
             fm.wait(0.03)
 
-    def spin(self, close=False):   # `close`: somebody is within reach, both skills too (most of a Greataxe's damage; one on cooldown does nothing, 2027-01-01). As in the raids: the attack held, W A S D 70 ms each (equal, or it drifts): hits all round without leaving the spot
+    def spin(self, close=False):   # `close`: somebody is within reach, both skills first, when they are back (see cast). As in the raids: the attack held, W A S D 70 ms each (equal, or it drifts): hits all round without leaving the spot
+        if close and time.time() > self.cast_at:
+            self.cast()
         mouse_down()
-        for k in "zxwasd" if close else "wasd":
+        for k in "wasd":
             self.tap(k, 0.07)
+
+    def cast(self):
+        """Both skills, most of a Greataxe's damage. None starts during a swing: pressed with the attack held, they stood ready from full health until we were dead (filmed, floors 82 and 83, 2027-01-01)."""
+        self.stop()
+        fm.wait(0.6)                                 # the swing ends (SKILL_PRE_MS in ahk/raids.ahk)
+        for k in "xz":
+            self.tap(k, 0.12)
+            fm.wait(1.7)                             # shortcut: the cast of Windcaller and Mightfall, a few others take up to 2.7 s; read the labels as the raids do if somebody's second skill gets lost
+        log("  both skills")
+        self.cast_at = time.time() + 6               # (x is back after 5-9 s, z after 8-10)
 
     def stop(self):
         mouse_up()
