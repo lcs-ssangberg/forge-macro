@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2027-01-01 - Skills only on bosses again (raids and Abyss)
+- Raids: waves 1 to 7 are fought with the sword only. With skills they took just as long, because it stands still while it casts. Waves 8 to 10 use both skills as before.
+- Abyss: skills only on the boss floors (every 10th).
+
 ## 2027-01-01 - Abyss: it uses your skills
 - Both skills are pressed whenever enemies are within reach. Before, only the boss floors used them. It lets go of the attack first, because no skill starts during a swing.
 - It also sees the enemies that glow orange on the high floors. The glow hides their health bars, so it thought nobody was there and pressed no skill.

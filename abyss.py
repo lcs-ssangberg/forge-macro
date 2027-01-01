@@ -930,8 +930,8 @@ class Macro:
             key_down("shift")
             fm.wait(0.03)
 
-    def spin(self, close=False):   # `close`: somebody is within reach, both skills first, when they are back (see cast). As in the raids: the attack held, W A S D 70 ms each (equal, or it drifts): hits all round without leaving the spot
-        if close and time.time() > self.cast_at:
+    def spin(self, close=False):   # `close`: somebody is within reach, on a boss floor both skills first, when they are back (see cast; elsewhere they only cost time, the user, 2027-01-01). As in the raids: the attack held, W A S D 70 ms each (equal, or it drifts): hits all round without leaving the spot
+        if close and self.floor % 10 == 0 and time.time() > self.cast_at:
             self.cast()
         mouse_down()
         for k in "wasd":

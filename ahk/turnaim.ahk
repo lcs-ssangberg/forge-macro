@@ -34,7 +34,7 @@ HUNT_SPRINT := 14              ; still further than this: sprint there without s
 HUNT_NEAR_BOSS := 8            ; waves 8-10: close enough to stop walking
 HUNT_HIT := 10                 ; ... where a boss is when a strike lands (its plate 100 px wide in 72 strikes, 2026-12-29; it was 140-175, so behind us, when nothing landed)
 HUNT_SKILL := 12               ; ... and close enough for the skills, without waiting for a strike: a skill that lands does 250,000-1,400,000, the sword about 40,000 a second (measured 2026-12-29)
-CROWD_WAVES := "2-7"           ; in these waves the skills (CrowdSkill) go into the crowd as soon as it is there ("" = never): 47,000 health each, one Earthbreaker is 5 swings to all of them
+CROWD_WAVES := ""              ; off: waves 2-7 took as long with skills as without (16.6 s each, 2027-01-01), the user wants them kept for the bosses. "2-7" = in these waves the skills (CrowdSkill) go into the crowd as soon as it is there: 47,000 health each, one Earthbreaker is 5 swings to all of them
 CROWD_NEAR := 6                ; ... that many plates near is the crowd (those behind each other are not seen). With 4 it went into the first 8 of 28, and the others came 3 s later
 CROWD_WAITED := 2              ; ... with --gather, after its wait: they stand behind each other then (47 of 108 waves got no skill with 6, 2026-12-31)
 GATHER := false                ; --gather: waves 1-7 stand still without swinging until the crowd is there, then hit: the Supernova's pull takes them all at once (a tester's speed runs, 2026-12-30: faster than swinging at the first ones; to be compared)

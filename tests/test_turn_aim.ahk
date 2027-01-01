@@ -205,6 +205,8 @@ f := FromMemory([{at: 5000}, {at: 900}], 1000)
 Check(f[1].left = 4 && f[2].left = 0, "labels not read: the cooldowns it knows")
 t := TurnState(), t.near := 0, t.gMost := 9, t.gEnd := 1000
 Check(CrowdNear(t, 3000) = 9 && CrowdNear(t, 6000) = 0, "effects cover the plates after the wait: the crowd is still there")
+Check(!CrowdWave(2) && !CrowdWave(7), "no skills in waves 1 to 7 by default")
+CROWD_WAVES := "2-7"
 Check(!CrowdWave(1) && CrowdWave(2) && CrowdWave(7) && !CrowdWave(8), "the crowd skill: waves 2 to 7")
 t := New(), Look(t, 5, [4, 0], [6, 3], [5, -4], [30, 0])
 Check(t.near = 3, "... three at the sword, a fourth far away: " t.near)
