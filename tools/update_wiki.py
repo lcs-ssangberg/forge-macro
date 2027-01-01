@@ -146,12 +146,7 @@ PATCHES = [
     # Frost Slash has an 8 s cooldown (a build maker in the Discord, 2026-12-27; the game's text gives 8 s only for its slow)
     ("      * gameChance(procs.frost_slash_chance, procs.frost_slash_dmg > 0) * atkRate;\n",
      "      * cooldownRate(gameChance(procs.frost_slash_chance, procs.frost_slash_dmg > 0), atkRate, 8);\n"),
-    # Frost Wyrm's +20% (30% with a Draconic weapon) counts towards the caps: the wiki puts it on top, a build maker's calculator in the Discord lets only
-    # Kitsune past them (2026-12-25)
-    ("      + raceValue(RACE_LETHALITY, race)\n", "      + raceValue(RACE_LETHALITY, race) + wyrmScales\n"),
-    ("      + raceValue(RACE_ATK_SPEED, race)\n", "      + raceValue(RACE_ATK_SPEED, race) + wyrmScales\n"),
-    ("        + wyrmScales\n        + warbringer", "        + warbringer"),
-    ("        + wyrmScales\n        + lordOfWar", "        + lordOfWar"),
+    # (Frost Wyrm's +20%, 30% with a Draconic weapon, goes past the caps, as the wiki has it: a profile in the Discord with 295.8% + 20% on the weapon, 2026-12-31)
     # Minotaur's Bull's Fury (under half health) counts; the wiki only shows it as a separate number
     ("        + warbringer,\n", "        + warbringer + (race === 'Minotaur' && build.hp_missing > 0.5 ? RACE_BERSERK.Minotaur : 0.0),\n"),
     ("slotSum(build.slots, shares, game, 'stellar_mark_dmg') + golemiteSum(build, 'stellar_mark_dmg')",
@@ -336,8 +331,6 @@ def main():
     real_intervals(calc["weapons"]["weapons"])
     # (the wiki's calculator says 30%, its page of the ore and the ore's text at 10% and 30% of the mix say 50%)
     next(o for o in calc["ores"]["ores"] if o["name"] == "Frost Star")["stats"]["glacier_chance"] = {"base": 50.0, "max": 50.0, "divisor": 100}
-    # (the wiki says 60% from 10% of the mix on; a build maker in the Discord tested that the chance grows with the share, 2026-12-27)
-    next(o for o in calc["ores"]["ores"] if o["name"] == "Fireatacckite")["stats"]["supernova_chance"] = {"base": 6.0, "max": 60.0, "divisor": 100}
     mods = {k: lua_table(pages[f"Module:{n}/Data"]) for k, n in MODULES.items()}
     names = [o["name"] for o in calc["ores"]["ores"]]
     # (some are spelled differently in the wiki's two lists: Blue Crystal / Blue Crystal Ore, Aurelia-no-Ki / Aurelia-No-Ki)

@@ -359,8 +359,8 @@ near(boom(1), boom(0)); near(boom(2), boom(0) * 1.2); near(boom(3), boom(2));
   const [low, high] = Calc.starRange(G, items, {}); near(low, dps({ stars: false })); assert(low < dps({}) && dps({}) < high); near(dps({ stars: true }), dps({}));
   assert.strictEqual(Calc.starRange(G, items, { stars: false }), null); assert.strictEqual(Calc.starRange(G, { weapon: items.weapon }, {}), null); assert.strictEqual(JSON.stringify(E.CONSTELLATIONS), list);
   assert(require('../app/sim.js').run(G, items, { stars: false }, 600).dps < require('../app/sim.js').run(G, items, {}, 600).dps); }
-// Super Nova's chance grows with the share of Fireatacckite: a tenth of it at 10%, whole from 30%
-[[5, 0.06], [10, 0.33], [15, 0.6], [20, 0.6]].forEach(([n, chance]) => near(Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Fireatacckite', n], ['Aidaite', 35 - n]] } }, {}).parts.procs.supernova_chance, chance));
+// Super Nova is whole from 10% Fireatacckite (three build makers in the Discord, 2026-12-31)
+[[5, 0.6], [10, 0.6], [15, 0.6]].forEach(([n, chance]) => near(Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Fireatacckite', n], ['Aidaite', 35 - n]] } }, {}).parts.procs.supernova_chance, chance));
 // Fireatacckite with Galaxite: Super Nova only, no Black Hole or Rainbow Wave
 { const r = Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Fireatacckite', 15], ['Bismuth', 5], ['Aidaite', 15]] } }, {}); assert(r.supernova_dps > 0); assert.strictEqual(r.blackhole_dps, 0);
   assert(Calc.evaluate(G, { weapon: { name: 'Excalibur', ores: [['Galaxite', 15], ['Bismuth', 5], ['Aidaite', 30]] } }, {}).blackhole_dps > 0); }
@@ -431,11 +431,11 @@ assert.deepStrictEqual(Calc.traits(G, { kind: 'belt', name: 'Eclipse Belt' }).fi
   const [low, mid, high] = [0, 0.5, 1].map(f => Calc.atRolls(G, worn, you, f)); assert(low.total_dps < mid.total_dps && mid.total_dps < high.total_dps);
   const w = Calc.weapons(G, worn, you, 'dps'); assert(w.length === 100 && w.every((x, i) => !i || w[i - 1].value >= x.value)); near(w.find(x => x.name === worn.weapon.name).dps, base.total_dps);
 }
-// the newer races: 30% with a Draconic weapon, within the caps; Dragon's own bonus only with a Colossal Sword (the wiki, 2026-12-25)
+// the newer races: 30% with a Draconic weapon, past the caps (a profile in the Discord, 2026-12-31); Dragon's own bonus only with a Colossal Sword (the wiki, 2026-12-25)
 {
   const as = (race, name, x) => Calc.evaluate(G, { weapon: { kind: 'weapon', name, ores: [['Aidaite', 40]], ...x } }, { race }), a = as('Frost Wyrm', 'Solaria'), b = as('Frost Wyrm', 'Hell Slayer'), h = as('Human', 'Hell Slayer');
   near(a.lethality - b.lethality, 0.1); near(a.atk_speed - b.atk_speed, 0.1); near(b.lethality - h.lethality, 0.35); near(b.atk_speed - h.atk_speed, 0.2);
-  near(as('Frost Wyrm', 'Solaria', { rows: [['atk_speed', 400], ['lethality', 900]] }).atk_speed, 1.5); near(as('Frost Wyrm', 'Solaria', { rows: [['lethality', 900]] }).lethality, 3);
+  near(as('Frost Wyrm', 'Solaria', { rows: [['atk_speed', 400], ['lethality', 900]] }).atk_speed, 1.8); near(as('Frost Wyrm', 'Solaria', { rows: [['lethality', 900]] }).lethality, 3.3);
   near(as('Dragon', 'Excalibur').lethality - as('Human', 'Excalibur').lethality, 0.25); near(as('Dragon', 'Solaria').lethality - as('Human', 'Solaria').lethality, 0.1); near(as('Dragon', 'Solaria').atk_speed, as('Human', 'Solaria').atk_speed);
 }
 // a build as people write it in the Discord

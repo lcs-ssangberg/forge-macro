@@ -1130,7 +1130,7 @@ var ForgeEngine = (function () {
       + golemiteSum(build, 'lethality')
       + runes.lethality
       + build.base_lethality
-      + raceValue(RACE_LETHALITY, race) + wyrmScales
+      + raceValue(RACE_LETHALITY, race)
       + raceValue(CLASS_LETHALITY, cls)
       + (achStat === 'lethality' ? achValue : 0.0);
     var warbringer = 0.0;
@@ -1155,7 +1155,7 @@ var ForgeEngine = (function () {
       + (armorBonus.atk_speed || 0.0)
       + (build.training_day ? TRAINING_DAY_ATK_SPEED : 0.0)
       + runes.atk_speed
-      + raceValue(RACE_ATK_SPEED, race) + wyrmScales
+      + raceValue(RACE_ATK_SPEED, race)
       + raceValue(CLASS_ATK_SPEED, cls)
       + (achStat === 'atk_speed' ? achValue : 0.0);
     var lordOfWar = 0.0;
@@ -1168,6 +1168,7 @@ var ForgeEngine = (function () {
       lethality: Math.min(lethality - free('lethality'), CAPS.lethality) + free('lethality')
         + raceValue(UNCAPPED_RACE_LETHALITY, race)
         + raceValue(UNCAPPED_CLASS_LETHALITY, cls)
+        + wyrmScales
         + warbringer + (race === 'Minotaur' && build.hp_missing > 0.5 ? RACE_BERSERK.Minotaur : 0.0),
       crit_chance: Math.min(crit_chance, CAPS.crit_chance) + (inGrove ? DRYAD_GROVE_CRIT_CHANCE : 0.0),
       crit_dmg: Math.min(crit_dmg - free('crit_dmg'), CAPS.crit_dmg) + free('crit_dmg')
@@ -1176,6 +1177,7 @@ var ForgeEngine = (function () {
       atk_speed: Math.min(atk_speed - free('atk_speed'), CAPS.atk_speed) + free('atk_speed')
         + raceValue(UNCAPPED_RACE_ATK_SPEED, race)
         + raceValue(UNCAPPED_CLASS_ATK_SPEED, cls)
+        + wyrmScales
         + lordOfWar
     };
   }

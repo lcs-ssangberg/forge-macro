@@ -20,6 +20,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - Wave 8 uses both skills. Only Unstoppable Force is still kept for wave 9.
 - "Go To Island" is clicked again when the first click got lost.
 
+## 2027-01-01 - App: Frost Wyrm goes past the caps, Supernova is whole from 10%
+- Frost Wyrm's 20% damage and attack speed (30% with a Draconic weapon) come on top of the caps of 300% and 150%. The app counted them inside. A profile from the game shows it: 295.8% and the race's 20% together on the weapon.
+- Supernova has its full 60% chance from 10% Fireatacckite on, not only from 30%. Meteors and Arcane Missiles still grow up to 30%.
+- The best builds on the Ranking page are searched again with this.
+
 ## 2026-12-31 - Ranking: middle, high or max accessory rolls
 - The Ranking only had builds with max rolls, which almost nobody gets. Now you choose Middle (what you get on average), High or Max, and each has builds searched for those rolls: with lower rolls other traits and ores win, and the order of the weapons changes.
 - Constellations have their own checkbox there. Before, the Ranking took it from the setup open in the Calculator, so the same build could show other numbers than in the Optimizer. The best builds also show the damage from the worst to the best constellation.
