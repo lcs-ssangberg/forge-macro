@@ -6,6 +6,10 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2027-01-02 - Abyss: it drops off the ramp above floor 80
+- On floors with a ramp out of the cage it goes halfway down, then drops off the right side, so they do not all hit you at once at the bottom.
+- Tried in the game on floor 85: cleared 7 of 8 times, before that 3 of 6. Lower floors still go to the bottom of the ramp.
+
 ## 2027-01-01 - Raids: it dashes to the bosses
 - Waves 8 to 10: to a boss far away (20 studs and more, straight ahead) it dashes with Q, and it sprints nearly all the rest of the way instead of swinging while it walks.
 - The log says how far each dash went. Not tried in the game yet.

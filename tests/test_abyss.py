@@ -199,4 +199,25 @@ for name in ("golem", "behemoth", "hellbringer"):     # the boss of a floor by i
 sky = np.zeros((900, 1440, 3), np.uint8)
 sky[34:72, 560:885] = cv2.imread(os.path.join(os.path.dirname(os.path.abspath(__file__)), "abyss_compass_purple.png"))
 assert abs(A.Macro.heading(None, sky) - 85) < 3 and abs(A.Macro.south_x(None, sky) - 707.5) < 2, (A.Macro.heading(None, sky), A.Macro.south_x(None, sky))
+class Ramp(A.Macro):
+    """leave_cage without a game: what it does with the keys."""
+    def __init__(self, floor): self.floor, self.ready, self.did = floor, True, []
+    def grab(self): return np.zeros((900, 1440, 3), np.uint8)
+    def bosses(self, im): return None
+    def panorama(self): return None
+    def look(self, *a): pass
+    def zoom(self, *a): pass
+    def forward(self, s, jump=False): self.did.append(s)
+    def tap(self, k, s=0.08): self.did.append((k, s))
+
+
+kept = {n: getattr(A, n) for n in ("exit_angle", "ramp", "save", "key_down")}
+A.exit_angle, A.save, A.key_down = lambda pano: (0, 60), lambda *a: None, lambda k: None
+for floor, slope, did in ((89, True, [2.3, ("d", 1.0)]), (88, False, [1.2]), (77, True, [3.5])):       # above 80 halfway down the ramp, then off it to the right (the user, 2027-01-02)
+    A.ramp = lambda pano, deg: slope
+    m = Ramp(floor)
+    m.leave_cage()
+    assert m.did == did, (floor, m.did)
+for n, f in kept.items():
+    setattr(A, n, f)
 print("abyss: all right")

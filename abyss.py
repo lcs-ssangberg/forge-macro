@@ -903,7 +903,11 @@ class Macro:
         log(f"  the exit is at {deg:.0f} degrees ({wide:.0f} wide), {s:.1f} s" + ("" if cage else f": no cage, to the lights at {deg:.0f}"))
         self.ramped = not again and cage and ramp(pano, deg)
         pit = not cage or self.ramped or self.floor % 10 == 0        # (a boss: to the middle of its arena)
-        self.forward(1.3 if again and not cage else 3.5 if pit else 1.2, jump=not cage)   # to the BOTTOM of the ramp: stopping higher up they get stuck below you; elsewhere just clear of the gate, they come (the user)
+        drop = self.ramped and self.floor > 80
+        self.forward(1.3 if again and not cage else 2.3 if drop else 3.5 if pit else 1.2, jump=not cage)   # to the BOTTOM of the ramp: stopping higher up they get stuck below you; elsewhere just clear of the gate, they come (the user)
+        if drop:                                     # halfway down, then off its right side: at the bottom all 13 hit at once, dead in 5 s (floor 85, 2027-01-02: 3 of 6 cleared, with this 7 of 8; the user's idea)
+            self.tap("d", 1.0)
+            log("  off the ramp to the right")
         save(pano, f"pano_f{self.floor}_exit{deg:.0f}_wide{wide:.0f}")
         save(out, f"exit_f{self.floor}")
         save(self.grab(), f"spot_f{self.floor}")     # where it stands and spins
