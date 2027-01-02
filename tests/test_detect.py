@@ -383,6 +383,17 @@ td.TS["method"], td.TS["stash_fallback_walk"], td.sell_from_stash, td.stash_for_
 td.TRACK = None
 print("a sale moves nothing: ok")
 
+# a smooth grey rock right beside the character (inside the light glow) is seen too: it was left as a
+# thin outline, so a tester's macro walked past the nearest moon rocks (2027-01-02)
+ground = np.full((1250, 2000, 3), (78, 84, 90), np.uint8)
+cv2.circle(ground, (1000, 631), 12, (20, 200, 20), -1)  # the character
+cv2.circle(ground, (1110, 631), 30, (32, 36, 34), -1)   # 110 px beside it, with a faint grain
+for r in range(4, 30, 8):
+    cv2.circle(ground, (1110, 631), r, (56, 60, 58), 2)
+found = td.find_rocks(ground)
+assert len(found) == 1 and math.hypot(found[0][0] - 1110, found[0][1] - 631) < 15, found
+print("a smooth grey rock close to the character is seen")
+
 if not os.path.isdir(KO):
     sys.exit(f"no {KO} - the checks with pictures were skipped")
 

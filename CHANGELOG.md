@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2027-01-02 - Mining: it sees the moon rocks right beside you
+- Smooth grey rocks close to your character were not seen, so it walked past the nearest ones and went searching ("no rocks to mine in view"). Thanks to Breno for the video.
+- It no longer takes the foot of a pillar for a rock.
+- Checked on 151 saved screenshots from 1080p and bigger screens: 71 more rocks found, all real. Not tried in the game yet.
+
 ## 2027-01-02 - Abyss: it drops off the ramp above floor 80
 - On floors with a ramp out of the cage it goes halfway down, then drops off the right side, so they do not all hit you at once at the bottom.
 - Tried in the game on floor 85: cleared 7 of 8 times, before that 3 of 6. Lower floors still go to the bottom of the ramp.

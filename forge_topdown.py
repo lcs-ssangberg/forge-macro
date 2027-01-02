@@ -193,7 +193,10 @@ def find_rocks(bgr):
     cv2.circle(glow, (px, py), T["glow_zone_px"], 1, -1)
     # (cv2 compares: the same masks as numpy's, much faster on a whole frame)
     glow255 = glow * 255
-    bright_ok = cv2.compare(cv2.absdiff(mean, float(g_ground)), T["ground_tol"], cv2.CMP_LT) | glow255
+    # (the glow only ever brightens: clearly DARKER than the ground is still no ground there. A smooth
+    # grey rock near the character was left as a thin outline, and so not seen: a tester, 2027-01-02)
+    darker = cv2.compare(mean, float(g_ground - T["ground_tol"]), cv2.CMP_LE)
+    bright_ok = cv2.compare(cv2.absdiff(mean, float(g_ground)), T["ground_tol"], cv2.CMP_LT) | (glow255 & ~darker)
     sat_ok = cv2.compare(cv2.absdiff(sat, float(s_ground)), T["sat_tol"], cv2.CMP_LT) | glow255  # the glow is orange-tinted
     ground = (bright_ok & cv2.compare(std, T["ground_std"], cv2.CMP_LT) & sat_ok) // 255
     ground = cv2.morphologyEx(ground, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8))
