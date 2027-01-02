@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2027-01-02 - Raids: a small boss that got lost no longer spoils the whole raid
+- About 1 raid in 45 lost sight of a small boss in wave 8 or 9 and needed 4 to 5 minutes. Not found in 10 s: it now zooms out for 10 s, then in again.
+- If it still can not hit the boss for 45 s, it uses the old way of aiming only until the next wave, not for the rest of the raid, and the camera goes back out.
+- Tested without the game; it has not met a lost small boss in a real raid yet.
+
 ## 2027-01-02 - Raids: it notices when the boss is behind it
 - Waves 8 to 10: when a big boss stands between the camera and your character, your armour is hidden. After a second of that it turns round. This needs blue, cyan or green armour that stands out from the red arena; with other armour it turns after a skill that missed.
 - Raid mode that waits for the crowd: it waits 4 s on wave 5 and 3 s on waves 6 and 7 (was 5 s), holds the block (F) while it waits, and lets go of the walk key at the start of a wave.

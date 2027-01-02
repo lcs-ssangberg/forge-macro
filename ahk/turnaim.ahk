@@ -48,7 +48,7 @@ gGatherTest := false           ; --gather-test: see NextGather in raids.ahk
 GATHER_BLIND_MS := 12000       ; ... or this long after the wave's number, whatever it sees
 gZoom := ZOOM_OUT             ; the presses of o now
 gStrikes := [], gSwings := []  ; the last strikes (health points) and the time between them (ms): kept from raid to raid
-TURN_GIVE_UP_MS := 45000       ; no hit in this long with a boss there: the old way for the rest of this raid (the wave 8 boss does not walk to the player at once, often not for 14-22 s: at 20 s it gave up on 15 of 78 raids, 2026-12-25)
+TURN_GIVE_UP_MS := 45000       ; no hit in this long with a boss there: the old way for the rest of this wave (the wave 8 boss does not walk to the player at once, often not for 14-22 s: at 20 s it gave up on 15 of 78 raids, 2026-12-25)
 BEHIND_MS := 1000              ; our colour covered for this long while we hit the boss: it stands between us and the camera, turn round (see BossBehind)
 SKILL_AIM_MS := 900            ; so much longer than the pause before a skill it may take to get the boss in front
 TURN_SKILL_MIN_BAR := 0.25     ; waves 8 and 9: a boss this low is finished with swings, the skills are kept for the next one
@@ -203,12 +203,16 @@ ReadSkillsTwice() {   ; two looks: one in 25 misses a cooldown (it then stopped 
     return a
 }
 
-TurnState() => {off: false, flipAt: 0, missAt: 0, coverAt: 0, oursAll: 0, oursSeen: 0, dashAt: 0, dashFrom: 0, gEnd: 0, left: 0, xToo: false, cd: [], zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, struckAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
+TurnState() => {off: false, offWave: 0, flipAt: 0, missAt: 0, coverAt: 0, oursAll: 0, oursSeen: 0, dashAt: 0, dashFrom: 0, gEnd: 0, left: 0, xToo: false, cd: [], zoomed: false, hold: false, hist: [[], []], health: [0, 0], guess: [0, 0], fall: ["", ""], quiet: 0, unread: 0, upAt: A_TickCount, hitAt: 0, struckAt: 0, glowAt: 0, sureAt: 0, shotAt: 0, sameAt: 0, sameX: 0, sameY: 0, searchAt: A_TickCount, sideAt: -1, sideOk: false, turned: 0, last: 0, side: 1, seenAt: 0, away: 0, one: false, seenDeg: 0, wave: 8, seenFirst: "", near: 0, plate: 1, plateW: 0, plateAt: 0, probeAt: 0, blindTill: 0, facedAt: 0, goTill: 0, barAt: 0, sawIt: false, plateY: 0, looks: 0, sized: false, avoidY: 0, avoidTill: 0, asura: 0, namesAt: 0, skillAt: 0, logged: false, wait: false, gWave: 0, gAt: 0, gSeen: 0, gMost: 0, gMostAt: 0}
 
 TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass of the fight loop. False when this raid goes the old way
     global bbSeen, bbPresent, bbSum, gStrikes, gTwoBars
-    if t.off
+    if t.off || t.offWave >= wave && t.offWave
         return false
+    if t.offWave {                                    ; a new wave after one that was given up: a fresh search
+        Log("raid " n ", wave " wave ": turning to the boss again")
+        t.offWave := 0, t.upAt := t.searchAt := A_TickCount, t.hold := t.sized := false
+    }
     if !ShiftLock(true) {
         TurnOff(t, n, "shift lock (Ctrl) does not come on")
         return false
@@ -270,6 +274,8 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
     }
     if t.hold && now - t.hitAt > TurnLostMs()
         t.hold := false, t.sideOk := false, t.searchAt := now, t.logged := false
+    if live && t.one && !t.hold && t.sized && ZOOM_SMALL.Has(wave) && BossPlate(wave, t.health[1]) = PLATE_SMALL
+        ZoomTo(SmallZoom(wave, now - t.searchAt))
     left := t.left := t.one ? bbSum : two ? Min(f[1], f[2]) : 0
     if t.wait := live && GATHER && HUNT && Gathering(t, n, wave, now)
         KeyUp("w"), t.goTill := t.probeAt := t.sameAt := 0   ; (w was still held from the wave before: it walked on into wave 7, the user, 2027-01-02. Nothing is hit now: that does not mean they are behind us)
@@ -280,7 +286,7 @@ TurnAim(t, n, wave, f := "") {   ; one look and what follows from it, every pass
             Run(Format('python "{1}\..\capture_shot.py" "{2}\slow_{3}_w{4}" 24 850', A_ScriptDir, shots, A_Now, wave), , "Hide")
         }
         if bbPresent && now - t.searchAt > TURN_GIVE_UP_MS {
-            TurnOff(t, n, "no hit in " TURN_GIVE_UP_MS // 1000 " s of turning")
+            TurnOff(t, n, "no hit in " TURN_GIVE_UP_MS // 1000 " s of turning", wave)
             return false
         }
         if bbPresent && now - t.searchAt > 2 * TURN_ROUND_MS
@@ -364,6 +370,8 @@ ZoomTo(steps) {   ; the camera this many presses of o away from first person
     while gZoom != steps
         k := gZoom > steps ? "i" : "o", gZoom += k = "o" ? 1 : -1, TapKey(k, 50), Sleep(30)
 }
+
+SmallZoom(wave, since) => Mod(since // 10000, 2) ? ZOOM_OUT : ZOOM_SMALL[wave]   ; a Small boss not found in 10 s: 10 s zoomed out, where more of the arena shows, then in again (4 of 185 raids lost 45 s zoomed in, 2027-01-02)
 
 PlateSize() => CAM_PLATE * 1.6 / gAspect   ; px at 2880 wide, times the distance
 
@@ -634,10 +642,11 @@ TurnSkills(t, n, wave, crowd := false) {   ; every skill that is ready, the stro
     CheckZ(t, n, wave, was)
 }
 
-TurnOff(t, n, why) {
-    t.off := true
+TurnOff(t, n, why, wave := 0) {   ; for this wave, or (0) for the rest of the raid
+    t.offWave := wave, t.off := !wave
     StopTurn(), KeyUp("w")
+    ZoomTo(ZOOM_OUT)
     ShiftLock(false)
     BossBarsReset()
-    Log("raid " n ": " why ": the old way of aiming for the rest of this raid")
+    Log("raid " n ": " why ": the old way of aiming for the rest of this " (wave ? "wave" : "raid"))
 }

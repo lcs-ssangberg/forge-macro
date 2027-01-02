@@ -1201,6 +1201,8 @@ Fight(n, fresh := true, camera := false) {   ; fresh: the raid has just started 
         }
         Cost("nap", t0), t1 := A_TickCount
         turn := IsObject(aimState) && TurnAim(aimState, n, wave)
+        if turn && cur != ""                 ; (the old way was spinning: its key stayed down)
+            KeyUp(cur), cur := "", keyUntil := 0
         Cost("aim", t1), t1 := A_TickCount
         if !turn
             BossBarsTick()

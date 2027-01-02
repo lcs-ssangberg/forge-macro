@@ -76,7 +76,10 @@ Play(t, (ms) => [-1, -1], 10, 200)
 Check(!t.hold, "no bars: it turns")
 TURN_GIVE_UP_MS := 1500
 t := New(), Play(t, (ms) => [0.9, -1], 8, 2000)
-Check(t.off && !gHeldKeys.Has("Right"), "never a hit: the old way")
+Check(t.offWave = 8 && !t.off && !gHeldKeys.Has("Right"), "never a hit: the old way")
+Check(!TurnAim(t, 1, 8, [0.9, -1]), "... for the rest of the wave")
+Check(TurnAim(t, 1, 9, [0.9, -1]) && !t.offWave && A_TickCount - t.searchAt < 500, "... and in the next wave a fresh search")
+Check(SmallZoom(8, 9000) = ZOOM_SMALL[8] && SmallZoom(8, 11000) = ZOOM_OUT && SmallZoom(8, 21000) = ZOOM_SMALL[8], "a small boss not found in 10 s: zoomed out, then in again")
 Look(t, wave, enemies*) {   ; what one look at these enemies ([studs ahead, studs to the right, health left 0..1]) makes it hold: "Right", "Left", "w", "LShift" (sprint)
     held := "", list := []
     StopTurn(), KeyUp("w")
