@@ -72,5 +72,19 @@ for s in [1, 1920 / 2880, 1366 / 2880] {
     Check(Lit(s, [1700, 800, 1180, 40]) = 0.5 && Lit(s, [0, 800, 1100, 40]) = -0.5, "its beam leaves the picture: beyond that edge")
     Check(Lit(s) = "" && Lit(s, [0, 560, 100, 450], [1200, 800, 400, 200]) = "", "an empty arena, the frozen edge and ourselves: nothing")
 }
+shots := 0, Gdip()
+Loop Files A_ScriptDir "\..\research\raids\cover\*.jpg" {   ; real boss fights, 2027-01-02 (only on the maker's PC)
+    DllCall("gdiplus\GdipCreateBitmapFromFile", "wstr", A_LoopFileFullPath, "ptr*", &pic := 0), shots++
+    from := Round(PLATE_TOP * 900), high := Round(PLATE_BOTTOM * 900) - from, gAspect := 1.6
+    DllCall("gdiplus\GdipCloneBitmapAreaI", "int", 0, "int", from, "int", 1440, "int", high, "int", 0x26200A, "ptr", pic, "ptr*", &cut := 0)
+    DllCall("gdiplus\GdipCreateHBITMAPFromBitmap", "ptr", cut, "ptr*", &bmp := 0, "uint", 0xFF000000)
+    PlatesIn(bmp, 1440, high, from), at := A_TickCount
+    Loop 20
+        ours := OursSeen()
+    took := (A_TickCount - at) / 20
+    DllCall("DeleteObject", "ptr", bmp), DllCall("gdiplus\GdipDisposeImage", "ptr", cut), DllCall("gdiplus\GdipDisposeImage", "ptr", pic)
+    Check(ours !== "" && ours = (InStr(A_LoopFileName, "visible") = 1), A_LoopFileName ": our colour " (ours = "" ? "not known" : ours ? "in sight" : "covered") ", " Round(took, 1) " ms")
+}
+FileAppend("      " shots " pictures of our own colour`n", "*")
 FileAppend(bad ? bad " WRONG`n" : "all good`n", "*")
 ExitApp(bad ? 1 : 0)

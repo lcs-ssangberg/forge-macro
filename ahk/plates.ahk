@@ -188,6 +188,19 @@ PlateAdd(out, x0, x1, y, p, w, h, s, left := 0) {   ; left: that much of the lin
     out.Push({x0: x0, x1: x1, y0: up, y: Round((up + gPlateBits.top) / s - PLATE_TOP * 2880 / gAspect), x: (x0 + whole / 2) / w - 0.5, w: Round(whole / s), run: Round((x1 - x0) / s)})
 }
 
+OursSeen() {   ; is our own blue or cyan armour in sight, where we always stand? In the picture Plates() took last; "" = not known (a flash, "GO!", or only a part of the picture was taken)
+    if !IsObject(gPlateBits) || gPlateBits.band
+        return ""
+    v := gPlateBits, k := v.w / gAspect / 1800, n := light := all := 0, step := Max(2, Round(4 * k)), y := Round(840 * k - v.top), y1 := Min(v.h - 1, Round(1040 * k - v.top))
+    while y < y1 {
+        x := Round(v.w / 2 - 130 * k)
+        while x < v.w / 2 + 70 * k
+            c := NumGet(v.bits, (y * v.w + x) * 4, "uint"), r := c >> 16 & 255, g := c >> 8 & 255, b := c & 255, all++, n += Max(g, b) > 35 && Max(g, b) - r > 12, light += r + g + b > 420, x += step   ; (green too: that is what yellow light makes of it)
+        y += step
+    }
+    return !all || n < 0.006 * all && light > 0.12 * all ? "" : n >= 0.006 * all
+}
+
 AbyssGlow(c) => (r := c >> 16 & 255, g := c >> 8 & 255, b := c & 255, b > 190 && g > 170 && b >= g && g - r > 25 && b - g < 60 || r > 135 && b > 150 && g > 70 && r - g > 28 && b - g > 45 && b - r < 75 && r - b < 25)   ; the Spirit Golem (our own sparkles are greener); the crystals of the Galaxite Behemoth (as spikes() in abyss.py)
 
 ; Where something glows far away, in the picture Plates() took last: -0.5..0.5 of the width from the middle, "" for nothing. The arena is pure red and black, and

@@ -6,6 +6,11 @@ What changed in each version, newest first. To get the newest version, double-cl
 - **dev** is the version being worked on. It goes to main once it has been tested.
 
 
+## 2027-01-02 - Raids: it notices when the boss is behind it
+- Waves 8 to 10: when a big boss stands between the camera and your character, your armour is hidden. After a second of that it turns round. This needs blue, cyan or green armour that stands out from the red arena; with other armour it turns after a skill that missed.
+- Raid mode that waits for the crowd: it waits 4 s on wave 5 and 3 s on waves 6 and 7 (was 5 s), holds the block (F) while it waits, and lets go of the walk key at the start of a wave.
+- 12 of 12 raids won in the game. Not faster so far: 165.5 s without one slow raid, before that 166.0 s.
+
 ## 2027-01-02 - Mining: it sees the moon rocks right beside you
 - Smooth grey rocks close to your character were not seen, so it walked past the nearest ones and went searching ("no rocks to mine in view"). Thanks to Breno for the video.
 - It no longer takes the foot of a pillar for a rock.

@@ -235,6 +235,26 @@ TurnHunt(t, 9, [{x: (-3 - CAM_SIDE) / (CAM_BACK - 6) / (2 * Tan(35 * 0.0174533) 
 Check(gHeldKeys.Has("Right"), "... and go on turning the same way when it is seen a bit to the other side")
 StopTurn(), t := New(), Look(t, 9, [-2, 0])
 Check(Abs(t.seenDeg) < 30, "... 2 studs behind may as well be ahead")
+Hit10(blue) {   ; we hit a boss whose plate has been out of sight for 3 s
+    StopTurn(), KeyUp("w"), t := New(), t.wave := 10, Look(t, 10, [7, 0]), t.hold := true, t.upAt -= 9000, t.seenAt -= 3000, t.plateAt -= 3000, t.goTill := 0, t.hitAt := t.struckAt := A_TickCount
+    t.oursAll := 200, t.oursSeen := blue ? 190 : 60
+    return t
+}
+t := Hit10(true)
+Check(Look(t, 10) = "" && InFront(t, A_TickCount), "our colour in sight: the boss is not behind us, though its plate is gone")
+t.coverAt := A_TickCount - 500
+Check(Look(t, 10) = "" && InFront(t, A_TickCount), "... covered for a moment only: stay, and press")
+t.coverAt := A_TickCount - 1200
+Check(!InFront(t, A_TickCount) && !BossClose(t, A_TickCount), "... covered for over a second: the boss stands between us and the camera, no skill")
+Check(InStr("Left Right", Look(t, 10)) && t.blindTill > A_TickCount && !InFront(t, A_TickCount), "... turn round, no skill while it turns")
+t.flipAt -= 1600, t.blindTill := 0, t.coverAt := A_TickCount - 1200, StopTurn()
+Check(Look(t, 10) = "" && InFront(t, A_TickCount), "... still covered right after it: no turning to and fro")
+t := Hit10(false), t.coverAt := A_TickCount - 9000
+Check(Look(t, 10) = "" && InFront(t, A_TickCount), "another armour colour: being covered says nothing")
+t.missAt := A_TickCount
+Check(!InFront(t, A_TickCount) && InStr("Left Right", Look(t, 10)) && t.blindTill > A_TickCount, "... a skill missed: turn round")
+t.flipAt -= 3100, t.missAt -= 3200, t.blindTill := 0, t.hitAt := t.struckAt := A_TickCount, StopTurn()
+Check(Look(t, 10) = "" && InFront(t, A_TickCount), "... once for that miss")
 StopTurn(), KeyUp("w"), KeyUp("LShift")
 Loop Read A_ScriptDir "\turn_aim_bars.txt" {               ; a real raid: only sword strikes count, not what is thrown back or burns
     if SubStr(A_LoopReadLine, 1, 1) = "#"
@@ -283,6 +303,7 @@ Check(!Gathering(t, 1, 3, 1009000), "... and goes on hitting for the rest of the
 Check(Gathering(t, 1, 4, 1010000), "... and waits again in the next wave")
 Check(Wait(New(), 3, [[0, 0, 0], [3000, 0, 1], [7900, 1, 1], [8100, 1, 1]]) = 8100, "... only one comes near: 5 s after the first one showed")
 Check(Wait(New(), 3, [[0, 0, 0], [11900, 0, 0], [12100, 0, 0]]) = 12100, "... nobody seen at all: 12 s after the wave began")
+Check(Wait(New(), 7, [[0, 0, 1], [2900, 1, 1], [3100, 1, 1]]) = 3100 && Wait(New(), 5, [[0, 0, 1], [3900, 1, 1], [4100, 1, 1]]) = 4100, "... waves 6 and 7: 3 s, wave 5: 4 s")
 Check(!Gathering(New(), 1, 8, 1000000) && !Gathering(New(), 1, 0, 1000000), "... never on a boss wave, nor before the first wave is read")
 t := New(), t.wait := true
 Check(Look(t, 5, [35, 0]) = "" && Look(t, 5, [20, 30]) = "Right", "... while it waits it turns to them but does not walk")
